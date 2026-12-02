@@ -215,7 +215,7 @@ Tạo sẵn ba tài khoản để chạy thử cả hai phía. Chạy lại đư
 
 | Vai trò | Email | Mật khẩu | Vào thẳng |
 |---|---|---|---|
-| Người bệnh | `demo.patient@ai20k.local` | `DemoPatient123!` | Trang chủ |
+| Người bệnh | `demo.patient@ai20k.local` | `DemoPatient123!` | Màn "Hôm nay" (`/home`) |
 | Điều dưỡng | `demo.nurse@ai20k.local` | `DemoNurse123!` | Hàng đợi điều phối |
 | Bác sĩ | `demo.doctor@ai20k.local` | `DemoDoctor123!` | Hàng đợi điều phối, có thêm quyền đánh giá chuyên sâu |
 

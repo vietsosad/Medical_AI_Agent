@@ -103,7 +103,8 @@ describe("login screen", () => {
 
     await fillAndSubmit("patient@example.com", "matkhau123");
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    // Người bệnh vào thẳng màn "Hôm nay", không quay lại trang giới thiệu.
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/home"));
     expect(authService.login).toHaveBeenCalledWith({
       email: "patient@example.com",
       password: "matkhau123",

@@ -11,6 +11,9 @@ import { useAuthStore, type UserProfile } from "@/store/useAuthStore";
  * 1. Đứng ở "/triage-pilot/history" thì CẢ "Khám Triage AI" lẫn "Lịch Sử Khám"
  *    cùng sáng, vì mỗi mục tự kiểm tra `startsWith` một cách độc lập và
  *    "/triage-pilot/history" đương nhiên bắt đầu bằng "/triage-pilot".
+ *    Từ bản thiết kế lại (12/2026), các tuyến của người bệnh có vỏ riêng
+ *    (PatientShell) và navbar này nhường chỗ hẳn; quy tắc "tiền tố dài nhất
+ *    thắng" nay được kiểm ở patient-bottom-nav.test.tsx và patient-nav.test.ts.
  *
  * 2. Bấm các mỏ neo trang chủ không cuộn đi đâu: nội dung trang chủ chỉ được
  *    dựng sau khi phiên hydrate xong (xem RoleHomeRedirect), nên tại thời điểm
@@ -60,35 +63,20 @@ afterEach(() => {
   useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
 });
 
-describe("tô sáng mục điều hướng theo đường dẫn sâu nhất", () => {
+describe("navbar chung nhường chỗ cho vỏ của người bệnh", () => {
   beforeEach(() => {
     useAuthStore.setState({ user: patient, isAuthenticated: true, isLoading: false });
   });
 
-  it('ở trang lịch sử chỉ sáng "Lịch Sử Khám", không sáng lây "Khám Triage AI"', () => {
-    mockPathname = "/triage-pilot/history";
-    renderNavbar();
+  it.each(["/home", "/triage-pilot", "/triage-pilot/history", "/triage-pilot/history/session-1", "/profile/ehr"])(
+    "không dựng navbar ở %s, nơi PatientShell lo điều hướng",
+    (pathname) => {
+      mockPathname = pathname;
+      const { container } = renderNavbar();
 
-    const active = activeNavNames();
-    expect(active).toContain("Lịch Sử Khám");
-    expect(active).not.toContain("Khám Triage AI");
-  });
-
-  it('ở trang khám thì sáng đúng "Khám Triage AI"', () => {
-    mockPathname = "/triage-pilot";
-    renderNavbar();
-
-    const active = activeNavNames();
-    expect(active).toContain("Khám Triage AI");
-    expect(active).not.toContain("Lịch Sử Khám");
-  });
-
-  it("trang con của hồ sơ vẫn giữ mục Hồ Sơ Y Khoa đang sáng", () => {
-    mockPathname = "/profile/ehr";
-    renderNavbar();
-
-    expect(activeNavNames()).toContain("Hồ Sơ Y Khoa");
-  });
+      expect(container).toBeEmptyDOMElement();
+    },
+  );
 
   it("không có mục nào sáng nhầm khi đứng ở một tuyến không thuộc menu", () => {
     mockPathname = "/khong-ton-tai";

@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { History, MessageSquare, Users, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 
-import { triageHistoryListHref, triageStartHref } from "@/lib/agent-mode";
+import { patientNavItems } from "@/components/patient/shell/patient-nav";
 import { DURATION, EASE_IN_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -54,11 +54,11 @@ export function activeBottomNavHref(
 const PILL_TRANSITION = { duration: DURATION.base, ease: EASE_IN_OUT };
 
 /**
- * Thanh điều hướng đáy cho người bệnh trên điện thoại (ẩn từ md trở lên, nơi
- * thanh điều hướng trên cùng đã đủ chỗ). Dấu hiệu mục đang chọn là một viên
- * nền thương hiệu trượt sang mục mới, nên người dùng thấy mình vừa chuyển tới
- * đâu. Đường dẫn "Sàng lọc"/"Lịch sử" theo công tắc của @/lib/agent-mode, giống
- * thanh trên cùng.
+ * Thanh điều hướng đáy cho người bệnh trên điện thoại và máy tính bảng (ẩn từ lg
+ * trở lên, nơi thanh bên của PatientShell hiện ra). Bốn mục theo thứ tự hành
+ * trình, dùng chung danh sách với thanh bên (patient-nav). Dấu hiệu mục đang
+ * chọn là một viên nền thương hiệu trượt sang mục mới, nên người dùng thấy mình
+ * vừa chuyển tới đâu.
  *
  * Đi kèm một khối đệm cùng chiều cao để nội dung cuối trang không bao giờ bị
  * thanh che, kể cả phần vùng an toàn của iOS.
@@ -67,31 +67,22 @@ export function PatientBottomNav() {
   const pathname = usePathname() ?? "";
   if (isChatScreen(pathname)) return null;
 
-  const items: BottomNavItem[] = [
-    { href: triageStartHref(), label: "Sàng lọc", icon: MessageSquare, match: ["/triage-pilot", "/triage"] },
-    {
-      href: triageHistoryListHref(),
-      label: "Lịch sử",
-      icon: History,
-      match: ["/triage-pilot/history", "/history"],
-    },
-    { href: "/profile", label: "Hồ sơ", icon: Users, match: ["/profile"] },
-  ];
+  const items: BottomNavItem[] = patientNavItems();
   const activeHref = activeBottomNavHref(pathname, items);
 
   return (
     <>
-      <div aria-hidden="true" className="h-[calc(4rem_+_1px_+_env(safe-area-inset-bottom))] shrink-0 md:hidden" />
+      <div aria-hidden="true" className="h-[calc(4rem_+_1px_+_env(safe-area-inset-bottom))] shrink-0 lg:hidden" />
       <nav
         aria-label="Điều hướng chính"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
       >
-        <ul className="mx-auto flex max-w-md px-2">
+        <ul className="mx-auto flex max-w-lg px-2">
           {items.map((item) => {
             const active = item.href === activeHref;
             const Icon = item.icon;
             return (
-              <li key={item.label} className="flex-1">
+              <li key={item.href} className="flex-1">
                 <Link
                   href={item.href}
                   aria-current={active ? "page" : undefined}

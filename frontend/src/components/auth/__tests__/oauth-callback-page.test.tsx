@@ -44,7 +44,7 @@ describe("OAuth callback screen", () => {
     expect(authService.oauthCallback).toHaveBeenCalledTimes(1);
     expect(authService.oauthCallback).toHaveBeenCalledWith("google", "abc");
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"), { timeout: 3000 });
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/home"), { timeout: 3000 });
     expect(document.body.textContent).not.toContain("access-token-value");
   });
 

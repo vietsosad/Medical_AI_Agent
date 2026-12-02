@@ -26,7 +26,9 @@ describe("thanh điều hướng đáy của người bệnh", () => {
     render(<PatientBottomNav />);
 
     const nav = screen.getByRole("navigation", { name: "Điều hướng chính" });
-    expect(nav).toHaveClass("md:hidden");
+    // Ẩn từ lg, đúng mốc mà thanh bên của PatientShell hiện ra: không có khoảng nào thiếu điều hướng.
+    expect(nav).toHaveClass("lg:hidden");
+    expect(screen.getByRole("link", { name: "Hôm nay" })).toHaveAttribute("href", "/home");
     expect(screen.getByRole("link", { name: "Lịch sử" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Sàng lọc" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: "Hồ sơ" })).toHaveAttribute("href", "/profile");
