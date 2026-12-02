@@ -19,6 +19,7 @@ import { ChronicConditionsSelector } from "@/components/profile/ChronicCondition
 import { AllergiesMedicationsInput } from "@/components/profile/AllergiesMedicationsInput";
 import { VerifiedClinicalContextPreview } from "@/components/profile/VerifiedClinicalContextPreview";
 import { EmergencySosManager } from "@/components/profile/EmergencySosManager";
+import { DeclarationProgress } from "@/components/patient/journey/DeclarationProgress";
 import FamilyProfilePills, { EHR_SUBJECT_PANEL_ID } from "@/components/profile/FamilyProfilePills";
 import { toast } from "sonner";
 
@@ -210,6 +211,7 @@ export const ClinicalProfileDashboard: React.FC<ClinicalProfileDashboardProps> =
         {/* BỘ CHỌN NGƯỜI TRONG GIA ĐÌNH (cùng hàng vòng tròn với trang Hồ sơ)  */}
         {/* =================================================================== */}
         <FamilyProfilePills />
+        <DeclarationProgress />
 
         {/* =================================================================== */}
         {/* NỘI DUNG CỦA NGƯỜI ĐANG CHỌN                                         */}
