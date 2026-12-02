@@ -19,6 +19,7 @@ import {
 import { EsiWaitMatrix } from "@/components/clinical/nurse-simple/dashboard/EsiWaitMatrix";
 import { HourProfilePanel } from "@/components/clinical/nurse-simple/dashboard/HourProfilePanel";
 import { KpiTile } from "@/components/clinical/nurse-simple/dashboard/KpiTile";
+import { NextActionPanel } from "@/components/clinical/nurse-simple/dashboard/NextActionPanel";
 import { PriorityCasesPanel } from "@/components/clinical/nurse-simple/dashboard/PriorityCasesPanel";
 import { SectionHeading, SegmentedSwitch } from "@/components/clinical/nurse-simple/dashboard/primitives";
 import { QueueHeroTile } from "@/components/clinical/nurse-simple/dashboard/QueueHeroTile";
@@ -35,7 +36,9 @@ import type { SimpleDashboardWindow, SimpleHourPointDTO, SimpleNurseDashboardDTO
  * [TỔNG QUAN TRẠM ĐIỀU PHỐI] BẢNG SỐ LIỆU TRIAGE AGENT
  * ============================================================================
  *
- * Màn đầu tiên điều dưỡng thấy sau khi đăng nhập (xem `nurseHomeHref`).
+ * Màn đầu tiên điều dưỡng thấy sau khi đăng nhập (xem `nurseHomeHref`). Trên
+ * cùng là "Cần làm ngay" (`NextActionPanel`): ca nên nhận tiếp và bốn con số
+ * việc cần làm, trước mọi biểu đồ.
  *
  * QUY TẮC NỘI DUNG. Mọi con số trên màn này là phép ĐẾM trực tiếp trên dữ liệu
  * ca thật, lấy từ `GET /nurse-simple/dashboard` (xem đầu
@@ -184,6 +187,8 @@ function DashboardBody({
 
   return (
     <>
+      <NextActionPanel dashboard={data} />
+
       <section aria-labelledby="dashboard-now-title" className="flex flex-col gap-4">
         <SectionHeading
           id="dashboard-now-title"
