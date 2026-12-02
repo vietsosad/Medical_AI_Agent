@@ -17,6 +17,7 @@ dependency was already engine-agnostic.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -45,6 +46,7 @@ from src.services.simple_nurse_dashboard import (
     ai_proposed_esi,
     build_nurse_dashboard,
 )
+from src.simple_agent.answer_hints import concept_display_label
 from src.simple_agent.persistence import deserialize_session
 from src.simple_agent.realtime import (
     EVENT_CASE_STATUS_CHANGED,
@@ -441,6 +443,19 @@ async def get_simple_nurse_queue(
     }
 
 
+def _dashboard_concept_label() -> Callable[[str], str | None] | None:
+    """Tên hiển thị của concept triệu chứng cho khối quy mô người bệnh.
+
+    Corpus chỉ có khi runtime simple_agent đã dựng; chưa có thì bảng số liệu vẫn
+    trả đủ, triệu chứng giữ nguyên mã concept thay vì làm hỏng cả trang.
+    """
+    try:
+        corpus = get_simple_agent_runtime().corpus
+    except RuntimeError:
+        return None
+    return lambda concept_id: concept_display_label(corpus, concept_id)
+
+
 @router.get("/dashboard", response_model=NurseDashboardDTO, status_code=status.HTTP_200_OK)
 async def get_simple_nurse_dashboard(
     nurse: NurseUserDep,
@@ -462,7 +477,7 @@ async def get_simple_nurse_dashboard(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"days phải là một trong {', '.join(str(choice) for choice in WINDOW_DAYS_CHOICES)}.",
         )
-    return await build_nurse_dashboard(session, nurse.id, window_days=days)
+    return await build_nurse_dashboard(session, nurse.id, window_days=days, concept_label=_dashboard_concept_label())
 
 
 @router.get("/cases/{session_id}", status_code=status.HTTP_200_OK)
