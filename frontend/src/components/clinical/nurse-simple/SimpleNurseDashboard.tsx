@@ -20,6 +20,7 @@ import { EsiWaitMatrix } from "@/components/clinical/nurse-simple/dashboard/EsiW
 import { HourProfilePanel } from "@/components/clinical/nurse-simple/dashboard/HourProfilePanel";
 import { KpiTile } from "@/components/clinical/nurse-simple/dashboard/KpiTile";
 import { NextActionPanel } from "@/components/clinical/nurse-simple/dashboard/NextActionPanel";
+import { PatientMixSection } from "@/components/clinical/nurse-simple/dashboard/PatientMixPanels";
 import { PriorityCasesPanel } from "@/components/clinical/nurse-simple/dashboard/PriorityCasesPanel";
 import { SectionHeading, SegmentedSwitch } from "@/components/clinical/nurse-simple/dashboard/primitives";
 import { QueueHeroTile } from "@/components/clinical/nurse-simple/dashboard/QueueHeroTile";
@@ -52,7 +53,8 @@ import type { SimpleDashboardWindow, SimpleHourPointDTO, SimpleNurseDashboardDTO
  *    thời gian chờ, ca cần người nhận trước, bốn ô chỉ số, luồng xử lý ca.
  *    Không phụ thuộc khoảng thời gian.
  * 2. "Diễn biến N ngày qua" -- MỘT hàng chọn khoảng thời gian nằm ngay trên
- *    mọi biểu đồ mà nó áp dụng: khối lượng theo ngày, giờ trong ngày, quyết
+ *    mọi biểu đồ mà nó áp dụng: quy mô người bệnh (số phiên theo ngày × mức AI
+ *    đề xuất, tuổi × giới, triệu chứng hay gặp), khối lượng theo ngày, giờ trong ngày, quyết
  *    định của điều dưỡng, lý do chốt ca; rồi bốn khối chất lượng và xu hướng:
  *    ma trận mức AI × mức điều dưỡng chốt, thời gian từ lúc gắn cờ tới khi có
  *    người nhận, trung vị chờ tới khi được chốt theo mức, và thứ × giờ (giờ
@@ -265,6 +267,8 @@ function DashboardBody({
             historyPending && "opacity-60",
           )}
         >
+          {/* Quy mô người bệnh là trường cộng thêm: máy chủ chưa có thì bỏ khung này. */}
+          {data.patient_mix ? <PatientMixSection mix={data.patient_mix} windowDays={data.window_days} /> : null}
           <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
             <VolumePanel points={data.daily_volume} order={6} />
             <HourProfilePanel points={data.hour_of_day} windowDays={data.window_days} order={6} />

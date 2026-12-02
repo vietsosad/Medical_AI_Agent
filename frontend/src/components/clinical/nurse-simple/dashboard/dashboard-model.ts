@@ -46,6 +46,12 @@ import type {
  * - heat-ink-1..5: màu chữ in trong từng bậc, chọn theo độ tương phản
  *   (>= 4.5:1 ở mọi bậc, kiểm bằng `contrast()` của bộ kiểm định).
  * - spark: xám lùi của đường xu hướng trong ô chỉ số; giờ đang chạy mang slot-1.
+ * - esi-1..5 / esi-none: cột chồng "số phiên theo mức AI đề xuất". Cùng sắc
+ *   độ với thang ESI của chip (đỏ, cam, vàng, lục, lam) nhưng đậm hơn để đọc
+ *   được làm vạch; đã kiểm định tách sắc giác ở bản thiết kế. Chế độ tối nâng
+ *   bậc của ESI 1 và ESI 5 (tương phản với nền thẻ tối từ 2,3:1 lên gần 4:1).
+ *   Vàng của ESI 3 thấp tương phản trên nền sáng, nên biểu đồ này luôn có chú
+ *   giải chữ và bản bảng số liệu.
  */
 export const VIZ_TOKEN_CLASSES = [
   "[--viz-slot-1:#0D9488] [--viz-slot-2:#6250D6] dark:[--viz-slot-2:#8B5CF6]",
@@ -56,6 +62,8 @@ export const VIZ_TOKEN_CLASSES = [
   "[--viz-heat-ink-1:#0F172A] [--viz-heat-ink-2:#0F172A] [--viz-heat-ink-3:#0F172A] [--viz-heat-ink-4:#0F172A] [--viz-heat-ink-5:#FFFFFF]",
   "dark:[--viz-heat-ink-1:#FFFFFF] dark:[--viz-heat-ink-2:#FFFFFF] dark:[--viz-heat-ink-3:#0F172A] dark:[--viz-heat-ink-4:#0F172A] dark:[--viz-heat-ink-5:#0F172A]",
   "[--viz-spark:#64748B]",
+  "[--viz-esi-1:#9F1239] [--viz-esi-2:#EA580C] [--viz-esi-3:#D4A017] [--viz-esi-4:#0F9F6E] [--viz-esi-5:#2563EB] [--viz-esi-none:#94A3B8]",
+  "dark:[--viz-esi-1:#E11D48] dark:[--viz-esi-5:#3B82F6] dark:[--viz-esi-none:#64748B]",
 ].join(" ");
 
 // ============================================================================

@@ -155,6 +155,39 @@ export interface SimpleWeekdayHourDTO {
   rows: Array<{ weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7; days: number; hours: number[] }>;
 }
 
+/** Mức AI đề xuất của một phiên đã kết thúc; "INSUFFICIENT" = agent kết luận chưa đủ dữ liệu. */
+export type SimplePatientMixEsiKey = "1" | "2" | "3" | "4" | "5" | "INSUFFICIENT";
+
+/**
+ * Quy mô và đặc điểm người bệnh trong cửa sổ -- xem đầu
+ * `src/services/simple_nurse_patient_mix.py`. `sessions` trùng
+ * `completed_in_window`; tổng một ngày của `daily_esi` trùng `daily_volume`.
+ */
+export interface SimplePatientMixDTO {
+  sessions: number;
+  /** Tài khoản khác nhau đã gửi phiên, kể cả phiên ẩn danh. */
+  accounts: number;
+  /** Thẻ hồ sơ khác nhau có phiên: mỗi thẻ là một người được khai. */
+  profiles: number;
+  /** Đếm theo phiên. */
+  narrator: { self_reported: number; on_behalf: number; unlinked: number };
+  /** Đủ `window_days` ngày UTC; `counts` đủ sáu khóa, ESI 1 tới 5 rồi INSUFFICIENT. */
+  daily_esi: Array<{ date: string; counts: Array<{ key: SimplePatientMixEsiKey; count: number }> }>;
+  /** Đủ bảy dải tuổi, nhỏ tới lớn; mỗi thẻ hồ sơ tính một lần. */
+  age_bands: Array<{
+    key: string;
+    min_age: number;
+    max_age: number | null;
+    male: number;
+    female: number;
+    unspecified: number;
+  }>;
+  age_unknown: number;
+  sessions_with_concepts: number;
+  /** Gộp theo tên hiển thị: nhiều mã concept cùng tên là một dòng, mỗi phiên tính một lần cho mỗi tên. */
+  top_concepts: Array<{ concept_id: string; concept_ids: string[]; label: string; count: number }>;
+}
+
 export interface SimpleNurseDashboardDTO {
   generated_at: string;
   window_days: number;
@@ -188,6 +221,8 @@ export interface SimpleNurseDashboardDTO {
   flagged_claim?: SimpleFlaggedClaimDTO;
   decision_wait?: SimpleDecisionWaitDTO;
   weekday_hour?: SimpleWeekdayHourDTO;
+  /** Quy mô người bệnh; tùy chọn như bốn khối trên. */
+  patient_mix?: SimplePatientMixDTO | null;
 }
 
 /** `GET /nurse-simple/queue` query params -- see routes_nurse_simple.py's
