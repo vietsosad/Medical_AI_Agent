@@ -23,6 +23,7 @@ import { useClaimSimpleCase } from "@/queries/useSimpleNurseQueries";
 import { useAuthStore } from "@/store/useAuthStore";
 import type { SimpleNurseQueueItemDTO } from "@/types/simple-nurse";
 import { esiTheme } from "@/components/clinical/nurse-simple/esi-theme";
+import { WaitBar } from "@/components/clinical/nurse-simple/queue/WaitBar";
 import { waitingMinutes } from "@/components/clinical/nurse-simple/wait-time";
 
 import {
@@ -444,6 +445,7 @@ export function QueueRow({ item, view, index, arrived }: QueueRowProps) {
                     <Clock3 className="size-4 shrink-0" aria-hidden="true" />
                     {waitLabel(minutes)}
                   </p>
+                  <WaitBar minutes={minutes} className="mb-2" />
                   <p className="text-sm text-muted-foreground">
                     <span className="tabular-nums">{item.turn_count}</span> lượt hội thoại
                   </p>
