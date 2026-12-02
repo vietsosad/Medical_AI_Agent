@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion, type Variants } from "framer-motion";
-import { ArrowLeft, ChevronRight, CirclePause, Clock3, PhoneCall, Plus } from "lucide-react";
+import { ArrowLeft, ChevronRight, CirclePause, PhoneCall, Plus } from "lucide-react";
 
 import { NearbyFacilitiesCard } from "@/components/chat/NearbyFacilitiesCard";
 import { SimpleCareTeamDock } from "@/components/chat/SimpleCareTeamDock";
@@ -25,6 +25,9 @@ import {
   sessionStatusKind,
   subjectLabelFor,
 } from "@/components/patient/history-model";
+import { CareJourneyStrip } from "@/components/patient/journey/CareJourneyStrip";
+import { ReviewTimeline } from "@/components/patient/journey/ReviewTimeline";
+import { journeyStations, reviewDetail, stageOfSession } from "@/lib/care-journey";
 import { dropVariants, enterTransition, staggerDelay } from "@/lib/motion";
 import { useGetProfiles } from "@/queries/useProfileQueries";
 import { useSimpleCareTeamRealtime, useSimpleTriageSessionDetail } from "@/queries/useSimpleTriageQueries";
@@ -142,26 +145,6 @@ function NoProposalCard({ insufficient }: { insufficient: boolean }) {
   );
 }
 
-/**
- * Ứng với hàng "Đang chờ điều dưỡng xác nhận" trên bảng thiết kế. Lời nhắc
- * "đây là đề xuất của AI, không phải chẩn đoán" đã nằm trong thẻ kết quả nên
- * không lặp lại ở đây.
- */
-function PendingReviewNotice() {
-  return (
-    <div className="flex items-start gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-      <Clock3 className="mt-1 size-5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-      <div className="min-w-0">
-        <p className="text-base font-bold leading-7">Đang chờ điều dưỡng xác nhận</p>
-        <p className="text-sm leading-6">
-          Kết quả chính thức sẽ hiện ở đây khi điều dưỡng xác nhận. Trong lúc chờ, nếu triệu chứng nặng lên, hãy đến
-          cơ sở y tế hoặc gọi 115.
-        </p>
-      </div>
-    </div>
-  );
-}
-
 function ContinueSessionCard({ sessionId, turnCount }: { sessionId: string; turnCount: number }) {
   return (
     <div className="flex items-center gap-4 rounded-2xl bg-slate-900 p-4 text-white shadow-md dark:border dark:border-brand-edge dark:bg-slate-800">
@@ -264,6 +247,15 @@ export function SimplePilotHistoryDetail({ sessionId }: { sessionId: string }) {
             <span className="font-mono text-sm text-muted-foreground">Mã ca #{data.session_id.slice(-8)}</span>
           </div>
         </div>
+        <div className="rounded-2xl border border-border bg-card px-4 py-2">
+          <CareJourneyStrip
+            stations={journeyStations(
+              stageOfSession(kind),
+              { 3: isCompleted && !decided ? reviewDetail(data) : "" },
+              decided,
+            )}
+          />
+        </div>
       </header>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
@@ -316,7 +308,7 @@ export function SimplePilotHistoryDetail({ sessionId }: { sessionId: string }) {
                       decisionNote={data.decision_note}
                     />
                   ) : (
-                    <PendingReviewNotice />
+                    <ReviewTimeline session={data} />
                   ),
                 },
                 { key: "criteria", node: <SimpleMatchedProtocolsCard matchedAtoms={matchedAtomsOf(data)} /> },

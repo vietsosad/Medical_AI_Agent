@@ -30,8 +30,10 @@ export default function TriagePilotLayout({ children }: { children: React.ReactN
     );
   }
 
+  // Trừ đúng phần vỏ PatientShell chiếm: thanh trên (3.5rem điện thoại, 4rem
+  // máy tính) cộng lề trên dưới của vùng nội dung (2rem, 3rem từ lg).
   return (
-    <div className="h-[calc(100dvh-7.5rem)] min-h-[560px] w-full">
+    <div className="h-[calc(100dvh-5.5rem)] min-h-[560px] w-full lg:h-[calc(100dvh-7rem)]">
       <Suspense fallback={<div className="skeleton-sweep relative h-full overflow-hidden rounded-3xl bg-muted" />}>
         {children}
       </Suspense>

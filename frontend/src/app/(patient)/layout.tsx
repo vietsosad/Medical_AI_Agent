@@ -1,7 +1,7 @@
 import React, { Suspense } from "react";
 import { PatientRoleGuard } from "@/components/auth/patient-role-guard";
 import { PatientRealtimeNotification } from "@/components/chat/PatientRealtimeNotification";
-import { PatientBottomNav } from "@/components/shared/PatientBottomNav";
+import { PatientShell } from "@/components/patient/shell/PatientShell";
 
 interface PatientLayoutProps {
   children: React.ReactNode;
@@ -11,12 +11,11 @@ interface PatientLayoutProps {
  * ============================================================================
  * [PATIENT PORTAL LAYOUT & RBAC SHIELD]
  * ============================================================================
- * Sử dụng thanh điều hướng chung ClinicalNavbar trên RootLayout để đảm bảo
- * sự thống nhất 100% khi chuyển tab và bảo đảm quyền riêng tư qua PatientRoleGuard.
+ * Người bệnh có không gian riêng (PatientShell), không dùng thanh điều hướng
+ * chung của trang chủ: thanh bên trên máy tính, thanh trên gọn và thanh đáy trên
+ * điện thoại. ClinicalNavbar tự ẩn trên các tuyến này (xem patient-nav).
  *
- * Trên điện thoại có thêm thanh điều hướng đáy (Sàng lọc / Lịch sử / Hồ sơ),
- * nằm trong PatientRoleGuard để chỉ hiện khi đã qua kiểm tra quyền. Thanh tự
- * ẩn trên màn hội thoại và tự chèn khoảng đệm để không che nội dung cuối trang.
+ * Vỏ nằm trong PatientRoleGuard để chỉ hiện khi đã qua kiểm tra quyền.
  */
 export default function PatientLayout({ children }: PatientLayoutProps) {
   return (
@@ -24,10 +23,7 @@ export default function PatientLayout({ children }: PatientLayoutProps) {
       <Suspense fallback={null}>
         <PatientRealtimeNotification />
       </Suspense>
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 font-sans">
-        {children}
-      </main>
-      <PatientBottomNav />
+      <PatientShell>{children}</PatientShell>
     </PatientRoleGuard>
   );
 }

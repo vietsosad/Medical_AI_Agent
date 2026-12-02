@@ -7,6 +7,8 @@ import { ChevronRight, MessageCircle } from "lucide-react";
 import { SimplePilotReviewBadge } from "@/components/chat/SimplePilotReviewBadge";
 import { EsiTile } from "@/components/patient/EsiTile";
 import { aiProposedEsiOf, displayedEsiOf, sessionStatusKind } from "@/components/patient/history-model";
+import { JourneyDots } from "@/components/patient/journey/JourneyDots";
+import { stageOfSession } from "@/lib/care-journey";
 import { popVariants } from "@/lib/motion";
 import type { SimpleTriageSessionSummaryDTO } from "@/types/simple-triage";
 
@@ -87,6 +89,12 @@ export function HistorySessionCard({ session, subject, timeLabel }: CardProps) {
             )}
           </AnimatePresence>
         </span>
+        <JourneyDots
+          className="mt-4"
+          stage={stageOfSession(kind)}
+          complete={kind === "CONFIRMED" || kind === "ADJUSTED"}
+          stopped={kind === "STOPPED"}
+        />
       </span>
     </Link>
   );

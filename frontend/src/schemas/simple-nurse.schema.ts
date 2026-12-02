@@ -86,6 +86,36 @@ const simpleWeekdayHourSchema = z.object({
   ),
 });
 
+const simplePatientMixSchema = z.object({
+  sessions: countSchema,
+  accounts: countSchema,
+  profiles: countSchema,
+  narrator: z.object({ self_reported: countSchema, on_behalf: countSchema, unlinked: countSchema }),
+  daily_esi: z.array(
+    z.object({
+      date: z.string(),
+      counts: z.array(
+        z.object({ key: z.enum(["1", "2", "3", "4", "5", "INSUFFICIENT"]), count: countSchema }),
+      ),
+    }),
+  ),
+  age_bands: z.array(
+    z.object({
+      key: z.string(),
+      min_age: countSchema,
+      max_age: countSchema.nullable(),
+      male: countSchema,
+      female: countSchema,
+      unspecified: countSchema,
+    }),
+  ),
+  age_unknown: countSchema,
+  sessions_with_concepts: countSchema,
+  top_concepts: z.array(
+    z.object({ concept_id: z.string(), concept_ids: z.array(z.string()), label: z.string(), count: countSchema }),
+  ),
+});
+
 export const simpleNurseDashboardSchema = z.object({
   generated_at: z.string(),
   window_days: z.number().int().positive(),
@@ -128,6 +158,7 @@ export const simpleNurseDashboardSchema = z.object({
   flagged_claim: simpleFlaggedClaimSchema.optional(),
   decision_wait: simpleDecisionWaitSchema.optional(),
   weekday_hour: simpleWeekdayHourSchema.optional(),
+  patient_mix: simplePatientMixSchema.nullable().optional(),
 });
 
 /**

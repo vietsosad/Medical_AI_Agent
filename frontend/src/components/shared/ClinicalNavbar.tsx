@@ -22,6 +22,7 @@ import {
   Layers,
   BookOpen
 } from "lucide-react";
+import { isPatientRoute } from "@/components/patient/shell/patient-nav";
 import { nurseQueueHref, triageHistoryListHref, triageStartHref } from "@/lib/agent-mode";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -42,10 +43,12 @@ export const ClinicalNavbar: React.FC = () => {
   const pathname = usePathname() || "/";
   const { user, isAuthenticated, isLoading: isAuthLoading, logout } = useAuthStore();
 
-  // Ẩn ClinicalNavbar chung khi truy cập các phân khu đã có Bố cục định chuẩn theo Role (Staff/Admin)
-  const isDedicatedRoleRoute = 
-    pathname.startsWith("/clinical") || 
-    pathname.startsWith("/admin");
+  // Ẩn ClinicalNavbar chung khi truy cập các phân khu đã có bố cục riêng theo vai trò:
+  // trạm điều dưỡng, quản trị, và không gian của người bệnh (PatientShell).
+  const isDedicatedRoleRoute =
+    pathname.startsWith("/clinical") ||
+    pathname.startsWith("/admin") ||
+    isPatientRoute(pathname);
   
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);

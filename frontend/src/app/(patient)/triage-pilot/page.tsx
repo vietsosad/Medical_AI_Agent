@@ -34,6 +34,8 @@ import {
 // TriageCase/production triage state, safe to reuse directly (see plan).
 import StickyProfileContextBar from "@/components/profile/StickyProfileContextBar";
 import { VerifiedClinicalContextHeader } from "@/components/chat/VerifiedClinicalContextHeader";
+import { CareJourneyStrip } from "@/components/patient/journey/CareJourneyStrip";
+import { journeyStations, reviewDetail } from "@/lib/care-journey";
 import { DURATION, EASE_OUT, riseVariants, staggerDelay } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import {
@@ -120,6 +122,23 @@ export default function TriagePilotPage() {
   );
   const step = currentStep(session);
   const recordedCount = recorded.symptoms.length + recorded.facts.length;
+  // Hành trình chăm sóc: đang trò chuyện là trạm 2; xong mà chưa có quyết định
+  // là trạm 3; điều dưỡng đã chốt thì đi hết bốn trạm.
+  const journeyStage = isCompleted ? (hasNurseDecision ? 4 : 3) : 2;
+  const journey = useMemo(
+    () =>
+      journeyStations(
+        journeyStage,
+        {
+          1: "Hồ sơ đã chọn",
+          2: awaitingReply ? "Trợ lý đang soạn câu hỏi" : "Đang trò chuyện",
+          3: session ? reviewDetail(session) : "Điều dưỡng xem và chốt mức",
+          4: "Kết quả và lời dặn",
+        },
+        isCompleted && hasNurseDecision,
+      ),
+    [journeyStage, awaitingReply, session, isCompleted, hasNurseDecision],
+  );
 
   const handleStart = async (content: string) => {
     const trimmed = content.trim();
@@ -304,6 +323,10 @@ export default function TriagePilotPage() {
             </button>
           )}
         </header>
+
+        <div className="shrink-0 border-b border-border px-4 py-2 sm:px-6">
+          <CareJourneyStrip stations={journey} />
+        </div>
 
         <AnimatePresence initial={false}>
           {recordedOpen && recorded.available && (

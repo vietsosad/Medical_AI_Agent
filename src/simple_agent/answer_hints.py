@@ -71,10 +71,23 @@ def recorded_symptoms(corpus: Corpus, session: Session) -> list[dict[str, str]]:
         if concept_id in seen or concept_id not in session.concepts:
             continue
         seen.add(concept_id)
-        concept = corpus.concept_by_id.get(concept_id)
-        if concept is None:
+        label = concept_display_label(corpus, concept_id)
+        if label is None:
             continue
-        aliases = concept.get("aliases") or []
-        label = str(aliases[0]) if aliases else str(concept.get("canonical_name") or concept_id)
-        symptoms.append({"concept_id": concept_id, "label": label[:1].upper() + label[1:]})
+        symptoms.append({"concept_id": concept_id, "label": label})
     return symptoms
+
+
+def concept_display_label(corpus: Corpus, concept_id: str) -> str | None:
+    """A concept's display name: its first Vietnamese alias, capitalised.
+
+    Falls back to the English canonical name, then the id; ``None`` only when
+    the corpus has no such concept. Shared by the patient's recorded-symptom
+    list and the nurse dashboard, so both screens name a symptom the same way.
+    """
+    concept = corpus.concept_by_id.get(concept_id)
+    if concept is None:
+        return None
+    aliases = concept.get("aliases") or []
+    label = str(aliases[0]) if aliases else str(concept.get("canonical_name") or concept_id)
+    return label[:1].upper() + label[1:]

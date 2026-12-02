@@ -73,7 +73,7 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime, time, timedelta
 from typing import Literal, NamedTuple
 
@@ -87,6 +87,7 @@ from src.models.db_models import (
     SimpleAgentNurseReview,
     get_utc_now,
 )
+from src.services.simple_nurse_patient_mix import PatientMixDTO, build_patient_mix
 
 #: Trạng thái review của một ca đã đóng và của một ca đang tạm gác.
 TERMINAL_REVIEW_STATUS = "HANDED_OFF"
@@ -362,6 +363,13 @@ class NurseDashboardDTO(BaseModel):
     decision_wait: DecisionWaitDTO
     weekday_hour: WeekdayHourDTO
 
+    # --- Quy mô và đặc điểm người bệnh trong cửa sổ (cộng thêm trường) ---
+    patient_mix: PatientMixDTO | None = Field(
+        default=None,
+        description="Xem src/services/simple_nurse_patient_mix.py; build_nurse_dashboard luôn điền, "
+        "chỉ null khi gọi thẳng aggregate_dashboard (không đọc cơ sở dữ liệu)",
+    )
+
 
 # ---------------------------------------------------------------------------
 # Tổng hợp
@@ -376,13 +384,16 @@ async def build_nurse_dashboard(
     session: AsyncSession,
     nurse_id: str,
     window_days: int = DEFAULT_WINDOW_DAYS,
+    concept_label: Callable[[str], str | None] | None = None,
 ) -> NurseDashboardDTO:
     """Đọc dữ liệu rồi giao cho ``aggregate_dashboard`` đếm.
 
     Một truy vấn LEFT JOIN duy nhất thay vì đọc từng dòng review một: ca chưa
     có dòng review trả về ``None`` và được hiểu đúng là đang chờ tiếp nhận.
     Bốn khối chất lượng và xu hướng đọc thêm một truy vấn hẹp, đã chặn theo cửa
-    sổ (``load_history_rows``).
+    sổ (``load_history_rows``); khối quy mô người bệnh đọc một truy vấn hẹp nữa
+    (``simple_nurse_patient_mix``). ``concept_label`` đặt tên hiển thị cho
+    concept triệu chứng; không truyền thì giữ nguyên mã concept.
     """
     now = get_utc_now()
     rows = (
@@ -397,7 +408,9 @@ async def build_nurse_dashboard(
         )
     ).all()
     history_rows = await load_history_rows(session, now, window_days)
-    return aggregate_dashboard(list(rows), nurse_id, now, window_days=window_days, history_rows=history_rows)
+    dashboard = aggregate_dashboard(list(rows), nurse_id, now, window_days=window_days, history_rows=history_rows)
+    dashboard.patient_mix = await build_patient_mix(session, now, window_days, concept_label=concept_label)
+    return dashboard
 
 
 class HistoryRow(NamedTuple):

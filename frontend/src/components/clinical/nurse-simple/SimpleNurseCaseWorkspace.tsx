@@ -17,6 +17,7 @@ import {
   type ClaimAction,
   type ClaimActionOptions,
 } from "@/components/clinical/nurse-simple/case/ownership";
+import { ProfileNotesStrip } from "@/components/clinical/nurse-simple/case/ProfileNotesStrip";
 import { ProtocolCriteria } from "@/components/clinical/nurse-simple/case/ProtocolCriteria";
 import { SbarSummary } from "@/components/clinical/nurse-simple/case/SbarSummary";
 import { TranscriptCard } from "@/components/clinical/nurse-simple/case/TranscriptCard";
@@ -166,6 +167,8 @@ export function SimpleNurseCaseWorkspace({
       {data.attention_required && (
         <AttentionBanner data={data} callTarget={contactLines(data.patient)[0] ?? null} closed={isClosed} />
       )}
+
+      <ProfileNotesStrip profile={data.patient.profile} />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[16rem_minmax(0,1fr)_22rem]">
         {/* Ở 2xl khung này "tan" (display: contents) để cột liên lạc và cột đọc
