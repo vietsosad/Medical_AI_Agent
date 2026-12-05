@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import RegisterPage from "@/app/auth/register/page";
+import RegisterPage from "@/app/auth/(panel)/register/page";
 import { authService } from "@/services/auth.service";
 
 const push = vi.fn();

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import ForgotPasswordPage from "@/app/auth/forgot-password/page";
+import ForgotPasswordPage from "@/app/auth/(panel)/forgot-password/page";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/store/useAuthStore";
 

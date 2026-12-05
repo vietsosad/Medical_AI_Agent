@@ -1309,3 +1309,210 @@
     scroll-behavior: auto;
   }
 }
+
+/* ==========================================================================
+   MÀN ĐĂNG NHẬP · "HAI PHÍA CỦA MỘT CA" (components/auth/login/)
+   Một dải sân khấu chứa cả phía người bệnh lẫn phía điều dưỡng; đổi vai thì
+   camera lia ngang và tin nhắn của người bệnh bay sang thành thẻ ca. Đây là
+   NGOẠI LỆ ĐÃ DUYỆT (06/12/2026) với quy chuẩn "không nảy": nút chọn vai và
+   dấu tích thành công được nảy nhẹ, ô nhập lỗi rung ngang 420 ms (Web
+   Animations API trong LoginForm). Ngoại lệ chỉ áp dụng cho màn này và tắt
+   hẳn khi bật "giảm chuyển động".
+   ========================================================================== */
+@keyframes login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes login-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 1;
+  }
+}
+
+@keyframes login-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes login-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes login-halo {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.25, 1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes login-comet {
+  from {
+    stroke-dashoffset: 1000;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes login-relay {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes login-grow {
+  from {
+    width: 8%;
+  }
+}
+
+@keyframes login-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes login-pop {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes login-tick {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes login-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@layer utilities {
+  .login-rise {
+    animation: login-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .login-breathe {
+    animation: login-breathe 6s ease-in-out infinite;
+  }
+
+  .login-float {
+    animation: login-float 6s ease-in-out infinite;
+  }
+
+  .login-ping {
+    animation: login-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+
+  .login-halo {
+    animation: login-halo 2.4s ease-out infinite;
+  }
+
+  .login-comet {
+    stroke-dasharray: 60 940;
+    animation: login-comet 5s linear infinite;
+  }
+
+  .login-relay {
+    animation: login-relay 1.1s cubic-bezier(0.76, 0, 0.24, 1) both;
+  }
+
+  .login-grow {
+    animation: login-grow 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .login-fill {
+    transform-origin: left;
+    animation: login-fill 1.8s cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+
+  .login-pop {
+    animation: login-pop 550ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .login-tick {
+    stroke-dasharray: 24;
+    animation: login-tick 450ms ease-out 350ms both;
+  }
+
+  .login-orbit {
+    animation: login-orbit 40s linear infinite;
+  }
+}
+
+/* Giảm chuyển động: nội dung vẫn đổi theo vai và vẫn hiện đủ, chỉ phần chuyển
+   động trong không gian dừng lại. Vệt sáng trên nhịp tim, các vòng lan và
+   thanh tiếp sức chỉ để trang trí nên ẩn hẳn. */
+@media (prefers-reduced-motion: reduce) {
+  .login-rise,
+  .login-breathe,
+  .login-float,
+  .login-ping,
+  .login-halo,
+  .login-comet,
+  .login-relay,
+  .login-grow,
+  .login-fill,
+  .login-pop,
+  .login-tick,
+  .login-orbit {
+    animation: none;
+  }
+
+  .login-ping,
+  .login-halo,
+  .login-relay,
+  .login-comet {
+    opacity: 0;
+  }
+}

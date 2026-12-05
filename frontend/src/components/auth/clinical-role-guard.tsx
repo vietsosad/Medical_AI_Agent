@@ -3,6 +3,7 @@
 import { LockKeyhole } from "lucide-react";
 import Link from "next/link";
 
+import { STAFF_LOGIN_HREF } from "@/components/auth/login/login-roles";
 import { useAuthStore } from "@/store/useAuthStore";
 
 export function ClinicalRoleGuard({ children }: { children: React.ReactNode }) {
@@ -27,7 +28,7 @@ export function ClinicalRoleGuard({ children }: { children: React.ReactNode }) {
           Tài khoản hiện tại không có quyền phân luồng lâm sàng. Quyền truy cập được kiểm tra lại tại mọi API.
         </p>
         <Link
-          href="/auth/login"
+          href={STAFF_LOGIN_HREF}
           className="mt-6 inline-flex min-h-11 items-center justify-center rounded-lg bg-sky-700 px-6 text-sm font-semibold text-white hover:bg-sky-800"
         >
           Đăng nhập tài khoản lâm sàng

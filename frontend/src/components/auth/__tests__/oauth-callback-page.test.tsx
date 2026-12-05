@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import OAuthCallbackPage from "@/app/auth/callback/[provider]/page";
+import OAuthCallbackPage from "@/app/auth/(panel)/callback/[provider]/page";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/store/useAuthStore";
 

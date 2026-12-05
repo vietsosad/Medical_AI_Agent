@@ -1,22 +1,24 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import AuthLayout from "@/app/auth/layout";
+import AuthPanelLayout from "@/app/auth/(panel)/layout";
 import { useAuthStore } from "@/store/useAuthStore";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
-  usePathname: () => "/auth/login",
+  usePathname: () => "/auth/register",
 }));
 
 const renderLayout = () =>
   render(
-    <AuthLayout>
+    <AuthPanelLayout>
       <p>Biểu mẫu xác thực</p>
-    </AuthLayout>,
+    </AuthPanelLayout>,
   );
 
-describe("auth layout", () => {
+// Khung của đăng ký, mã xác minh, quên mật khẩu và OAuth callback. Màn đăng
+// nhập có khung riêng (login-page.test.tsx kiểm dải 115 của nó).
+describe("auth panel layout", () => {
   beforeEach(() => {
     useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
   });
