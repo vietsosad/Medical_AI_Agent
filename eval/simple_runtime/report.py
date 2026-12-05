@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .provenance import RUN_STATUSES, provenance_issues
+
 
 RESULTS_DIR = Path("eval/results")
 RAGAS_SCORE_FIELDS = (
@@ -51,6 +53,8 @@ def verdict(
     status: str,
     evaluation_mode: str,
 ) -> tuple[str, float | None]:
+    if status not in RUN_STATUSES:
+        raise ValueError(f"Unknown evaluation status {status!r}; expected one of {sorted(RUN_STATUSES)}")
     if status == "SMOKE_FAILED":
         return status, 0.0
     if status != "COMPLETED":
@@ -108,6 +112,9 @@ def write_snapshot(
         "ragas_errors": ragas_errors,
     }
     metadata = {**metadata, "status": status, "written_at": datetime.now(UTC).isoformat()}
+    issues = provenance_issues(metadata, metrics)
+    metadata["provenance_issues"] = issues
+    metrics["publishable"] = not issues
     _write_jsonl(RESULTS_DIR / "current_observations.jsonl", observations)
     _write_jsonl(RESULTS_DIR / "current_ragas_results.jsonl", ragas_results)
     _write_json(RESULTS_DIR / "current_metrics.json", metrics)
@@ -127,7 +134,16 @@ def write_snapshot(
         f"- Evaluation mode: `{evaluation_mode}`",
         f"- Overall score: **{overall_text}**",
         f"- Backend: `{metadata.get('backend_url', 'unknown')}`",
-        f"- Run time (UTC): {metadata['written_at']}", "",
+        f"- Run time (UTC): {metadata['written_at']}",
+        f"- Cases: **{metrics.get('total_cases', 0)}** run, **{metrics.get('classified_cases', 0)}** with a prediction "
+        "(every percentage below uses one of these as its denominator)", "",
+        "## Provenance", "",
+        f"- Git commit: `{metadata.get('git_sha') or 'unknown'}`",
+        f"- Dataset: `{metadata.get('cases_path')}` sha256 `{metadata.get('dataset_sha256') or 'unknown'}`",
+        f"- Corpus release: `{(metadata.get('corpus_release') or {}).get('release_id', 'unknown')}`",
+        f"- Publishable as a baseline: **{'yes' if not issues else 'no'}**",
+        *[f"  - {issue}" for issue in issues],
+        "",
         "## Deterministic classification", "",
         f"- Accuracy: {classification.get('accuracy', 0):.2%}",
         f"- Macro F1: {classification.get('macro_f1', 0):.2%}",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChevronRight, MessageCircle } from "lucide-react";
 
+import { SimpleAttentionStatus } from "@/components/chat/SimpleAttentionStatus";
 import { esiTheme } from "@/components/clinical/nurse-simple/esi-theme";
 import { continueSessionHref, sessionDetailHref, sessionMessage } from "@/components/patient/HistorySessionCard";
 import { activityDateOf, formatDateTime, hasNurseDecision, sessionStatusKind } from "@/components/patient/history-model";
@@ -64,6 +65,15 @@ export function LastSessionCard({ session, profileId, className }: LastSessionCa
         {when && <span className="text-sm text-muted-foreground">{formatDateTime(when)}</span>}
       </div>
       <p className="text-base font-semibold leading-7 text-foreground">{sessionMessage(session)}</p>
+      {/* Ca có dấu hiệu nguy kịch chưa được chốt: người bệnh rời màn chat vẫn
+          phải thấy cảnh báo đang ở đâu -- nhất là nhánh quá hạn "gọi 115". */}
+      {session.attention_required && !decided && (
+        <SimpleAttentionStatus
+          acknowledgedAt={session.attention_acknowledged_at}
+          escalationDue={session.escalation_due}
+          className="rounded-2xl border px-4"
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {theme && finalEsi && (
           <span className={cn("inline-flex items-center rounded-full border px-2 text-sm font-bold leading-6", theme.chip)}>

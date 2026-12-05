@@ -26,6 +26,7 @@ from typing import Any
 import numpy as np
 
 from src.simple_agent.corpus import REPO_ROOT, Corpus, CorpusError
+from src.simple_agent.corpus_release import DEFAULT_ALLOWED_AUTHORITY_SCOPES
 from src.simple_agent.pg_corpus import corpus_from_rows
 
 DEFAULT_SQL_BUNDLE = REPO_ROOT / "database/migrations/20260901_simple_agent_corpus_data.sql"
@@ -149,12 +150,18 @@ def _private_copy(row: SimpleNamespace) -> SimpleNamespace:
     })
 
 
-def load_corpus_from_sql_bundle(path: Path = DEFAULT_SQL_BUNDLE) -> Corpus:
+def load_corpus_from_sql_bundle(
+    path: Path = DEFAULT_SQL_BUNDLE,
+    allowed_scopes: tuple[str, ...] = DEFAULT_ALLOWED_AUTHORITY_SCOPES,
+) -> Corpus:
     """Build the production corpus from the SQL bundle.
 
     The dump is parsed once per path; every call still returns an independent
     ``Corpus``, so a caller that mutates one (tests do) cannot leak into the next.
+    The same release gate as production applies (``allowed_scopes``), so tests
+    exercise the criteria a patient would actually be matched against.
     """
-    return corpus_from_rows(*(
-        [_private_copy(row) for row in rows] for rows in _bundle_rows(Path(path).resolve())
-    ))
+    return corpus_from_rows(
+        *([_private_copy(row) for row in rows] for rows in _bundle_rows(Path(path).resolve())),
+        allowed_scopes=allowed_scopes,
+    )

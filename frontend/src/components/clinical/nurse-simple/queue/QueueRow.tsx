@@ -132,6 +132,19 @@ function StatusLine({ item }: { item: SimpleNurseQueueItemDTO }) {
           <ShieldAlert className="size-4" aria-hidden="true" />
           Cần xem ngay
         </span>
+        {item.alert_overdue && (
+          // Quá hạn mà chưa ai nhận: người bệnh đang được hướng dẫn gọi 115.
+          <span className="inline-flex items-center gap-2 rounded-full border border-rose-700 px-2 font-bold leading-6 text-rose-800 dark:border-rose-400 dark:text-rose-200">
+            <Clock3 className="size-4" aria-hidden="true" />
+            Quá hạn chưa nhận
+          </span>
+        )}
+        {item.alert_acknowledged_at && !item.alert_overdue && (
+          <span className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-2 leading-6 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-100">
+            <CircleCheck className="size-4" aria-hidden="true" />
+            Đã nhận cảnh báo
+          </span>
+        )}
         {item.attention_reason && <span className="text-rose-800 dark:text-rose-300">{item.attention_reason}</span>}
       </p>
     );

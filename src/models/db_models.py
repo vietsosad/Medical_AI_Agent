@@ -820,6 +820,32 @@ class SimpleAgentChatSession(SQLModel, table=True):
     attention_rule_id: str | None = Field(default=None)
     attention_raised_at: datetime | None = Field(default=None)
 
+    # Roadmap P0 (05/12/2026), added by migration 0002 -- all nullable, so a
+    # pre-existing row reads as "unknown", never as a clinical value.
+    #
+    # Idempotency key of the opening submission: a client re-sending the same
+    # first message (retry after a timeout) gets the case it already created,
+    # never a second copy. Unique per patient (see __table_args__).
+    start_submission_id: str | None = Field(default=None, max_length=64)
+    # Which released corpus snapshot (corpus_release.py) this case was triaged
+    # against -- the version half of "every proposal traces to facts, criteria,
+    # version and source".
+    corpus_release_id: str | None = Field(default=None)
+    corpus_checksum: str | None = Field(default=None)
+    # Denormalised min(matched_esi_levels), written with the outcome, so the
+    # nurse queue can filter, sort and paginate in SQL. Same definition as
+    # services/simple_nurse_dashboard.ai_proposed_esi.
+    ai_proposed_esi: int | None = Field(default=None, index=True)
+
+    __table_args__ = (
+        Index(
+            "uq_simple_chat_sessions_patient_submission",
+            "patient_id",
+            "start_submission_id",
+            unique=True,
+        ),
+    )
+
 
 class SimpleAgentChatMessage(SQLModel, table=True):
     """One row per message in a simple_agent conversation -- full history, never truncated.
@@ -911,8 +937,42 @@ class SimpleAgentNurseReview(SQLModel, table=True):
     parked_by_nurse_id: str | None = Field(default=None, foreign_key="users.id")
     parked_reason: str | None = Field(default=None)
 
+    # "Đã nhận cảnh báo": a nurse confirmed seeing the emergency flag. Separate
+    # from claiming the case -- acknowledging tells the patient side a human
+    # saw it; claiming says who owns the decision. Deliberately does not bump
+    # ``version``: it is idempotent and cannot conflict with a decision.
+    alert_acknowledged_at: datetime | None = Field(default=None)
+    alert_acknowledged_by: str | None = Field(default=None, foreign_key="users.id")
+
     created_at: datetime = Field(default_factory=get_utc_now)
     updated_at: datetime = Field(default_factory=get_utc_now)
+
+
+class SimpleAgentCaseEvent(SQLModel, table=True):
+    """Durable, append-only event log of one simple_agent case.
+
+    Written in the *same transaction* as the business change it describes
+    (flag raised, AI proposal recorded, claim, park, decision...), and only
+    then announced over the in-process event bus with its ``id``. So:
+
+    - the realtime message is never the source of truth -- a client that
+      missed it (reconnect, second replica) re-reads ``/events?after_id=``;
+    - the pilot finally has an audit trail of who changed what and when,
+      which ``.agents/rules/backend-rules.md`` §3.5 requires for every
+      clinical intervention.
+
+    ``id`` is an autoincrement sequence used as the replay cursor.
+    """
+
+    __tablename__ = "simple_agent_case_events"
+
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: str = Field(index=True, description="simple_agent_chat_sessions.session_id")
+    event_type: str = Field(index=True, description="Xem src/simple_agent/case_events.py")
+    actor_type: str = Field(description="PATIENT | NURSE | SYSTEM")
+    actor_id: str | None = Field(default=None, index=True)
+    payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column("payload", JSON))
+    created_at: datetime = Field(default_factory=get_utc_now, index=True)
 
 
 # =====================================================================

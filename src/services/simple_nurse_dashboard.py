@@ -20,10 +20,11 @@ gian chờ được giữ TRÙNG KHÍT với ``GET /nurse-simple/queue``
 (``src/api/routes_nurse_simple.py``). Hai màn hình đếm lệch nhau một ca là mất
 lòng tin vào cả hai.
 
-Khác một điểm có chủ đích: hàng đợi tạo lười một dòng review khi đọc tới ca
-chưa có (``_get_or_create_review``), còn module này KHÔNG BAO GIỜ ghi. Một
-bảng số liệu chỉ được đọc; ca chưa có dòng review thì đọc theo đúng mặc định
-của bảng, tức là đang chờ tiếp nhận.
+Cả hàng đợi lẫn module này đều CHỈ ĐỌC (roadmap P0, 05/12/2026): dòng review
+được tạo cùng giao dịch lúc ca trở thành cần thẩm định (gắn cờ hoặc hoàn tất,
+xem ``routes_simple_triage._ensure_review_row``), và migration ``0003`` đã bù
+cho ca cũ. Ca hiếm hoi vẫn chưa có dòng review thì đọc theo đúng mặc định của
+bảng, tức là đang chờ tiếp nhận -- giống hệt cách hàng đợi đọc.
 
 Tập ca là ``REVIEWABLE_CLAUSE`` -- định nghĩa đúng một lần ở đây và hàng đợi
 import về. Nó gồm cả phiên CÒN ĐANG sàng lọc mà bộ lọc khẩn cấp trước LLM đã

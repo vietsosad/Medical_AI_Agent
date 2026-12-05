@@ -263,6 +263,9 @@ def main(argv: list[str] | None = None) -> int:
                 timeout_seconds=args.timeout_seconds,
             )
             client.healthcheck()
+            metadata["corpus_release"] = client.corpus_release()
+            metadata["case_count"] = len(execution) + (0 if args.smoke_only or args.case_id else len(remaining))
+            metadata["smoke_case_count"] = sum(case.smoke for case in execution)
             observations = _run_cases(execution, client, identity, session_ids, profile_ids)
             if not args.case_id and _smoke_failed(observations):
                 status = "SMOKE_FAILED"

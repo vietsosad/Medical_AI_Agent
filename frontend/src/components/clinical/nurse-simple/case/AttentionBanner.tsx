@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { MessageSquareText, PhoneCall, ShieldAlert } from "lucide-react";
+import { CheckCheck, Clock3, Loader2, MessageSquareText, PhoneCall, ShieldAlert } from "lucide-react";
 
 import { formatClock, telHref, type ContactLine } from "@/components/clinical/nurse-simple/case/case-format";
 import { riseIn } from "@/components/clinical/nurse-simple/case/case-motion";
@@ -15,19 +15,33 @@ import type { SimpleNurseCaseDetailDTO } from "@/types/simple-nurse";
  *
  * Việc cần làm lúc này là gọi cho người đang cầm máy, nên nút gọi nằm ngay
  * trong dải cảnh báo và có vòng sáng ba nhịp kéo mắt tới đó.
+ *
+ * "Đã nhận cảnh báo" (roadmap Phase 2) tách khỏi việc nhận ca: nó chỉ nói "có
+ * người đã thấy", để màn người bệnh thôi hiện hướng dẫn "không ai trực, gọi
+ * 115". Bấm lại là vô hại (máy chủ giữ lần nhận đầu tiên) và không đổi phiên
+ * bản ca, nên không tranh chấp với thao tác nhận/chốt của đồng nghiệp.
  */
 export function AttentionBanner({
   data,
   callTarget,
   closed,
+  currentUserId,
+  onAcknowledge,
+  acknowledging = false,
 }: {
   data: SimpleNurseCaseDetailDTO;
   callTarget: ContactLine | null;
   /** Ca đã chốt: cờ chỉ còn là một dòng lịch sử, không còn là việc cần làm. */
   closed: boolean;
+  currentUserId?: string | null;
+  onAcknowledge?: () => void;
+  acknowledging?: boolean;
 }) {
   const reason = data.attention_reason?.trim() || "dấu hiệu nguy kịch";
   const raisedAt = formatClock(data.attention_raised_at);
+  const acknowledgedAt = data.alert_acknowledged_at ? formatClock(data.alert_acknowledged_at) : null;
+  const acknowledgedBy =
+    data.alert_acknowledged_by && data.alert_acknowledged_by === currentUserId ? "bạn" : "một điều dưỡng";
 
   if (closed) {
     return (
@@ -71,6 +85,38 @@ export function AttentionBanner({
           Sàng lọc tự động phát hiện <strong>{reason}</strong> trong lời người bệnh. Đây không phải mức ESI.
           {data.session_status === "ACTIVE" && " Người bệnh vẫn đang trò chuyện với trợ lý."}
         </p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {data.alert_acknowledged_at ? (
+            <p className="inline-flex items-center gap-2 rounded-xl bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-100">
+              <CheckCheck className="size-4 shrink-0" aria-hidden="true" />
+              Đã nhận cảnh báo{acknowledgedAt ? ` lúc ${acknowledgedAt}` : ""} · bởi {acknowledgedBy}
+            </p>
+          ) : (
+            <>
+              {data.alert_overdue && (
+                <p className="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-4 py-2 text-sm font-bold text-white">
+                  <Clock3 className="size-4 shrink-0" aria-hidden="true" />
+                  Quá hạn: chưa ai nhận, người bệnh đang được hướng dẫn gọi 115
+                </p>
+              )}
+              {onAcknowledge && (
+                <button
+                  type="button"
+                  onClick={onAcknowledge}
+                  disabled={acknowledging}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-300 bg-white px-4 text-sm font-bold text-rose-900 transition-colors hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100 dark:hover:bg-rose-900"
+                >
+                  {acknowledging ? (
+                    <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CheckCheck className="size-4 shrink-0" aria-hidden="true" />
+                  )}
+                  Đã nhận cảnh báo
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {callTarget ? (

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { simpleTriageService } from "@/services/simple-triage.service";
 import { SIMPLE_TRIAGE_QUERY_KEYS } from "@/queries/simple-triage-query-keys";
 import { useClinicalSocket } from "@/lib/realtime/useClinicalSocket";
+import type { SimpleTriageSessionDetailDTO } from "@/types/simple-triage";
 
 export { SIMPLE_TRIAGE_QUERY_KEYS } from "@/queries/simple-triage-query-keys";
 
@@ -12,8 +13,15 @@ const CARE_TEAM_POLL_MS = 20_000;
 export function useStartSimpleTriage() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ message, profileId }: { message: string; profileId?: string | null }) =>
-      simpleTriageService.start(message, profileId),
+    mutationFn: ({
+      message,
+      profileId,
+      clientMessageId,
+    }: {
+      message: string;
+      profileId?: string | null;
+      clientMessageId?: string;
+    }) => simpleTriageService.start(message, profileId, clientMessageId),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: SIMPLE_TRIAGE_QUERY_KEYS.sessions() });
     },
@@ -23,8 +31,8 @@ export function useStartSimpleTriage() {
 export function useSubmitSimpleTriageChat() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ sessionId, message }: { sessionId: string; message: string }) =>
-      simpleTriageService.chat(sessionId, message),
+    mutationFn: ({ sessionId, message, clientMessageId }: { sessionId: string; message: string; clientMessageId?: string }) =>
+      simpleTriageService.chat(sessionId, message, clientMessageId),
     onSettled: (_data, _error, variables) => {
       void queryClient.invalidateQueries({
         queryKey: SIMPLE_TRIAGE_QUERY_KEYS.session(variables.sessionId),
@@ -48,7 +56,17 @@ export function useSimpleTriageSessionDetail(sessionId: string | null) {
     enabled: !!sessionId,
     staleTime: 0,
     refetchOnMount: "always",
+    // `escalation_due` được tính lúc đọc: khi ca đã gắn cờ mà chưa ai nhận, hỏi
+    // lại định kỳ để màn người bệnh tự chuyển sang hướng dẫn "gọi 115" đúng hạn
+    // ngay cả khi không có sự kiện realtime nào tới.
+    refetchInterval: (query) => (awaitingAcknowledgement(query.state.data) ? ATTENTION_POLL_MS : false),
   });
+}
+
+const ATTENTION_POLL_MS = 30_000;
+
+function awaitingAcknowledgement(session: SimpleTriageSessionDetailDTO | undefined): boolean {
+  return Boolean(session?.attention_required && !session.attention_acknowledged_at && !session.escalation_due);
 }
 
 const careTeamKey = (sessionId: string | null) =>
@@ -104,6 +122,7 @@ export function useSimpleCareTeamRealtime(sessionId: string | null) {
   return useClinicalSocket({
     path: sessionId ? `/ws/simple-case/${encodeURIComponent(sessionId)}` : null,
     onEvent,
+    onReconnect: onEvent,
     enabled: Boolean(sessionId),
   });
 }
@@ -122,5 +141,8 @@ export function useSimplePatientRealtime() {
       void queryClient.invalidateQueries({ queryKey: SIMPLE_TRIAGE_QUERY_KEYS.session(sessionId) });
     }
   }, [queryClient]);
-  return useClinicalSocket({ path: "/ws/simple-patient", onEvent });
+  const onReconnect = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: SIMPLE_TRIAGE_QUERY_KEYS.all });
+  }, [queryClient]);
+  return useClinicalSocket({ path: "/ws/simple-patient", onEvent, onReconnect });
 }

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { CircleAlert, FlaskConical } from "lucide-react";
+import { CircleAlert, Clock3, FlaskConical } from "lucide-react";
 
 import { DURATION, EASE_OUT, enterTransition, exitTransition, staggerDelay } from "@/lib/motion";
 import { SIMPLE_NURSE_QUERY_KEYS } from "@/queries/simple-nurse-query-keys";
@@ -119,6 +119,9 @@ export function SimpleNurseQueueWorkspace() {
   };
   const mineCount = queueTotals.data?.summary.mine_count;
   const insufficientCount = queueTotals.data?.summary.insufficient_count ?? 0;
+  // Ca gắn cờ quá hạn mà chưa ai nhận -- người bệnh của các ca này đang được
+  // hướng dẫn gọi 115 / tới cơ sở gần nhất vì "không ai trực".
+  const alertOverdueCount = queueTotals.data?.summary.alert_overdue_count ?? 0;
 
   const goToTab = (next: QueueTab) => {
     router.replace(`${pathname}?tab=${next}`, { scroll: false });
@@ -195,6 +198,17 @@ export function SimpleNurseQueueWorkspace() {
             <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
             Hàng đợi Triage Agent — tách biệt hoàn toàn với hàng đợi Triage chính thức
           </p>
+          {alertOverdueCount > 0 && (
+            <p
+              role="alert"
+              className="inline-flex items-center gap-2 rounded-full bg-rose-700 px-4 py-2 text-sm font-bold text-white"
+            >
+              <Clock3 className="size-4 shrink-0" aria-hidden="true" />
+              <span>
+                <span className="tabular-nums">{alertOverdueCount}</span> cảnh báo nguy kịch quá hạn chưa ai nhận
+              </span>
+            </p>
+          )}
           {view.bucket === "QUEUE" && insufficientCount > 0 && (
             <p className="inline-flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm font-medium text-foreground">
               <CircleAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />

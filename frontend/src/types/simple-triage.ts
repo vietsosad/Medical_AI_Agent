@@ -75,6 +75,11 @@ export interface SimpleTriageDecisionDTO {
   // turn whose message named a danger sign: a reason to keep the 115 action
   // in view, never an ESI.
   safety_alert?: SimpleSafetyAlertDTO;
+  // True on the fixed safety reply served when the model failed or timed out
+  // on a flagged turn: the case was already in the nurse queue.
+  degraded?: boolean;
+  // Released corpus snapshot this turn was decided against (provenance).
+  corpus_release?: { release_id: string; checksum: string };
   // Display-only hints (src/simple_agent/answer_hints.py). A quick reply sends
   // the same text the patient could have typed; nothing here drives a
   // decision. Absent on rows persisted before these fields existed.
@@ -160,6 +165,15 @@ export interface SimpleTriageSessionSummaryDTO {
   // "có tin mới" without the patient needing this exact session open (see
   // SimpleCareTeamDock, which only shows this while mounted on that page).
   unread_from_staff: number;
+  // Emergency-flag lifecycle: was a danger sign flagged, has a human seen it,
+  // and -- if nobody has within the alert window -- should the patient stop
+  // waiting for the queue (call 115 / go to the nearest facility).
+  attention_required?: boolean;
+  attention_reason?: string | null;
+  attention_raised_at?: string | null;
+  attention_acknowledged_at?: string | null;
+  escalation_due?: boolean;
+  corpus_release_id?: string | null;
 }
 
 /** One row inside `GET /simple-triage/sessions/{id}`'s `messages` array. */

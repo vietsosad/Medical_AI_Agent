@@ -23,9 +23,14 @@ Mở **http://localhost:3000**
 Kiểm tra nhanh:
 
 ```bash
-curl http://127.0.0.1:8000/health        # {"status":"ok","env":"development"}
+curl http://127.0.0.1:8000/health        # còn sống: {"status":"ok","env":"development"}
+curl http://127.0.0.1:8000/health/ready  # sẵn sàng nhận ca: 200 "ready", 503 kèm kiểm tra hỏng
 docker compose ps                        # cả 2 container phải "healthy"
 ```
+
+`/health` chỉ nói tiến trình còn chạy. `/health/ready` mới nói backend có
+**nhận ca được không**: DB kết nối được, schema ở đúng head migration, và (khi
+bật `simple_agent`) corpus đã phát hành. Xem [mục 7b](#7b-luồng-simple_agent-ca-mới).
 
 ---
 
@@ -191,11 +196,24 @@ phiên mới để tiếp tục test.
 ## 5. Kiểm thử
 
 ```bash
-.venv312/Scripts/python.exe -m pytest tests/ -q          # 762 passed
+.venv312/Scripts/python.exe -m pytest tests/ -q          # 1392 passed, 10 skipped, 16 xfailed (05/12/2026)
+.venv312/Scripts/python.exe -m pytest eval/tests -q      # 28 passed
 .venv312/Scripts/python.exe -m ruff check src/ tests/    # All checks passed
 ```
 
 Test chạy trên SQLite, **không** cần Docker.
+
+Frontend (chạy từ đường dẫn có ổ đĩa **viết hoa**, xem lưu ý bên dưới):
+
+```powershell
+Set-Location D:\Medi_AIAgent\Medical_Agentic\frontend
+npm run typecheck; npm run lint; npx vitest run          # 66 files, 490 tests
+```
+
+> ⚠️ Trên Windows, nếu thư mục hiện tại mang ổ đĩa viết thường (`d:\...`, hay
+> gặp khi mở từ VS Code/Git Bash), Vitest nạp hai bản `vitest` và **mọi** file
+> test hỏng ở `src/test/setup.ts` với lỗi *"Vitest failed to find the current
+> suite"*. Đây không phải lỗi code: `cd` lại bằng `D:\...` là hết.
 
 > ⚠️ SQLite dễ tính hơn PostgreSQL. Đã có lỗi lọt qua toàn bộ test rồi hỏng ở
 > sản phẩm: một `datetime` có timezone ghi vào cột `TIMESTAMP WITHOUT TIME ZONE`
@@ -270,11 +288,57 @@ sàng được.
 
 ---
 
+## 7b. Luồng `simple_agent` (ca mới)
+
+Quyết định và lý do: [ADR-0001](docs/adr/ADR-0001-simple-agent-main-flow.md).
+`simple_agent` là luồng ứng viên cho ca mới; DeepAgent giữ ở chế độ đọc lịch sử.
+
+**Dựng corpus.** Bundle `simple_agent_*` có hướng dẫn riêng ở
+[database/migrations/README.md](database/migrations/README.md). Đây **không**
+phải corpus `triage_protocol_documents` ở mục 7, cũng không phải
+`LOCAL_DATA_MIGRATION.md`.
+
+**Migration schema** chạy tự động lúc boot (`init_db_schema`), có sổ ghi
+`schema_migrations` và khóa advisory trên Postgres. Xem hoặc áp tay:
+
+```bash
+docker compose exec backend python -m src.services.schema_migrations status   # head, đã áp, còn chờ
+docker compose exec backend python -m src.services.schema_migrations apply
+```
+
+**Biến môi trường mới:**
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `SIMPLE_AGENT_ENABLED` | `false` | Bật luồng; `/health/ready` khi đó đòi corpus đã phát hành |
+| `SIMPLE_AGENT_TURN_TIMEOUT_SECONDS` | `60` (5–85) | Trần một lượt model. Quá trần ở lượt có dấu hiệu khẩn → vẫn trả hướng dẫn 115 (HTTP 200, `degraded`) và ca vẫn ở hàng đợi |
+| `SIMPLE_AGENT_ALLOWED_AUTHORITY_SCOPES` | `CLINICAL_AUTHORITY` | Cổng phát hành corpus. Thêm `MOCK_SIMULATION_ONLY` chỉ cho chạy mô phỏng: vân tay đổi và bản phát hành bị đánh dấu không lâm sàng |
+| `SIMPLE_AGENT_UNACKNOWLEDGED_ALERT_MINUTES` | `5` (1–60) | Quá chừng này phút mà chưa ai nhận cảnh báo → người bệnh được hướng dẫn gọi 115 / tới cơ sở gần nhất, hàng đợi đánh dấu "quá hạn". **Giá trị cần cơ sở chốt** |
+
+**Kiểm tra bản phát hành corpus** (log khởi động cũng in dòng này):
+
+```bash
+curl -s http://127.0.0.1:8000/health/ready | python -m json.tool
+# "corpus_release": {"release_id": "simple-corpus-73db27645967", ...}
+# bundle hiện tại: 1711 tiêu chí CLINICAL_AUTHORITY, loại 57 MOCK_SIMULATION_ONLY
+```
+
+**Số đánh giá** chỉ được trích khi qua cổng provenance:
+
+```bash
+python -m eval.simple_runtime.provenance          # exit 0 = công bố được kèm mẫu số
+```
+
+Snapshot `eval/results` hiện tại (2026-09-01) **không qua**, xem
+[eval/results/README.md](eval/results/README.md). Cần chạy lại baseline.
+
+---
+
 ## 8. Trạng thái hiện tại — nói thẳng
 
 | | |
 |---|---|
-| Test | 762 passed, 0 skipped, 0 xfail |
+| Test (05/12/2026) | backend 1392 passed / 10 skipped / 16 xfailed · eval 28 · frontend 490 |
 | Lint | ruff sạch |
 | Corpus phác đồ | **rỗng** — chờ bác sĩ duyệt |
 | Artifact chờ duyệt lâm sàng | **9** (`PENDING_CLINICAL_REVIEW`) |
@@ -289,5 +353,7 @@ y khoa.
 
 - [SETUP.md](SETUP.md) — cài đặt chi tiết, restore database backup
 - [ARCHITECTURE.md](ARCHITECTURE.md) — kiến trúc hệ thống
+- [docs/adr/ADR-0001-simple-agent-main-flow.md](docs/adr/ADR-0001-simple-agent-main-flow.md) — luồng ca mới, an toàn lượt mở đầu, corpus, hàng đợi
+- [docs/MEDTRIAGE_PRODUCT_ROADMAP.md](docs/MEDTRIAGE_PRODUCT_ROADMAP.md) — lộ trình và trạng thái triển khai
 - [eval/results/report.md](eval/results/report.md) — báo cáo đánh giá
 - `docs/Gate_2/` — hồ sơ demo Gate 2

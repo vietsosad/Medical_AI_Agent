@@ -1387,6 +1387,11 @@ class SimpleTriageAgent:
                     "atom_id": atom["atom_id"],
                     "decision_point": atom.get("decision_point"),
                     "criteria_text": atom.get("retrieval", {}).get("text"),
+                    # Provenance of the criterion itself -- which source
+                    # document and authority scope it was released under, so
+                    # every proposal traces back to a reviewable source.
+                    "source_document_id": atom.get("source_document_id"),
+                    "authority_scope": atom.get("authority_scope"),
                     # Which specific requirement(s) the patient's own reported
                     # facts satisfied, e.g. "Mức độ đau (>= 8): 9" -- not just
                     # the atom's static English sentence above. See

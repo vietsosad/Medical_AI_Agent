@@ -79,6 +79,8 @@ def _citation_entries(corpus: Corpus, session: Session, matched_esi_levels: list
                 "atom_id": atom_id,
                 "decision_point": atom.get("decision_point"),
                 "criteria_text": atom.get("retrieval", {}).get("text"),
+                "source_document_id": atom.get("source_document_id"),
+                "authority_scope": atom.get("authority_scope"),
                 "status": status,
                 "satisfied_requirements": (
                     describe_satisfied_branch(atom, session.facts, corpus) if status == "SATISFIED" else []

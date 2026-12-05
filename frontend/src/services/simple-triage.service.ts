@@ -131,13 +131,18 @@ export const simpleTriageService = {
    * patient picked ("thẻ của tôi" / "thẻ người thân") -- omit (or pass
    * `null`) for "ẩn danh / người mới": no demographics are known, and
    * sex-gated fact targets (see `agent.py`'s `_sex_compatible`) stay askable
-   * exactly as before this existed.
+   * exactly as before this existed. `clientMessageId` is the idempotency key
+   * of this opening: re-sending it returns the case already created.
    */
-  start: async (message: string, profileId?: string | null): Promise<SimpleTriageTurnResponseDTO> => {
+  start: async (
+    message: string,
+    profileId?: string | null,
+    clientMessageId?: string,
+  ): Promise<SimpleTriageTurnResponseDTO> => {
     try {
       const response = await axiosClient.post(
         "/api/v1/simple-triage/start",
-        { message, profile_id: profileId ?? null },
+        { message, profile_id: profileId ?? null, client_message_id: clientMessageId ?? null },
         { timeout: TURN_TIMEOUT_MS },
       );
       return simpleTriageTurnResponseSchema.parse(response.data);
@@ -146,12 +151,16 @@ export const simpleTriageService = {
     }
   },
 
-  /** `POST /simple-triage/chat/{sessionId}` */
-  chat: async (sessionId: string, message: string): Promise<SimpleTriageTurnResponseDTO> => {
+  /**
+   * `POST /simple-triage/chat/{sessionId}`. `clientMessageId` is minted once
+   * per outgoing message and reused on every retry of it, so a retry after a
+   * timeout replays the recorded turn instead of running it twice.
+   */
+  chat: async (sessionId: string, message: string, clientMessageId?: string): Promise<SimpleTriageTurnResponseDTO> => {
     try {
       const response = await axiosClient.post(
         `/api/v1/simple-triage/chat/${encodeURIComponent(sessionId)}`,
-        { message },
+        { message, client_message_id: clientMessageId ?? null },
         { timeout: TURN_TIMEOUT_MS },
       );
       return simpleTriageTurnResponseSchema.parse(response.data);

@@ -11,11 +11,14 @@ when the flag is off.
 
 from __future__ import annotations
 
-from src.agents.simple_agent_runtime.runtime import SimpleAgentRuntime
+from src.agents.simple_agent_runtime.runtime import SimpleAgentRuntime, SimpleAgentTurnTimeoutError
 
 __all__ = [
+    "SimpleAgentRuntime",
+    "SimpleAgentTurnTimeoutError",
     "configure_simple_agent_runtime",
     "get_simple_agent_runtime",
+    "peek_simple_agent_runtime",
     "reset_simple_agent_runtime",
 ]
 
@@ -25,6 +28,11 @@ _runtime: SimpleAgentRuntime | None = None
 async def configure_simple_agent_runtime() -> SimpleAgentRuntime:
     global _runtime
     _runtime = await SimpleAgentRuntime.create()
+    return _runtime
+
+
+def peek_simple_agent_runtime() -> SimpleAgentRuntime | None:
+    """The configured runtime, or None -- for readiness probes that must not raise."""
     return _runtime
 
 

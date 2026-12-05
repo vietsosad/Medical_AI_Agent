@@ -262,6 +262,13 @@ export interface SimpleNurseQueueItemDTO {
   attention_required?: boolean;
   attention_reason?: string | null;
   attention_raised_at?: string | null;
+  // "Đã nhận cảnh báo" and the "nobody on shift" flag (flagged, nobody
+  // acknowledged or claimed it within the configured window).
+  alert_acknowledged_at?: string | null;
+  alert_acknowledged_by?: string | null;
+  alert_overdue?: boolean;
+  // Released corpus snapshot the AI proposal was made against.
+  corpus_release_id?: string | null;
   turn_count: number;
   waiting_since: string;
   review_status: SimpleReviewStatus;
@@ -285,6 +292,8 @@ export interface SimpleNurseQueueSummaryDTO {
   total_waiting: number;
   mine_count: number;
   insufficient_count: number;
+  /** Flagged cases nobody acknowledged or claimed within the alert window. */
+  alert_overdue_count?: number;
 }
 
 export interface SimpleNurseQueuePaginationDTO {
@@ -310,6 +319,9 @@ export interface SimpleAgentCitationDTO {
   criteria_text: string | null;
   status: "SATISFIED" | "CONTRADICTED" | "MISSING_INFO";
   satisfied_requirements: SimpleSatisfiedRequirementDTO[];
+  /** Provenance of the criterion; absent on SBARs built before 05/12/2026. */
+  source_document_id?: string | null;
+  authority_scope?: string | null;
 }
 
 export interface SimpleAgentSbarDTO {
@@ -363,6 +375,13 @@ export interface SimpleNurseCaseDetailDTO {
   attention_required?: boolean;
   attention_reason?: string | null;
   attention_raised_at?: string | null;
+  // "Đã nhận cảnh báo" and the "nobody on shift" flag (flagged, nobody
+  // acknowledged or claimed it within the configured window).
+  alert_acknowledged_at?: string | null;
+  alert_acknowledged_by?: string | null;
+  alert_overdue?: boolean;
+  // Released corpus snapshot the AI proposal was made against.
+  corpus_release_id?: string | null;
   review_status: SimpleReviewStatus;
   assigned_nurse_id: string | null;
   case_version: number;
@@ -395,4 +414,12 @@ export interface SimpleNurseActionResponseDTO {
   review_status: SimpleReviewStatus;
   case_version: number;
   final_esi?: number | null;
+}
+
+/** `POST /nurse-simple/cases/{id}/acknowledge-alert` -- idempotent, version-neutral. */
+export interface SimpleAlertAcknowledgementDTO {
+  session_id: string;
+  alert_acknowledged_at: string | null;
+  alert_acknowledged_by: string | null;
+  case_version: number;
 }

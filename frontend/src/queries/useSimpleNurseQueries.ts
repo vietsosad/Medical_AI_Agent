@@ -51,7 +51,9 @@ export function useSimpleNurseQueueRealtime() {
     void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.queueAll() });
       void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.dashboard() });
   }, [queryClient]);
-  return useClinicalSocket({ path: "/ws/simple-clinical", onEvent });
+  // After a reconnect, events sent while the socket was down are gone; REST
+  // is the durable read, so re-read everything this view shows.
+  return useClinicalSocket({ path: "/ws/simple-clinical", onEvent, onReconnect: onEvent });
 }
 
 /**
@@ -93,6 +95,18 @@ export function useClaimSimpleCase(sessionId: string) {
       void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.case(sessionId) });
       void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.queueAll() });
       void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.dashboard() });
+    },
+  });
+}
+
+/** "Đã nhận cảnh báo" -- tells the patient side a human has seen the flag. */
+export function useAcknowledgeSimpleAlert(sessionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => simpleNurseService.acknowledgeAlert(sessionId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.case(sessionId) });
+      void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.queueAll() });
     },
   });
 }
@@ -161,6 +175,7 @@ export function useSimpleCaseRealtime(sessionId: string | null) {
   return useClinicalSocket({
     path: sessionId ? `/ws/simple-case/${encodeURIComponent(sessionId)}` : null,
     onEvent,
+    onReconnect: onEvent,
     enabled: Boolean(sessionId),
   });
 }
