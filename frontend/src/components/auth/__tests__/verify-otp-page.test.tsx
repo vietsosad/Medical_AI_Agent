@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import VerifyOtpPage from "@/app/auth/verify-otp/page";
+import VerifyOtpPage from "@/app/auth/(panel)/verify-otp/page";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/store/useAuthStore";
 

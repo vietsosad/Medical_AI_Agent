@@ -255,6 +255,9 @@ class Corpus:
         fact_target_embeddings: np.ndarray,
         fact_target_metadata: list[dict[str, Any]],
     ) -> None:
+        # Release fingerprint (see corpus_release.py). Set by the shared row
+        # loader after the authority gate; None for the file-based dev corpus.
+        self.release: Any = None
         self.concepts = concepts
         self.relations = relations
         self.protocol_atoms = protocol_atoms

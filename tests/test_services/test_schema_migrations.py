@@ -1,0 +1,142 @@
+"""Versioned schema migrations and the readiness probe (roadmap P1)."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
+from sqlmodel import SQLModel, select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+import src.api.routes_ops as routes_ops
+from src.main import app
+from src.models.db_models import SimpleAgentChatSession, SimpleAgentNurseReview, User
+from src.services.db import POSTGRES_ONLY_TABLES
+from src.services.schema_migrations import (
+    MIGRATIONS,
+    SCHEMA_HEAD,
+    add_columns,
+    applied_versions,
+    apply_migrations,
+)
+
+
+@pytest_asyncio.fixture
+async def engine(tmp_path: Path) -> AsyncIterator[AsyncEngine]:
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'migrations.db'}")
+    yield engine
+    await engine.dispose()
+
+
+async def _create_tables(engine: AsyncEngine) -> None:
+    tables = [table for table in SQLModel.metadata.sorted_tables if table.name not in POSTGRES_ONLY_TABLES]
+    async with engine.begin() as conn:
+        await conn.run_sync(lambda sync_conn: SQLModel.metadata.create_all(sync_conn, tables=tables))
+
+
+@pytest.mark.asyncio
+async def test_migrations_apply_once_and_record_the_head(engine) -> None:
+    await _create_tables(engine)
+    async with engine.begin() as conn:
+        first = await apply_migrations(conn, "sqlite")
+    async with engine.begin() as conn:
+        second = await apply_migrations(conn, "sqlite")
+        recorded = await applied_versions(conn)
+
+    assert first == [migration.version for migration in MIGRATIONS]
+    assert second == []
+    assert recorded[-1] == SCHEMA_HEAD
+
+
+@pytest.mark.asyncio
+async def test_adding_columns_is_idempotent_on_a_pre_versioning_table(engine) -> None:
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE TABLE legacy_table (id VARCHAR PRIMARY KEY)"))
+        for _ in range(2):
+            await add_columns(conn, "sqlite", "legacy_table", (("note", "VARCHAR"), ("seen_at", "TIMESTAMP")))
+        columns = {row[1] for row in (await conn.execute(text("PRAGMA table_info(legacy_table)"))).fetchall()}
+
+    assert columns == {"id", "note", "seen_at"}
+
+
+@pytest.mark.asyncio
+async def test_the_backfill_prepares_legacy_cases_for_a_read_only_queue(engine) -> None:
+    await _create_tables(engine)
+    maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as session:
+        session.add(User(id="p-1", email="p@test.local", full_name="P", role="PATIENT"))
+        session.add_all(
+            [
+                SimpleAgentChatSession(session_id="done", patient_id="p-1", status="COMPLETED", matched_esi_levels=[3, 2]),
+                SimpleAgentChatSession(session_id="flagged", patient_id="p-1", status="ACTIVE", attention_required=True),
+                SimpleAgentChatSession(session_id="talking", patient_id="p-1", status="ACTIVE"),
+            ]
+        )
+        await session.commit()
+
+    async with engine.begin() as conn:
+        await apply_migrations(conn, "sqlite")
+
+    async with maker() as session:
+        reviews = {row.session_id for row in (await session.exec(select(SimpleAgentNurseReview))).all()}
+        done = (await session.exec(select(SimpleAgentChatSession).where(SimpleAgentChatSession.session_id == "done"))).one()
+    assert reviews == {"done", "flagged"}
+    assert done.ai_proposed_esi == 2
+
+
+# -- readiness -------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture
+async def probe(engine, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncClient]:
+    monkeypatch.setattr(routes_ops, "async_engine", engine)
+    monkeypatch.setattr(routes_ops, "get_settings", lambda: SimpleNamespace(app_env="test", simple_agent_enabled=False))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        yield client
+
+
+@pytest.mark.asyncio
+async def test_liveness_needs_no_dependencies(probe) -> None:
+    response = await probe.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "env": "test"}
+
+
+@pytest.mark.asyncio
+async def test_readiness_refuses_traffic_until_the_schema_is_at_head(probe, engine) -> None:
+    not_ready = await probe.get("/health/ready")
+    assert not_ready.status_code == 503
+    checks = {check["name"]: check["status"] for check in not_ready.json()["checks"]}
+    assert checks["database"] == "ok" and checks["schema"] == "fail"
+
+    await _create_tables(engine)
+    async with engine.begin() as conn:
+        await apply_migrations(conn, "sqlite")
+
+    ready = await probe.get("/health/ready")
+    assert ready.status_code == 200
+    body = ready.json()
+    assert body["status"] == "ready" and body["schema_head"] == SCHEMA_HEAD
+    assert {check["name"]: check["status"] for check in body["checks"]}["simple_agent_corpus"] == "skipped"
+
+
+@pytest.mark.asyncio
+async def test_readiness_requires_a_released_corpus_when_the_flow_is_enabled(probe, engine, monkeypatch) -> None:
+    await _create_tables(engine)
+    async with engine.begin() as conn:
+        await apply_migrations(conn, "sqlite")
+    monkeypatch.setattr(routes_ops, "get_settings", lambda: SimpleNamespace(app_env="test", simple_agent_enabled=True))
+    monkeypatch.setattr(routes_ops, "peek_simple_agent_runtime", lambda: None)
+
+    response = await probe.get("/health/ready")
+
+    assert response.status_code == 503
+    corpus = next(check for check in response.json()["checks"] if check["name"] == "simple_agent_corpus")
+    assert corpus == {"name": "simple_agent_corpus", "status": "fail", "detail": "runtime not configured"}

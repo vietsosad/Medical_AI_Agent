@@ -9,6 +9,7 @@ import { ChevronDown, ClipboardList, History, Info, PhoneCall, Plus, RefreshCw, 
 
 import { DisclaimerConsentModal } from "@/components/chat/DisclaimerConsentModal";
 import { EmergencyCallHint } from "@/components/chat/EmergencyCallHint";
+import { SimpleAttentionStatus } from "@/components/chat/SimpleAttentionStatus";
 import { SimpleCareTeamDock } from "@/components/chat/SimpleCareTeamDock";
 import { SimplePilotProfileSelector } from "@/components/chat/SimplePilotProfileSelector";
 import { SimpleEsiResultCard, isUrgentEsi } from "@/components/chat/SimpleEsiResultCard";
@@ -61,6 +62,11 @@ interface Outgoing {
   content: string;
   /** `turn_count` lúc gửi = `turn_index` mà dòng thật sẽ mang. */
   turn: number;
+  /**
+   * Khóa idempotency của đúng tin nhắn này: tạo một lần khi gửi, dùng lại khi
+   * bấm "gửi lại", nên máy chủ trả lại lượt đã ghi thay vì tạo ca/lượt thứ hai.
+   */
+  clientMessageId: string;
 }
 
 export default function TriagePilotPage() {
@@ -111,6 +117,9 @@ export default function TriagePilotPage() {
     () => (session?.messages ?? []).some((row) => row.decision_snapshot.safety_alert),
     [session?.messages],
   );
+  // Ca đã gắn cờ thì máy chủ cho biết cảnh báo đang ở đâu: chờ nhận, đã có
+  // người nhận, hay quá hạn mà chưa ai nhận (nhánh "không ai trực" -> 115).
+  const attentionActive = Boolean(session?.attention_required);
 
   const quickReply = awaitingReply || lastError ? null : pendingQuickReply(session);
   const recorded = recordedSnapshot(session);
@@ -140,13 +149,18 @@ export default function TriagePilotPage() {
     [journeyStage, awaitingReply, session, isCompleted, hasNurseDecision],
   );
 
-  const handleStart = async (content: string) => {
+  const handleStart = async (content: string, retryOf?: Outgoing) => {
     const trimmed = content.trim();
     if (!trimmed || chosenProfileId === undefined) return;
-    setOutgoing({ content: trimmed, turn: 0 });
+    const clientMessageId = retryOf?.clientMessageId ?? crypto.randomUUID();
+    setOutgoing({ content: trimmed, turn: 0, clientMessageId });
     setLastError(null);
     try {
-      const result = await startMutation.mutateAsync({ message: trimmed, profileId: chosenProfileId });
+      const result = await startMutation.mutateAsync({
+        message: trimmed,
+        profileId: chosenProfileId,
+        clientMessageId,
+      });
       router.push(`/triage-pilot?session_id=${result.session_id}`);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Khởi tạo phiên sàng lọc thất bại.";
@@ -155,14 +169,15 @@ export default function TriagePilotPage() {
     }
   };
 
-  const handleSend = async (content: string) => {
+  const handleSend = async (content: string, retryOf?: Outgoing) => {
     const trimmed = content.trim();
     if (!sessionId || !trimmed) return;
-    setOutgoing({ content: trimmed, turn: confirmedTurns });
+    const clientMessageId = retryOf?.clientMessageId ?? crypto.randomUUID();
+    setOutgoing({ content: trimmed, turn: retryOf?.turn ?? confirmedTurns, clientMessageId });
     setLastError(null);
     setComposerHint(undefined);
     try {
-      await chatMutation.mutateAsync({ sessionId, message: trimmed });
+      await chatMutation.mutateAsync({ sessionId, message: trimmed, clientMessageId });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Gửi thông điệp thất bại.";
       setLastError(message);
@@ -172,10 +187,12 @@ export default function TriagePilotPage() {
 
   const handleRetry = () => {
     if (!outgoing) return;
+    // Same key as the failed attempt: if the server did record it, the retry
+    // replays that turn instead of asking the model (or creating a case) twice.
     if (sessionId) {
-      void handleSend(outgoing.content);
+      void handleSend(outgoing.content, outgoing);
     } else {
-      void handleStart(outgoing.content);
+      void handleStart(outgoing.content, outgoing);
     }
   };
 
@@ -515,7 +532,21 @@ export default function TriagePilotPage() {
         {showComposer && (
           <div className="shrink-0 border-t border-border bg-card">
             <AnimatePresence initial={false}>
-              {hasSafetyAlert && (
+              {attentionActive && (
+                <motion.div
+                  key="attention-strip"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  transition={{ duration: DURATION.gentle, ease: EASE_OUT }}
+                  className="overflow-hidden"
+                >
+                  <SimpleAttentionStatus
+                    acknowledgedAt={session?.attention_acknowledged_at}
+                    escalationDue={session?.escalation_due}
+                  />
+                </motion.div>
+              )}
+              {hasSafetyAlert && !attentionActive && (
                 <motion.div
                   key="safety-strip"
                   role="alert"
@@ -557,6 +588,14 @@ export default function TriagePilotPage() {
             Với ESI 1/2, hành động chính ở đây là gọi 115 -- "Bắt đầu phiên mới"
             lùi xuống làm lựa chọn phụ. Mức hiển thị là mức điều dưỡng đã chốt
             nếu có, nên khi điều dưỡng hạ mức thì nút 115 cũng rút đi. */}
+        {isCompleted && attentionActive && (
+          <SimpleAttentionStatus
+            acknowledgedAt={session?.attention_acknowledged_at}
+            escalationDue={session?.escalation_due}
+            hideCallLink={showUrgentCall}
+            className="shrink-0 border-t"
+          />
+        )}
         {isCompleted && (
           <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-card p-4 sm:flex sm:justify-center">
             {showUrgentCall && (

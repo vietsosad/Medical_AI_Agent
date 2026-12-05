@@ -31,6 +31,11 @@ from src.models.db_models import (
     SimpleAgentProtocolAtom,
 )
 from src.simple_agent.corpus import Corpus, CorpusError
+from src.simple_agent.corpus_release import (
+    DEFAULT_ALLOWED_AUTHORITY_SCOPES,
+    compute_release,
+    filter_atom_rows,
+)
 
 
 def _concept_record(row: SimpleAgentClinicalConcept) -> dict[str, Any]:
@@ -77,7 +82,9 @@ def _fact_target_record(row: SimpleAgentFactTarget) -> dict[str, Any]:
     }
 
 
-def load_corpus_from_postgres(engine: Any) -> Corpus:
+def load_corpus_from_postgres(
+    engine: Any, allowed_scopes: tuple[str, ...] = DEFAULT_ALLOWED_AUTHORITY_SCOPES
+) -> Corpus:
     """Build a ``Corpus`` by querying the four simple_agent_* corpus tables.
 
     ``engine`` is a synchronous SQLAlchemy engine (``src.services.db.sync_engine``
@@ -92,7 +99,9 @@ def load_corpus_from_postgres(engine: Any) -> Corpus:
         fact_rows = db.exec(select(SimpleAgentFactTarget)).all()
         fact_embedding_rows = db.exec(select(SimpleAgentFactTargetEmbedding)).all()
 
-    return corpus_from_rows(concept_rows, relation_rows, atom_rows, fact_rows, fact_embedding_rows)
+    return corpus_from_rows(
+        concept_rows, relation_rows, atom_rows, fact_rows, fact_embedding_rows, allowed_scopes=allowed_scopes
+    )
 
 
 def corpus_from_rows(
@@ -101,18 +110,27 @@ def corpus_from_rows(
     atom_rows: Sequence[Any],
     fact_rows: Sequence[Any],
     fact_embedding_rows: Sequence[Any],
+    *,
+    allowed_scopes: tuple[str, ...] = DEFAULT_ALLOWED_AUTHORITY_SCOPES,
 ) -> Corpus:
     """Validate and map rows of the five corpus tables into a ``Corpus``.
 
     Rows only need the table's columns as attributes, so the SQL-bundle loader
     (``sql_bundle_corpus.py``) goes through this exact mapping and the same
     emptiness/embedding checks as production instead of a parallel copy.
+
+    ``allowed_scopes`` is the release gate (see ``corpus_release.py``): atoms
+    outside it are dropped *before* the corpus is built, so they can never be
+    retrieved, asked about, matched or cited. The resulting ``Corpus`` carries
+    a ``release`` fingerprint of exactly what survived the gate.
     """
     if not concept_rows or not atom_rows or not fact_rows:
         raise CorpusError(
             "simple_agent corpus tables are empty -- run "
             "scripts/migrate_simple_agent_corpus_to_pg.py before enabling SIMPLE_AGENT_ENABLED."
         )
+
+    atom_rows, excluded_atoms_by_scope = filter_atom_rows(atom_rows, allowed_scopes)
 
     concept_embeddings = np.array([row.embedding for row in concept_rows], dtype=np.float32)
     concept_metadata = [{"concept_id": row.concept_id} for row in concept_rows]
@@ -135,11 +153,15 @@ def corpus_from_rows(
     )
     fact_target_metadata = [{"fact_target_id": row.fact_target_id} for row in fact_rows]
 
-    return Corpus.from_records(
-        concepts=[_concept_record(row) for row in concept_rows],
-        relations=[_relation_record(row) for row in relation_rows],
-        protocol_atoms=[_atom_record(row) for row in atom_rows],
-        fact_targets=[_fact_target_record(row) for row in fact_rows],
+    concepts = [_concept_record(row) for row in concept_rows]
+    relations = [_relation_record(row) for row in relation_rows]
+    protocol_atoms = [_atom_record(row) for row in atom_rows]
+    fact_targets = [_fact_target_record(row) for row in fact_rows]
+    corpus = Corpus.from_records(
+        concepts=concepts,
+        relations=relations,
+        protocol_atoms=protocol_atoms,
+        fact_targets=fact_targets,
         concept_embeddings=concept_embeddings,
         concept_metadata=concept_metadata,
         protocol_embeddings=protocol_embeddings,
@@ -147,3 +169,13 @@ def corpus_from_rows(
         fact_target_embeddings=fact_target_embeddings,
         fact_target_metadata=fact_target_metadata,
     )
+    corpus.release = compute_release(
+        concepts=concepts,
+        relations=relations,
+        protocol_atoms=protocol_atoms,
+        fact_targets=fact_targets,
+        embeddings=(concept_embeddings, protocol_embeddings, fact_target_embeddings),
+        allowed_scopes=tuple(allowed_scopes),
+        excluded_atoms_by_scope=excluded_atoms_by_scope,
+    )
+    return corpus

@@ -22,8 +22,10 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from src.config import get_settings
 from src.services.db import sync_engine
 from src.simple_agent.agent import SimpleTriageAgent
+from src.simple_agent.corpus_release import CorpusRelease, parse_allowed_scopes
 from src.simple_agent.pg_corpus import load_corpus_from_postgres
 from src.simple_agent.session import Session
 from src.simple_agent.tracing import (
@@ -32,6 +34,10 @@ from src.simple_agent.tracing import (
     summarize_turn_result,
     trace_span,
 )
+
+
+class SimpleAgentTurnTimeoutError(TimeoutError):
+    """The model turn exceeded ``simple_agent_turn_timeout_seconds``."""
 
 
 class SimpleAgentRuntime:
@@ -43,7 +49,8 @@ class SimpleAgentRuntime:
     @classmethod
     async def create(cls) -> SimpleAgentRuntime:
         """Build the runtime, loading the corpus from Postgres off the event loop."""
-        corpus = await asyncio.to_thread(load_corpus_from_postgres, sync_engine)
+        allowed_scopes = parse_allowed_scopes(get_settings().simple_agent_allowed_authority_scopes)
+        corpus = await asyncio.to_thread(load_corpus_from_postgres, sync_engine, allowed_scopes)
         return cls(SimpleTriageAgent(corpus=corpus, enable_preask_check=True))
 
     async def _turn_lock(self, session_id: str) -> asyncio.Lock:
@@ -56,13 +63,22 @@ class SimpleAgentRuntime:
         message: str,
         *,
         restore: Session | None = None,
+        timeout_seconds: float | None = None,
     ) -> dict[str, Any]:
         """Run one turn for ``session_id``.
 
         ``restore``, when given, seeds this worker's in-memory state before
         the turn runs -- used when this worker has no hot session yet (e.g.
         just after a restart) and the caller reloaded it from Postgres.
+
+        ``timeout_seconds`` bounds the whole turn (default: the
+        ``simple_agent_turn_timeout_seconds`` setting). The worker thread
+        cannot be killed, so on timeout -- and on any failure -- the hot
+        session is dropped: the thread keeps mutating an orphaned object, and
+        the next turn rebuilds from the last state the route committed instead
+        of from a half-applied turn.
         """
+        limit = timeout_seconds if timeout_seconds is not None else get_settings().simple_agent_turn_timeout_seconds
         turn_lock = await self._turn_lock(session_id)
         async with turn_lock:
             if restore is not None:
@@ -79,11 +95,19 @@ class SimpleAgentRuntime:
                     },
                     metadata={"entrypoint": "SimpleAgentRuntime.process_turn"},
                 ) as turn_span:
-                    result = await asyncio.to_thread(
-                        self._agent.process_turn,
-                        session_id,
-                        message,
-                    )
+                    try:
+                        result = await asyncio.wait_for(
+                            asyncio.to_thread(self._agent.process_turn, session_id, message),
+                            timeout=limit,
+                        )
+                    except TimeoutError as exc:
+                        self.discard_session(session_id)
+                        raise SimpleAgentTurnTimeoutError(
+                            f"simple_agent turn exceeded {limit:.0f}s for session {session_id}"
+                        ) from exc
+                    except BaseException:
+                        self.discard_session(session_id)
+                        raise
                     finish_trace_span(turn_span, summarize_turn_result(result))
                     return result
 
@@ -97,6 +121,15 @@ class SimpleAgentRuntime:
         already-held data only; does not add any new corpus-loading path.
         """
         return self._agent.corpus
+
+    @property
+    def corpus_release(self) -> CorpusRelease | None:
+        """Fingerprint of the released corpus this runtime matches against."""
+        return getattr(self._agent.corpus, "release", None)
+
+    def discard_session(self, session_id: str) -> None:
+        """Forget the hot copy so the next turn restores from Postgres."""
+        self._agent.sessions.pop(session_id, None)
 
     def has_hot_session(self, session_id: str) -> bool:
         return session_id in self._agent.sessions

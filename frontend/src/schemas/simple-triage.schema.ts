@@ -73,6 +73,8 @@ export const simpleTriageDecisionSchema = z.object({
       trigger: z.string(),
     })
     .optional(),
+  degraded: z.boolean().optional(),
+  corpus_release: z.object({ release_id: z.string(), checksum: z.string() }).optional(),
 });
 
 export const simpleTriageTurnResponseSchema = z.object({
@@ -105,6 +107,12 @@ export const simpleTriageSessionSummarySchema = z.object({
   reviewed_at: z.string().nullable().default(null),
   review_display_status: z.enum(["APPROVED", "OVERRIDDEN", "PENDING_REVIEW"]),
   unread_from_staff: z.number(),
+  attention_required: z.boolean().default(false),
+  attention_reason: z.string().nullable().default(null),
+  attention_raised_at: z.string().nullable().default(null),
+  attention_acknowledged_at: z.string().nullable().default(null),
+  escalation_due: z.boolean().default(false),
+  corpus_release_id: z.string().nullable().default(null),
 });
 
 export const simpleTriageMessageRowSchema = z.object({

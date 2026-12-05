@@ -17,6 +17,7 @@ type MutateOptions = {
 const hooks = vi.hoisted(() => ({
   useSimpleNurseCase: vi.fn(),
   useClaimSimpleCase: vi.fn(),
+  useAcknowledgeSimpleAlert: vi.fn(),
   useSubmitSimpleDecision: vi.fn(),
   useSimpleCaseCareTeamThread: vi.fn(),
   useSendSimpleCaseMessage: vi.fn(),
@@ -118,6 +119,7 @@ function setup(
   options: {
     userId?: string;
     claimMutate?: ReturnType<typeof vi.fn>;
+    acknowledgeMutate?: ReturnType<typeof vi.fn>;
     decisionMutate?: ReturnType<typeof vi.fn>;
     isError?: boolean;
     error?: Error | null;
@@ -134,6 +136,8 @@ function setup(
     refetch,
   });
   hooks.useClaimSimpleCase.mockReturnValue({ mutate: claimMutate, isPending: false, variables: undefined });
+  const acknowledgeMutate = options.acknowledgeMutate ?? vi.fn();
+  hooks.useAcknowledgeSimpleAlert.mockReturnValue({ mutate: acknowledgeMutate, isPending: false });
   hooks.useSubmitSimpleDecision.mockReturnValue({
     mutate: options.decisionMutate ?? vi.fn(),
     isPending: false,
@@ -148,7 +152,7 @@ function setup(
   hooks.useMarkSimpleCaseMessagesRead.mockReturnValue({ mutate: vi.fn() });
 
   render(<SimpleNurseCaseWorkspace sessionId="session-1" />);
-  return { refetch, claimMutate, user: userEvent.setup() };
+  return { refetch, claimMutate, acknowledgeMutate, user: userEvent.setup() };
 }
 
 afterEach(() => {
@@ -288,6 +292,59 @@ describe("hồ sơ ca: cảnh báo và tài liệu đối chiếu", () => {
     const call = within(alert).getByRole("link", { name: /Gọi người nhà/ });
     expect(call).toHaveAttribute("href", "tel:0912000111");
     expect(call).toHaveClass("ring-pulse");
+  });
+
+  it("nhận cảnh báo là một thao tác riêng, không đổi phiên bản ca", async () => {
+    const acknowledgeMutate = vi.fn((_vars: undefined, opts: { onSuccess?: () => void }) => opts.onSuccess?.());
+    const { user } = setup(
+      caseDetail({
+        attention_required: true,
+        attention_reason: "khó thở dữ dội",
+        attention_raised_at: "2026-10-29T08:15:00Z",
+        session_status: "ACTIVE",
+        review_status: "WAITING_REVIEW",
+        assigned_nurse_id: null,
+      }),
+      { acknowledgeMutate },
+    );
+
+    await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Đã nhận cảnh báo" }));
+
+    expect(acknowledgeMutate).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith("Đã nhận cảnh báo", expect.anything());
+  });
+
+  it("đã có người nhận thì hiện ai nhận, lúc nào, thay cho nút", () => {
+    setup(
+      caseDetail({
+        attention_required: true,
+        attention_reason: "khó thở dữ dội",
+        attention_raised_at: "2026-10-29T08:15:00Z",
+        alert_acknowledged_at: "2026-10-29T08:17:00Z",
+        alert_acknowledged_by: "nurse-1",
+        session_status: "ACTIVE",
+      }),
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(within(alert).queryByRole("button", { name: "Đã nhận cảnh báo" })).not.toBeInTheDocument();
+    expect(alert).toHaveTextContent(/Đã nhận cảnh báo lúc .* · bởi bạn/);
+  });
+
+  it("quá hạn mà chưa ai nhận thì nói rõ người bệnh đang được hướng dẫn gọi 115", () => {
+    setup(
+      caseDetail({
+        attention_required: true,
+        attention_reason: "khó thở dữ dội",
+        attention_raised_at: "2026-10-29T08:15:00Z",
+        alert_overdue: true,
+        session_status: "ACTIVE",
+        review_status: "WAITING_REVIEW",
+        assigned_nurse_id: null,
+      }),
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Quá hạn: chưa ai nhận, người bệnh đang được hướng dẫn gọi 115");
   });
 
   it("ca đã chốt thì cờ chỉ còn là một dòng lịch sử, không còn là cảnh báo", () => {

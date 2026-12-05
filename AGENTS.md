@@ -24,7 +24,7 @@ Read these sources before touching frontend code:
 
 Use the relevant auto-discovered skills from `.agents/skills/`, especially
 `frontend-design`, `shadcn-ui`, `react-best-practices`, and the applicable
-Tailwind or design-system skills. Preserve Next.js 15 conventions and the
+Tailwind or design-system skills. Preserve Next.js 16 conventions (`frontend/package.json` pins 16.4.3) and the
 nested `frontend/AGENTS.md` guidance.
 
 ### Backend work (`src/`)

@@ -12,6 +12,7 @@ from src.agents.simple_agent_runtime import (
     reset_simple_agent_runtime,
 )
 from src.api.routes import router
+from src.api.routes_ops import router as ops_router
 from src.config import get_settings
 from src.services.db import dispose_db_engine, init_db_schema
 from src.services.llm_provider import get_resilient_llm
@@ -39,8 +40,13 @@ async def lifespan(app: FastAPI):
         await configure_deepagent_runtime()
         print("[DeepAgent] Tool-gated supervisor runtime is ready.")
         if settings.simple_agent_enabled:
-            await configure_simple_agent_runtime()
-            print("[SimpleAgent] Pilot runtime is ready (/api/v1/simple-triage/*).")
+            runtime = await configure_simple_agent_runtime()
+            release = runtime.corpus_release
+            print(
+                "[SimpleAgent] Pilot runtime is ready (/api/v1/simple-triage/*) | "
+                f"corpus={release.release_id if release else 'unversioned'} "
+                f"excluded={release.excluded_atoms_by_scope if release else {}}"
+            )
         yield
     finally:
         if settings.simple_agent_enabled:
@@ -71,8 +77,5 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix="/api/v1")
-
-
-@app.get("/health")
-async def health():
-    return {"status": "ok", "env": settings.app_env}
+# Probes live at the root, outside the versioned API: /health and /health/ready.
+app.include_router(ops_router)

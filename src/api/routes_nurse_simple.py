@@ -1,28 +1,35 @@
-"""Nurse/HITL review pilot routes for `src.simple_agent` sessions.
+"""Nurse/HITL review routes for ``simple_agent`` cases.
 
-Deliberately parallel to `src/api/routes_nurse.py`, not an extension of it:
-this router reads/writes only the new `SimpleAgentNurseReview` table (see
-`src/models/db_models.py`) plus the existing `SimpleAgentChatSession`/
-`SimpleAgentChatMessage`/`SimpleAgentSessionRecord` tables from the patient
-pilot -- it never touches `TriageCase`/`NurseReviewState`/`AuditLog`/
-`ChatMessage`, so a real nurse's `/clinical/queue` never shows a
-simple_agent-originated case. See `.claude/plans/sunny-launching-mitten.md`
-for the full design and the deliberate simplifications versus
-`routes_nurse.py` (no escalate/specialist-review/PII-access, decision closes
-the case directly instead of a separate handoff step, no red-flag concept).
+Reads/writes ``SimpleAgentNurseReview`` (one row per reviewable case, created
+by the patient routes when the case becomes reviewable), the case events log
+``SimpleAgentCaseEvent``, and reads the patient-side ``simple_agent_*``
+tables. It never touches the DeepAgent ``TriageCase``/``NurseReviewState``.
 
-Auth reuses `NurseUserDep` unchanged (`src/api/dependencies.py`) -- that
-dependency was already engine-agnostic.
+Concurrency contract (roadmap P0/P1, 05/12/2026):
+
+- every state transition is ONE conditional statement --
+  ``UPDATE ... SET ..., version = version + 1 WHERE session_id = :id AND
+  version = :expected`` -- so of two nurses acting on the same version,
+  exactly one succeeds and the other gets 409 with the current version, even
+  across processes;
+- the transition and its ``SimpleAgentCaseEvent`` commit together, and only
+  then is the change announced over WebSocket (with the durable ``event_id``);
+- every GET is read-only: the queue filters, sorts and paginates in SQL, and a
+  legacy case without a review row reads as the table's defaults.
+
+Auth reuses ``NurseUserDep`` unchanged (``src/api/dependencies.py``).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel
-from sqlalchemy import or_
+from pydantic import BaseModel, Field
+from sqlalchemy import case, func, or_, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -31,6 +38,7 @@ from src.api.dependencies import NurseUserDep, SessionDep
 from src.config import get_settings
 from src.models.db_models import (
     EHRProfile,
+    SimpleAgentCaseEvent,
     SimpleAgentChatMessage,
     SimpleAgentChatSession,
     SimpleAgentNurseReview,
@@ -47,9 +55,19 @@ from src.services.simple_nurse_dashboard import (
     build_nurse_dashboard,
 )
 from src.simple_agent.answer_hints import concept_display_label
+from src.simple_agent.case_events import (
+    ALERT_ACKNOWLEDGED,
+    CASE_CLAIMED,
+    CASE_PARKED,
+    CASE_RELEASED,
+    CASE_RESTORED,
+    DECISION_RECORDED,
+    announce_case_events,
+    event_to_dict,
+    record_case_event,
+)
 from src.simple_agent.persistence import deserialize_session
 from src.simple_agent.realtime import (
-    EVENT_CASE_STATUS_CHANGED,
     EVENT_MESSAGE_CREATED,
     SIMPLE_STAFF_QUEUE_TOPIC,
     get_event_bus,
@@ -58,20 +76,31 @@ from src.simple_agent.realtime import (
 )
 from src.simple_agent.sbar import build_simple_agent_sbar
 
-router = APIRouter(prefix="/nurse-simple", tags=["Nurse Simple-Agent Pilot"])
+router = APIRouter(prefix="/nurse-simple", tags=["Nurse Simple-Agent Review"])
 
 _TERMINAL_REVIEW_STATUS = "HANDED_OFF"
 # "Tạm gác lại" -- set aside by a nurse, hidden from the main QUEUE bucket
-# but never a closed/decided case; restorable by anyone. See plan.
+# but never a closed/decided case; restorable by anyone.
 _PARKED_STATUS = "PARKED"
+_WAITING_STATUS = "WAITING_REVIEW"
+_ASSIGNED_STATUS = "ASSIGNED"
 _MIN_PARK_REASON_LENGTH = 10
+_MIN_ADJUST_NOTE_LENGTH = 10
 _REASON_CODES = frozenset(
     {"MATCHES_PROTOCOL", "ADDITIONAL_CLINICAL_JUDGMENT", "INSUFFICIENT_PATIENT_DATA", "OTHER"}
 )
 _QUEUE_PAGE_SIZE_MAX = 100
-
+_EVENTS_PAGE_SIZE_MAX = 500
+_DEFAULT_UNACKNOWLEDGED_ALERT_MINUTES = 5
 
 _CARE_TEAM_CHANNEL = "CARE_TEAM"
+
+_CLAIM_EVENT_BY_ACTION = {
+    "CLAIM": CASE_CLAIMED,
+    "RELEASE": CASE_RELEASED,
+    "PARK": CASE_PARKED,
+    "RESTORE": CASE_RESTORED,
+}
 
 
 class SimpleClaimRequest(BaseModel):
@@ -84,7 +113,7 @@ class SimpleClaimRequest(BaseModel):
 
 
 class SendCaseMessageRequest(BaseModel):
-    content: str
+    content: str = Field(min_length=1, max_length=4000)
     client_message_id: str | None = None
 
 
@@ -105,16 +134,17 @@ def _require_enabled() -> None:
 
 
 def _ai_proposed_esi(chat: SimpleAgentChatSession) -> int | None:
-    # Định nghĩa nằm ở src/services/simple_nurse_dashboard.py để hàng đợi và
-    # bảng số liệu không thể trôi khỏi nhau. Giữ tên cũ ở đây cho các lời gọi
-    # sẵn có trong file này.
+    # Defined in src/services/simple_nurse_dashboard.py so the queue and the
+    # dashboard can never drift apart.
     return ai_proposed_esi(chat)
 
 
+def _unacknowledged_alert_minutes() -> int:
+    return getattr(get_settings(), "simple_agent_unacknowledged_alert_minutes", _DEFAULT_UNACKNOWLEDGED_ALERT_MINUTES)
+
+
 def _record_to_session_dict(record: SimpleAgentSessionRecord) -> dict[str, Any]:
-    """Local copy of routes_simple_triage.py's helper -- kept independent on
-    purpose (see module docstring) rather than importing a private helper
-    across router modules."""
+    """Local copy of routes_simple_triage.py's helper (kept router-independent)."""
     return {
         "subject_type": record.subject_type,
         "subject_label": record.subject_label,
@@ -126,6 +156,10 @@ def _record_to_session_dict(record: SimpleAgentSessionRecord) -> dict[str, Any]:
         "unknown_facts": record.unknown_facts,
         "needs_precision": record.needs_precision,
         "seen_atom_ids": record.seen_atom_ids,
+        "atom_relevance_score": record.atom_relevance_score or {},
+        "retrieval_query": record.retrieval_query,
+        "card_gender": record.card_gender,
+        "card_relationship": record.card_relationship,
         "last_question": record.last_question,
         "stale_question_streak": record.stale_question_streak,
         "confirmation_offered": record.confirmation_offered,
@@ -210,32 +244,51 @@ def _is_reviewable(chat: SimpleAgentChatSession) -> bool:
 _REVIEWABLE_CLAUSE = REVIEWABLE_CLAUSE
 
 
-async def _get_or_create_review(session: AsyncSession, session_id: str) -> SimpleAgentNurseReview:
-    """Lazy row creation -- same pattern as `_get_review_state` in
-    `routes_nurse.py`. Keeps `routes_simple_triage.py` at zero diff: nothing
-    on the patient-facing path ever needs to know a review row exists."""
-    review = (
+async def _load_review(session: AsyncSession, session_id: str) -> SimpleAgentNurseReview | None:
+    return (
         await session.execute(
             select(SimpleAgentNurseReview).where(SimpleAgentNurseReview.session_id == session_id)
         )
     ).scalars().first()
-    if review is None:
-        review = SimpleAgentNurseReview(session_id=session_id)
-        session.add(review)
-        await session.flush()
+
+
+def _review_or_default(review: SimpleAgentNurseReview | None, session_id: str) -> SimpleAgentNurseReview:
+    """A legacy case without a review row reads as the table's defaults (never persisted)."""
+    return review if review is not None else SimpleAgentNurseReview(session_id=session_id)
+
+
+async def _get_or_create_review(session: AsyncSession, session_id: str) -> SimpleAgentNurseReview:
+    """For write endpoints only. Rows are normally created with the case; this
+    covers a legacy case created before that, race-safe across processes."""
+    review = await _load_review(session, session_id)
+    if review is not None:
+        return review
+    session.add(SimpleAgentNurseReview(session_id=session_id))
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()  # another request created it first
+    review = await _load_review(session, session_id)
+    if review is None:  # pragma: no cover - only if the case vanished meanwhile
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy ca để thẩm định.")
     return review
 
 
+def _version_conflict(current_version: int | None) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "CASE_VERSION_CONFLICT",
+            "message": "Ca đã được cập nhật bởi người khác. Vui lòng tải lại dữ liệu.",
+            "current_version": current_version,
+        },
+    )
+
+
 def _assert_version(review: SimpleAgentNurseReview, expected: int) -> None:
+    """Fast, friendly pre-check. The atomic guarantee is ``_transition_review``."""
     if review.version != expected:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "CASE_VERSION_CONFLICT",
-                "message": "Ca đã được cập nhật bởi người khác. Vui lòng tải lại dữ liệu.",
-                "current_version": review.version,
-            },
-        )
+        raise _version_conflict(review.version)
 
 
 def _assert_assignee(review: SimpleAgentNurseReview, nurse: User) -> None:
@@ -246,19 +299,63 @@ def _assert_assignee(review: SimpleAgentNurseReview, nurse: User) -> None:
         )
 
 
-async def _unread_from_patient(session: AsyncSession, session_id: str) -> int:
-    """Care-team messages from the patient the clinical side hasn't read yet."""
+async def _transition_review(
+    session: AsyncSession, review: SimpleAgentNurseReview, expected_version: int, values: dict[str, Any]
+) -> None:
+    """Apply ``values`` only if the row is still at ``expected_version``.
+
+    One conditional UPDATE: the database, not this process, decides which of
+    two concurrent nurses wins. The loser's transaction is rolled back and it
+    gets 409 with the version that won. Does not commit on success, so the
+    caller can stage the matching case event in the same transaction.
+    """
+    # Read before the UPDATE: a rollback expires every loaded object.
+    session_id = review.session_id
+    result = await session.execute(
+        update(SimpleAgentNurseReview)
+        .where(
+            SimpleAgentNurseReview.session_id == session_id,
+            SimpleAgentNurseReview.version == expected_version,
+        )
+        .values(**values, version=SimpleAgentNurseReview.version + 1, updated_at=get_utc_now())
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        await session.rollback()
+        current_version = (
+            await session.execute(
+                select(SimpleAgentNurseReview.version).where(SimpleAgentNurseReview.session_id == session_id)
+            )
+        ).scalar_one_or_none()
+        raise _version_conflict(current_version)
+
+
+async def _unread_from_patient_by_session(session: AsyncSession, session_ids: list[str]) -> dict[str, int]:
+    """Care-team messages from the patient the clinical side hasn't read yet, batched."""
+    if not session_ids:
+        return {}
     rows = (
         await session.execute(
-            select(SimpleAgentChatMessage).where(
-                SimpleAgentChatMessage.session_id == session_id,
+            select(SimpleAgentChatMessage.session_id, func.count())
+            .where(
+                SimpleAgentChatMessage.session_id.in_(session_ids),
                 SimpleAgentChatMessage.channel == _CARE_TEAM_CHANNEL,
                 SimpleAgentChatMessage.sender == "PATIENT",
                 SimpleAgentChatMessage.read_at.is_(None),
             )
+            .group_by(SimpleAgentChatMessage.session_id)
         )
-    ).scalars().all()
-    return len(rows)
+    ).all()
+    return dict(rows)
+
+
+def _alert_overdue(chat: SimpleAgentChatSession, review: SimpleAgentNurseReview) -> bool:
+    """Flagged, nobody acknowledged or claimed it, and the window has passed."""
+    if not chat.attention_required or chat.attention_raised_at is None:
+        return False
+    if review.alert_acknowledged_at or review.claimed_at or review.review_status == _TERMINAL_REVIEW_STATUS:
+        return False
+    return get_utc_now() - chat.attention_raised_at >= timedelta(minutes=_unacknowledged_alert_minutes())
 
 
 def _queue_item(
@@ -282,6 +379,9 @@ def _queue_item(
         "attention_required": bool(chat.attention_required),
         "attention_reason": chat.attention_reason,
         "attention_raised_at": chat.attention_raised_at.isoformat() if chat.attention_raised_at else None,
+        "alert_acknowledged_at": review.alert_acknowledged_at.isoformat() if review.alert_acknowledged_at else None,
+        "alert_acknowledged_by": review.alert_acknowledged_by,
+        "alert_overdue": _alert_overdue(chat, review),
         "turn_count": chat.turn_count,
         "waiting_since": waiting_since.isoformat(),
         "review_status": review.review_status,
@@ -290,8 +390,7 @@ def _queue_item(
         "unread_count": unread_count,
         "patient_email": patient_email,
         "patient_name": patient_name,
-        # DECIDED-tab display -- already available on `review`, no extra
-        # fetch needed once a case is HANDED_OFF.
+        # DECIDED-tab display.
         "final_esi": review.final_esi,
         "decision_type": review.decision_type,
         "decision_note": review.decision_note,
@@ -300,12 +399,39 @@ def _queue_item(
         "parked_at": review.parked_at.isoformat() if review.parked_at else None,
         "parked_by_nurse_id": review.parked_by_nurse_id,
         "parked_reason": review.parked_reason,
+        "corpus_release_id": chat.corpus_release_id,
     }
 
 
 def _urgency_rank(item: dict[str, Any]) -> int:
     rank = item["ai_proposed_esi"] if item["ai_proposed_esi"] is not None else 6
     return min(rank, 1) if item["attention_required"] else rank
+
+
+# SQL twins of the item fields above, so the queue sorts and pages in the DB.
+_REVIEW_STATUS_SQL = func.coalesce(SimpleAgentNurseReview.review_status, _WAITING_STATUS)
+# A flagged case without an ESI yet ranks with ESI 1: unknown acuity with a
+# danger sign is not "least urgent".
+_URGENCY_SQL = case(
+    (SimpleAgentChatSession.attention_required.is_(True), 1),
+    else_=func.coalesce(SimpleAgentChatSession.ai_proposed_esi, 6),
+)
+_WAITING_SINCE_SQL = func.coalesce(
+    SimpleAgentChatSession.completed_at, SimpleAgentChatSession.attention_raised_at, SimpleAgentChatSession.started_at
+)
+_DECIDED_AT_SQL = func.coalesce(SimpleAgentNurseReview.decided_at, SimpleAgentNurseReview.handed_off_at)
+
+
+def _parse_esi_levels(raw: str | None) -> set[int]:
+    if not raw:
+        return set()
+    try:
+        return {int(token) for token in raw.split(",") if token.strip()}
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="esi_levels phải là danh sách số nguyên phân cách bằng dấu phẩy.",
+        ) from None
 
 
 @router.get("/queue", status_code=status.HTTP_200_OK)
@@ -319,125 +445,125 @@ async def get_simple_nurse_queue(
     q: str | None = Query(None, description="Lọc theo mã ca hoặc mô tả triệu chứng"),
     patient_email: str | None = Query(None, description="Lọc theo email bệnh nhân"),
     esi_levels: str | None = Query(
-        None, description="Lọc theo mức ESI AI đề xuất, phân cách bằng dấu phẩy (vd '2,3') -- tránh mọi khác biệt "
-        "cách các client HTTP tự nối tham số dạng danh sách vào URL."
+        None, description="Lọc theo mức ESI AI đề xuất, phân cách bằng dấu phẩy (vd '2,3')."
     ),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=_QUEUE_PAGE_SIZE_MAX),
 ) -> dict[str, Any]:
-    """Prioritized, filterable, paginated view over completed simple_agent
-    sessions -- 3 buckets sharing this one endpoint (see plan) rather than 3
-    separate routes, since they only ever differ by `review_status` WHERE
-    clause + default sort:
+    """Prioritized, filterable, paginated view over reviewable cases.
 
-    - QUEUE: awaiting review (not yet decided, not parked) -- default view,
-      mirrors `GET /nurse/queue`'s shape (`items` + `summary`), trimmed: no
-      red-flag/urgent split (simple_agent has no red-flag concept), sorted by
-      AI-proposed ESI (lowest/most urgent first, no-proposal last) then wait
-      time -- unchanged from before this endpoint grew buckets/filters. Once
-      claimed by anyone, a case only appears here for its assignee (via
-      `mine_only`, see below) -- not in the shared, un-mine_only'd view, so
-      multiple nurses working the same queue don't keep seeing cases another
-      nurse already picked up (2026-08-29).
-    - PARKED: set aside by a nurse ("tạm gác lại"), hidden from QUEUE but
-      restorable by any nurse -- same sort as QUEUE.
-    - DECIDED: already HANDED_OFF, review-only -- sorted by most-recently
-      decided first, since browsing history cares about recency, not
-      severity/wait time.
+    Three buckets share this endpoint (QUEUE / PARKED / DECIDED). Filtering,
+    ordering, counting and pagination all run in SQL, and the endpoint never
+    writes. Ordering: QUEUE/PARKED by urgency (a flagged case ranks with ESI 1,
+    no proposal last) then wait time; DECIDED by most recent decision.
 
-    `mine_only`/`q`/`patient_email`/`esi_levels` are plain Python filters over
-    the already-fetched, already-bucketed list (mirrors production's own
-    `mine_only` on `GET /nurse/queue` -- pilot data volumes don't need this
-    pushed into SQL). `page`/`page_size` slice the filtered+sorted list;
-    `summary` reflects the bucket+search+email+esi-filtered set *before*
-    `mine_only`/pagination, so "mine_count" stays meaningful even when not
-    on the "mine" tab.
+    ``summary`` reflects the bucket+search+email+ESI-filtered set *before*
+    ``mine_only`` and pagination, so ``mine_count`` stays meaningful on every
+    tab. In the shared QUEUE view a case claimed by someone only appears to
+    its assignee (via ``mine_only``).
     """
     _require_enabled()
-    rows = (
-        await session.execute(
-            select(SimpleAgentChatSession, User.email, User.full_name)
-            .join(User, User.id == SimpleAgentChatSession.patient_id)
-            .where(_REVIEWABLE_CLAUSE)
-        )
-    ).all()
-
-    items: list[dict[str, Any]] = []
-    for chat, email, full_name in rows:
-        review = await _get_or_create_review(session, chat.session_id)
-        if bucket == "QUEUE" and review.review_status in {_TERMINAL_REVIEW_STATUS, _PARKED_STATUS}:
-            continue
-        if bucket == "PARKED" and review.review_status != _PARKED_STATUS:
-            continue
-        if bucket == "DECIDED" and review.review_status != _TERMINAL_REVIEW_STATUS:
-            continue
-        unread_count = await _unread_from_patient(session, chat.session_id)
-        items.append(_queue_item(chat, review, unread_count, email, full_name))
-    await session.commit()
-
-    if q:
-        needle = q.strip().lower()
-        items = [
-            item
-            for item in items
-            if needle in item["session_id"].lower() or needle in item["initial_message"].lower()
-        ]
-    if patient_email:
-        needle_email = patient_email.strip().lower()
-        items = [
-            item for item in items if item["patient_email"] and needle_email in item["patient_email"].lower()
-        ]
-    if esi_levels:
-        try:
-            allowed_levels = {int(token) for token in esi_levels.split(",") if token.strip()}
-        except ValueError:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="esi_levels phải là danh sách số nguyên phân cách bằng dấu phẩy.") from None
-        if allowed_levels:
-            # A flagged case counts at its urgency rank too, so an "ESI 1-2"
-            # view cannot hide a danger sign that has no ESI yet.
-            items = [
-                item for item in items
-                if item["ai_proposed_esi"] in allowed_levels or _urgency_rank(item) in allowed_levels
-            ]
-
-    summary = {
-        "total_waiting": len(items),
-        "mine_count": sum(1 for item in items if item["assigned_nurse_id"] == nurse.id),
-        "insufficient_count": sum(1 for item in items if item["is_insufficient"]),
-    }
-
-    if mine_only:
-        items = [item for item in items if item["assigned_nurse_id"] == nurse.id]
-    elif bucket == "QUEUE":
-        # Real feedback (2026-08-29): with more than one nurse able to work
-        # this queue, a case someone already claimed (ASSIGNED) shouldn't
-        # keep cluttering everyone else's shared "Hàng đợi" view -- it now
-        # only shows up for its assignee, via the "Ca của tôi" (mine_only)
-        # tab above. `summary` was already computed from the pre-filter set
-        # just above, so `mine_count` stays accurate even though these items
-        # disappear from `items` here.
-        items = [item for item in items if item["assigned_nurse_id"] is None]
-
-    if bucket == "DECIDED":
-        items.sort(key=lambda item: item["decided_at"] or "", reverse=True)
+    conditions: list[Any] = [_REVIEWABLE_CLAUSE]
+    if bucket == "QUEUE":
+        conditions.append(_REVIEW_STATUS_SQL.not_in([_TERMINAL_REVIEW_STATUS, _PARKED_STATUS]))
+    elif bucket == "PARKED":
+        conditions.append(_REVIEW_STATUS_SQL == _PARKED_STATUS)
     else:
-        # A flagged case without an ESI yet ranks with ESI 1: unknown acuity
-        # with a danger sign is not "least urgent".
-        items.sort(key=lambda item: (_urgency_rank(item), item["waiting_since"]))
+        conditions.append(_REVIEW_STATUS_SQL == _TERMINAL_REVIEW_STATUS)
+    if q and q.strip():
+        needle = q.strip().lower()
+        conditions.append(
+            or_(
+                func.lower(SimpleAgentChatSession.session_id).contains(needle, autoescape=True),
+                func.lower(SimpleAgentChatSession.initial_message).contains(needle, autoescape=True),
+            )
+        )
+    if patient_email and patient_email.strip():
+        conditions.append(func.lower(User.email).contains(patient_email.strip().lower(), autoescape=True))
+    allowed_levels = _parse_esi_levels(esi_levels)
+    if allowed_levels:
+        # A flagged case counts at its urgency rank too, so an "ESI 1-2" view
+        # cannot hide a danger sign that has no ESI yet.
+        conditions.append(
+            or_(SimpleAgentChatSession.ai_proposed_esi.in_(allowed_levels), _URGENCY_SQL.in_(allowed_levels))
+        )
 
-    total_items = len(items)
+    def _scoped(statement: Any) -> Any:
+        return (
+            statement.select_from(SimpleAgentChatSession)
+            .join(User, User.id == SimpleAgentChatSession.patient_id)
+            .outerjoin(SimpleAgentNurseReview, SimpleAgentNurseReview.session_id == SimpleAgentChatSession.session_id)
+            .where(*conditions)
+        )
+
+    total_waiting, mine_count, insufficient_count = (
+        await session.execute(
+            _scoped(
+                select(
+                    func.count(),
+                    func.coalesce(func.sum(case((SimpleAgentNurseReview.assigned_nurse_id == nurse.id, 1), else_=0)), 0),
+                    func.coalesce(
+                        func.sum(case((SimpleAgentChatSession.final_action == "RETURN_INCOMPLETE", 1), else_=0)), 0
+                    ),
+                )
+            )
+        )
+    ).one()
+
+    list_conditions: list[Any] = []
+    if mine_only:
+        list_conditions.append(SimpleAgentNurseReview.assigned_nurse_id == nurse.id)
+    elif bucket == "QUEUE":
+        list_conditions.append(SimpleAgentNurseReview.assigned_nurse_id.is_(None))
+
+    total_items = (
+        await session.execute(_scoped(select(func.count())).where(*list_conditions))
+    ).scalar_one()
     total_pages = max(1, -(-total_items // page_size))
     current_page = min(page, total_pages)
-    start = (current_page - 1) * page_size
-    page_items = items[start : start + page_size]
+
+    ordering = (
+        (_DECIDED_AT_SQL.desc(), SimpleAgentChatSession.session_id)
+        if bucket == "DECIDED"
+        else (_URGENCY_SQL.asc(), _WAITING_SINCE_SQL.asc(), SimpleAgentChatSession.session_id)
+    )
+    rows = (
+        await session.execute(
+            _scoped(select(SimpleAgentChatSession, SimpleAgentNurseReview, User.email, User.full_name))
+            .where(*list_conditions)
+            .order_by(*ordering)
+            .offset((current_page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+    unread = await _unread_from_patient_by_session(session, [chat.session_id for chat, *_ in rows])
+    alert_overdue_count = (
+        await session.execute(
+            _scoped(select(func.count())).where(
+                SimpleAgentChatSession.attention_required.is_(True),
+                SimpleAgentChatSession.attention_raised_at
+                <= get_utc_now() - timedelta(minutes=_unacknowledged_alert_minutes()),
+                SimpleAgentNurseReview.alert_acknowledged_at.is_(None),
+                SimpleAgentNurseReview.claimed_at.is_(None),
+            )
+        )
+    ).scalar_one()
 
     return {
-        "items": page_items,
-        "summary": summary,
+        "items": [
+            _queue_item(chat, _review_or_default(review, chat.session_id), unread.get(chat.session_id, 0), email, name)
+            for chat, review, email, name in rows
+        ],
+        "summary": {
+            "total_waiting": int(total_waiting),
+            "mine_count": int(mine_count),
+            "insufficient_count": int(insufficient_count),
+            "alert_overdue_count": int(alert_overdue_count),
+        },
         "pagination": {
             "page": current_page,
             "page_size": page_size,
-            "total_items": total_items,
+            "total_items": int(total_items),
             "total_pages": total_pages,
         },
     }
@@ -482,11 +608,10 @@ async def get_simple_nurse_dashboard(
 
 @router.get("/cases/{session_id}", status_code=status.HTTP_200_OK)
 async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: SessionDep) -> dict[str, Any]:
-    """Full case detail: transcript, synthesized SBAR, and review state."""
+    """Full case detail: transcript, synthesized SBAR, review state. Read-only."""
     _require_enabled()
     chat = await _get_chat_session_or_404(session, session_id)
-    review = await _get_or_create_review(session, session_id)
-    await session.commit()
+    review = _review_or_default(await _load_review(session, session_id), session_id)
 
     record = (
         await session.execute(
@@ -498,9 +623,7 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
             select(SimpleAgentChatMessage)
             .where(
                 SimpleAgentChatMessage.session_id == session_id,
-                # Same exclusion as routes_simple_triage.py's session detail --
-                # care-team messages are a separate conversation, shown via
-                # GET .../care-team instead.
+                # Care-team messages are a separate conversation (GET .../care-team).
                 or_(SimpleAgentChatMessage.channel == "TRIAGE", SimpleAgentChatMessage.channel.is_(None)),
             )
             .order_by(SimpleAgentChatMessage.turn_index, SimpleAgentChatMessage.created_at)
@@ -532,6 +655,9 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
         "attention_required": bool(chat.attention_required),
         "attention_reason": chat.attention_reason,
         "attention_raised_at": chat.attention_raised_at.isoformat() if chat.attention_raised_at else None,
+        "alert_acknowledged_at": review.alert_acknowledged_at.isoformat() if review.alert_acknowledged_at else None,
+        "alert_acknowledged_by": review.alert_acknowledged_by,
+        "alert_overdue": _alert_overdue(chat, review),
         "review_status": review.review_status,
         "assigned_nurse_id": review.assigned_nurse_id,
         "case_version": review.version,
@@ -539,6 +665,8 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
         "decision_type": review.decision_type,
         "decision_reason_code": review.decision_reason_code,
         "decision_note": review.decision_note,
+        "corpus_release_id": chat.corpus_release_id,
+        "corpus_checksum": chat.corpus_checksum,
         "sbar": sbar,
         "messages": [
             {
@@ -552,30 +680,21 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
     }
 
 
-@router.post("/cases/{session_id}/claim", status_code=status.HTTP_200_OK)
-async def claim_simple_case(
-    session_id: str,
-    payload: SimpleClaimRequest,
-    nurse: NurseUserDep,
-    session: SessionDep,
-) -> dict[str, Any]:
-    _require_enabled()
-    await _get_chat_session_or_404(session, session_id)
-    review = await _get_or_create_review(session, session_id)
-    _assert_version(review, payload.version)
-
+def _claim_values(payload: SimpleClaimRequest, review: SimpleAgentNurseReview, nurse: User) -> dict[str, Any]:
+    """Validate a claim-family action against the loaded state; return the new values."""
+    now = get_utc_now()
     if payload.action == "CLAIM":
+        if review.review_status == _TERMINAL_REVIEW_STATUS:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca đã được đóng.")
         if review.assigned_nurse_id and review.assigned_nurse_id != nurse.id:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca này đã có người khác nhận.")
-        review.assigned_nurse_id = nurse.id
-        review.claimed_at = get_utc_now()
-        review.review_status = "ASSIGNED"
-    elif payload.action == "RELEASE":
+        return {"assigned_nurse_id": nurse.id, "claimed_at": now, "review_status": _ASSIGNED_STATUS}
+    if payload.action == "RELEASE":
         _assert_assignee(review, nurse)
-        review.assigned_nurse_id = None
-        review.claimed_at = None
-        review.review_status = "WAITING_REVIEW"
-    elif payload.action == "PARK":
+        if review.review_status == _TERMINAL_REVIEW_STATUS:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca đã được đóng.")
+        return {"assigned_nurse_id": None, "claimed_at": None, "review_status": _WAITING_STATUS}
+    if payload.action == "PARK":
         if review.review_status == _TERMINAL_REVIEW_STATUS:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca đã đóng, không thể tạm gác lại.")
         if review.assigned_nurse_id and review.assigned_nurse_id != nurse.id:
@@ -585,35 +704,62 @@ async def claim_simple_case(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Tạm gác lại cần ghi lý do ít nhất {_MIN_PARK_REASON_LENGTH} ký tự.",
             )
-        # Auto-claim if nobody has it yet -- same idea as send_case_message's
-        # auto-claim-on-reply, a nurse setting a case aside shouldn't need a
+        values: dict[str, Any] = {
+            "review_status": _PARKED_STATUS,
+            "parked_at": now,
+            "parked_by_nurse_id": nurse.id,
+            "parked_reason": payload.reason.strip(),
+        }
+        # Auto-claim if nobody has it yet: setting a case aside needs no
         # separate claim step first.
         if review.assigned_nurse_id is None:
-            review.assigned_nurse_id = nurse.id
-            review.claimed_at = get_utc_now()
-        review.review_status = _PARKED_STATUS
-        review.parked_at = get_utc_now()
-        review.parked_by_nurse_id = nurse.id
-        review.parked_reason = payload.reason.strip()
-    elif payload.action == "RESTORE":
+            values.update(assigned_nurse_id=nurse.id, claimed_at=now)
+        return values
+    if payload.action == "RESTORE":
         if review.review_status != _PARKED_STATUS:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca này hiện không ở trạng thái tạm gác lại.")
-        # Any nurse may restore -- the point is to make it visible again for
-        # whoever picks it up next, not necessarily the one who parked it.
-        review.assigned_nurse_id = None
-        review.claimed_at = None
-        review.parked_at = None
-        review.parked_by_nurse_id = None
-        review.parked_reason = None
-        review.review_status = "WAITING_REVIEW"
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="action phải là CLAIM, RELEASE, PARK hoặc RESTORE."
-        )
+        # Any nurse may restore -- the point is to make it visible again.
+        return {
+            "assigned_nurse_id": None,
+            "claimed_at": None,
+            "parked_at": None,
+            "parked_by_nurse_id": None,
+            "parked_reason": None,
+            "review_status": _WAITING_STATUS,
+        }
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="action phải là CLAIM, RELEASE, PARK hoặc RESTORE."
+    )
 
-    review.version += 1
-    review.updated_at = get_utc_now()
+
+@router.post("/cases/{session_id}/claim", status_code=status.HTTP_200_OK)
+async def claim_simple_case(
+    session_id: str,
+    payload: SimpleClaimRequest,
+    nurse: NurseUserDep,
+    session: SessionDep,
+) -> dict[str, Any]:
+    _require_enabled()
+    chat = await _get_chat_session_or_404(session, session_id)
+    review = await _get_or_create_review(session, session_id)
+    _assert_version(review, payload.version)
+    values = _claim_values(payload, review, nurse)
+
+    await _transition_review(session, review, payload.version, values)
+    event_payload: dict[str, Any] = {"review_status": values.get("review_status")}
+    if payload.action == "PARK":
+        event_payload["reason"] = values["parked_reason"]
+    event = record_case_event(
+        session,
+        session_id=session_id,
+        event_type=_CLAIM_EVENT_BY_ACTION[payload.action],
+        actor_type="NURSE",
+        actor_id=nurse.id,
+        payload=event_payload,
+    )
     await session.commit()
+    await session.refresh(review)
+    await announce_case_events([event], patient_id=chat.patient_id)
     return {"session_id": session_id, "review_status": review.review_status, "case_version": review.version}
 
 
@@ -624,9 +770,7 @@ async def submit_simple_decision(
     nurse: NurseUserDep,
     session: SessionDep,
 ) -> dict[str, Any]:
-    """Confirm or adjust the AI's ESI, and close the case in the same step
-    (see module docstring: the two-step decide/handoff flow is collapsed for
-    this pilot)."""
+    """Confirm or adjust the AI's ESI, and close the case in the same step."""
     _require_enabled()
     chat = await _get_chat_session_or_404(session, session_id)
     review = await _get_or_create_review(session, session_id)
@@ -654,37 +798,153 @@ async def submit_simple_decision(
     else:  # ADJUST_ESI
         if ai_esi is not None and payload.final_esi == ai_esi:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Mức điều chỉnh phải khác ESI do AI đề xuất.")
-        if not payload.note or len(payload.note.strip()) < 10:
+        if not payload.note or len(payload.note.strip()) < _MIN_ADJUST_NOTE_LENGTH:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Điều chỉnh ESI cần ghi chú lâm sàng ít nhất 10 ký tự.")
 
-    review.final_esi = payload.final_esi
-    review.is_overridden = payload.decision_type == "ADJUST_ESI"
-    review.decision_type = payload.decision_type
-    review.decision_reason_code = payload.reason_code
-    review.decision_note = payload.note
-    review.decided_at = get_utc_now()
-    review.review_status = _TERMINAL_REVIEW_STATUS
-    review.handed_off_at = get_utc_now()
-    review.version += 1
-    review.updated_at = get_utc_now()
+    now = get_utc_now()
+    await _transition_review(
+        session,
+        review,
+        payload.version,
+        {
+            "final_esi": payload.final_esi,
+            "is_overridden": payload.decision_type == "ADJUST_ESI",
+            "decision_type": payload.decision_type,
+            "decision_reason_code": payload.reason_code,
+            "decision_note": payload.note,
+            "decided_at": now,
+            "review_status": _TERMINAL_REVIEW_STATUS,
+            "handed_off_at": now,
+        },
+    )
+    event = record_case_event(
+        session,
+        session_id=session_id,
+        event_type=DECISION_RECORDED,
+        actor_type="NURSE",
+        actor_id=nurse.id,
+        payload={
+            "review_status": _TERMINAL_REVIEW_STATUS,
+            "decision_type": payload.decision_type,
+            "final_esi": payload.final_esi,
+            "ai_proposed_esi": ai_esi,
+            "reason_code": payload.reason_code,
+            "corpus_release_id": chat.corpus_release_id,
+        },
+    )
     await session.commit()
-    # The decision is already committed before this best-effort notification.
-    # Patient UI treats the event only as a prompt to re-read the persisted
-    # decision, so a dropped socket message cannot show a fabricated result.
-    bus = get_event_bus()
-    decision_event = {
-        "session_id": session_id,
-        "decision_type": review.decision_type,
-        "final_esi": review.final_esi,
-    }
-    await bus.publish(simple_case_topic(session_id), EVENT_CASE_STATUS_CHANGED, decision_event)
-    await bus.publish(simple_patient_topic(chat.patient_id), EVENT_CASE_STATUS_CHANGED, decision_event)
-    await bus.publish(SIMPLE_STAFF_QUEUE_TOPIC, EVENT_CASE_STATUS_CHANGED, decision_event)
+    await session.refresh(review)
+    # The decision is committed first; the patient UI treats the event only
+    # as a prompt to re-read the persisted decision.
+    await announce_case_events([event], patient_id=chat.patient_id)
     return {
         "session_id": session_id,
         "review_status": review.review_status,
         "case_version": review.version,
         "final_esi": review.final_esi,
+    }
+
+
+@router.post("/cases/{session_id}/acknowledge-alert", status_code=status.HTTP_200_OK)
+async def acknowledge_simple_alert(session_id: str, nurse: NurseUserDep, session: SessionDep) -> dict[str, Any]:
+    """"Đã nhận cảnh báo": a human saw the emergency flag.
+
+    Idempotent and version-neutral -- the first acknowledgement wins, later
+    ones return it unchanged. Does not claim the case.
+    """
+    _require_enabled()
+    chat = await _get_chat_session_or_404(session, session_id)
+    if not chat.attention_required:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca này không có cảnh báo cần xác nhận.")
+    review = await _get_or_create_review(session, session_id)
+    if review.alert_acknowledged_at is None:
+        now = get_utc_now()
+        result = await session.execute(
+            update(SimpleAgentNurseReview)
+            .where(
+                SimpleAgentNurseReview.session_id == session_id,
+                SimpleAgentNurseReview.alert_acknowledged_at.is_(None),
+            )
+            .values(alert_acknowledged_at=now, alert_acknowledged_by=nurse.id)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount == 1:
+            seconds = (now - chat.attention_raised_at).total_seconds() if chat.attention_raised_at else None
+            event = record_case_event(
+                session,
+                session_id=session_id,
+                event_type=ALERT_ACKNOWLEDGED,
+                actor_type="NURSE",
+                actor_id=nurse.id,
+                payload={"seconds_since_flag": round(seconds, 1) if seconds is not None else None},
+            )
+            await session.commit()
+            await announce_case_events([event], patient_id=chat.patient_id)
+        else:
+            await session.rollback()
+        await session.refresh(review)
+    return {
+        "session_id": session_id,
+        "alert_acknowledged_at": review.alert_acknowledged_at.isoformat() if review.alert_acknowledged_at else None,
+        "alert_acknowledged_by": review.alert_acknowledged_by,
+        "case_version": review.version,
+    }
+
+
+async def _events_with_actor_names(session: AsyncSession, rows: list[SimpleAgentCaseEvent]) -> list[dict[str, Any]]:
+    actor_ids = {row.actor_id for row in rows if row.actor_id}
+    names: dict[str, str | None] = {}
+    if actor_ids:
+        names = dict(
+            (await session.execute(select(User.id, User.full_name).where(User.id.in_(actor_ids)))).all()
+        )
+    return [{**event_to_dict(row), "actor_name": names.get(row.actor_id) if row.actor_id else None} for row in rows]
+
+
+@router.get("/cases/{session_id}/events", status_code=status.HTTP_200_OK)
+async def get_simple_case_events(session_id: str, nurse: NurseUserDep, session: SessionDep) -> dict[str, Any]:
+    """Audit trail of one case: who changed what, when, in order."""
+    _require_enabled()
+    await _get_chat_session_or_404(session, session_id)
+    rows = list(
+        (
+            await session.execute(
+                select(SimpleAgentCaseEvent)
+                .where(SimpleAgentCaseEvent.session_id == session_id)
+                .order_by(SimpleAgentCaseEvent.id)
+            )
+        ).scalars().all()
+    )
+    return {"session_id": session_id, "events": await _events_with_actor_names(session, rows)}
+
+
+@router.get("/events", status_code=status.HTTP_200_OK)
+async def replay_simple_case_events(
+    nurse: NurseUserDep,
+    session: SessionDep,
+    after_id: int = Query(0, ge=0, description="Trả các sự kiện có id lớn hơn giá trị này"),
+    limit: int = Query(200, ge=1, le=_EVENTS_PAGE_SIZE_MAX),
+) -> dict[str, Any]:
+    """Catch-up feed for a client that reconnects: every event after its cursor.
+
+    WebSocket messages only accelerate the screen; this is the durable read.
+    """
+    _require_enabled()
+    rows = list(
+        (
+            await session.execute(
+                select(SimpleAgentCaseEvent)
+                .where(SimpleAgentCaseEvent.id > after_id)
+                .order_by(SimpleAgentCaseEvent.id)
+                .limit(limit)
+            )
+        ).scalars().all()
+    )
+    events = await _events_with_actor_names(session, rows)
+    return {
+        "events": events,
+        "last_id": events[-1]["id"] if events else after_id,
+        "has_more": len(events) == limit,
     }
 
 
@@ -745,28 +1005,38 @@ async def send_case_message(
     nurse: NurseUserDep,
     session: SessionDep,
 ) -> dict[str, Any]:
-    """Reply to the patient. Auto-claims the case if nobody has yet -- same
-    idea as the real `_claim_for_reply`: a nurse skimming unread messages
-    shouldn't need a separate claim step before answering."""
+    """Reply to the patient. Auto-claims the case if nobody has yet -- a nurse
+    skimming unread messages shouldn't need a separate claim step first."""
     _require_enabled()
     chat = await _get_chat_session_or_404(session, session_id)
     review = await _get_or_create_review(session, session_id)
     if review.review_status == _TERMINAL_REVIEW_STATUS:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca đã được đóng, không thể nhắn thêm.")
-    if review.assigned_nurse_id is None:
-        review.assigned_nurse_id = nurse.id
-        review.claimed_at = get_utc_now()
-        review.review_status = "ASSIGNED"
-        review.version += 1
-        review.updated_at = get_utc_now()
-    elif review.assigned_nurse_id != nurse.id:
+    if review.assigned_nurse_id is not None and review.assigned_nurse_id != nurse.id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca này đang được y tá khác phụ trách.")
 
     existing = await _find_by_client_message_id(session, session_id, payload.client_message_id)
     if existing is not None:
-        await session.commit()
         return await _case_care_team_thread(session, session_id)
 
+    events: list[SimpleAgentCaseEvent] = []
+    if review.assigned_nurse_id is None:
+        await _transition_review(
+            session,
+            review,
+            review.version,
+            {"assigned_nurse_id": nurse.id, "claimed_at": get_utc_now(), "review_status": _ASSIGNED_STATUS},
+        )
+        events.append(
+            record_case_event(
+                session,
+                session_id=session_id,
+                event_type=CASE_CLAIMED,
+                actor_type="NURSE",
+                actor_id=nurse.id,
+                payload={"review_status": _ASSIGNED_STATUS, "via": "reply"},
+            )
+        )
     session.add(
         SimpleAgentChatMessage(
             session_id=session_id,
@@ -778,20 +1048,13 @@ async def send_case_message(
         )
     )
     await session.commit()
-    # Chỉ báo "có thay đổi" -- nội dung thật luôn đọc lại qua REST ở trên, nên
-    # mất sự kiện này chỉ làm giao diện chậm cập nhật, không sai dữ liệu.
+    await announce_case_events(events, patient_id=chat.patient_id)
+    # Only "something changed" -- content is always re-read over REST.
     bus = get_event_bus()
-    await bus.publish(
-        simple_case_topic(session_id), EVENT_MESSAGE_CREATED, {"session_id": session_id, "sender": "NURSE"}
-    )
-    await bus.publish(
-        simple_patient_topic(chat.patient_id), EVENT_MESSAGE_CREATED, {"session_id": session_id, "sender": "NURSE"}
-    )
-    # Việc tự nhận ca ở trên (nếu có) cũng đổi thứ tự/nhãn hàng đợi, nên báo
-    # luôn cho các y tá khác đang xem hàng đợi.
-    await bus.publish(
-        SIMPLE_STAFF_QUEUE_TOPIC, EVENT_MESSAGE_CREATED, {"session_id": session_id, "sender": "NURSE"}
-    )
+    message_event = {"session_id": session_id, "sender": "NURSE"}
+    await bus.publish(simple_case_topic(session_id), EVENT_MESSAGE_CREATED, message_event)
+    await bus.publish(simple_patient_topic(chat.patient_id), EVENT_MESSAGE_CREATED, message_event)
+    await bus.publish(SIMPLE_STAFF_QUEUE_TOPIC, EVENT_MESSAGE_CREATED, message_event)
     return await _case_care_team_thread(session, session_id)
 
 

@@ -170,6 +170,13 @@ const attentionFields = {
   attention_required: z.boolean().default(false),
   attention_reason: z.string().nullable().default(null),
   attention_raised_at: z.string().nullable().default(null),
+  // "Đã nhận cảnh báo" (POST .../acknowledge-alert) and the "nobody on shift"
+  // flag: flagged, unacknowledged, unclaimed past the configured window.
+  alert_acknowledged_at: z.string().nullable().default(null),
+  alert_acknowledged_by: z.string().nullable().default(null),
+  alert_overdue: z.boolean().default(false),
+  // Released corpus snapshot the AI proposal was made against.
+  corpus_release_id: z.string().nullable().default(null),
 };
 
 export const simpleNurseQueueItemSchema = z.object({
@@ -202,6 +209,7 @@ export const simpleNurseQueueResponseSchema = z.object({
     total_waiting: z.number(),
     mine_count: z.number(),
     insufficient_count: z.number(),
+    alert_overdue_count: z.number().default(0),
   }),
   pagination: z.object({
     page: z.number(),
@@ -217,6 +225,9 @@ export const simpleAgentCitationSchema = z.object({
   criteria_text: z.string().nullable(),
   status: z.enum(["SATISFIED", "CONTRADICTED", "MISSING_INFO"]),
   satisfied_requirements: z.array(simpleSatisfiedRequirementSchema),
+  // Provenance of the criterion (absent on SBARs built before 05/12/2026).
+  source_document_id: z.string().nullable().optional(),
+  authority_scope: z.string().nullable().optional(),
 });
 
 export const simpleAgentSbarSchema = z.object({
@@ -283,6 +294,13 @@ export const simpleNurseCaseDetailSchema = z.object({
   decision_note: z.string().nullable(),
   sbar: simpleAgentSbarSchema.nullable(),
   messages: z.array(simpleNurseTranscriptRowSchema),
+});
+
+export const simpleAlertAcknowledgementSchema = z.object({
+  session_id: z.string(),
+  alert_acknowledged_at: z.string().nullable(),
+  alert_acknowledged_by: z.string().nullable(),
+  case_version: z.number(),
 });
 
 export const simpleNurseActionResponseSchema = z.object({

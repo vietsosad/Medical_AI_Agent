@@ -131,34 +131,47 @@ async def test_an_emergency_phrase_puts_115_first_and_the_case_at_the_top_of_the
 
 @pytest.mark.asyncio
 async def test_the_flag_survives_a_turn_the_model_fails(client, runtime, db_session) -> None:
+    """Contract since 05/12/2026: a flagged turn whose model fails still answers.
+
+    HTTP 200 with the fixed 115 guidance, the turn is recorded, the case stays
+    in the nurse queue -- the patient is never left with only an error card.
+    """
     started = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau bụng"})
     session_id = started.json()["session_id"]
     runtime.fail = True
 
     failed = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "mẹ tôi vừa nôn ra máu"})
 
-    assert failed.status_code == 502
-    assert "115" in failed.json()["detail"]
+    assert failed.status_code == 200
+    body = failed.json()
+    assert body["message"].startswith("Lưu ý an toàn") and "115" in body["message"]
+    assert body["decision"]["degraded"] is True
+    assert body["decision"]["reason"] == "MODEL_ERROR_SAFETY_FALLBACK"
     chat = (await db_session.exec(select(SimpleAgentChatSession).where(SimpleAgentChatSession.session_id == session_id))).first()
     assert chat is not None and chat.attention_required
     assert chat.attention_rule_id == "SA_SCREEN_BLEEDING_GI_V1"
+    assert chat.turn_count == 2 and chat.status == "ACTIVE"
     assert [item["session_id"] for item in await _queue(client)] == [session_id]
     detail = await client.get(f"/api/v1/nurse-simple/cases/{session_id}")
     assert detail.status_code == 200
     assert detail.json()["attention_required"] is True
+    senders = [m["sender"] for m in detail.json()["messages"]]
+    assert senders == ["PATIENT", "AGENT", "PATIENT", "AGENT"]
 
 
 @pytest.mark.asyncio
 async def test_a_flagged_first_message_reaches_the_queue_when_the_model_fails(client, runtime, db_session) -> None:
-    """Outage on the very first message: the case must still reach a nurse, once."""
+    """Outage on the very first message: the case reaches a nurse, once, and the patient gets 115."""
     runtime.fail = True
+    payload = {"message": "con tôi ngất xỉu", "client_message_id": "open-0001-syncope"}
 
-    first = await client.post("/api/v1/simple-triage/start", json={"message": "con tôi ngất xỉu"})
-    retry = await client.post("/api/v1/simple-triage/start", json={"message": "con tôi ngất xỉu"})
+    first = await client.post("/api/v1/simple-triage/start", json=payload)
+    retry = await client.post("/api/v1/simple-triage/start", json=payload)
 
-    assert first.status_code == retry.status_code == 502
-    detail = first.json()["detail"]
-    assert detail.startswith("Lưu ý an toàn") and "ngất hoặc bất tỉnh" in detail and "115" in detail
+    assert first.status_code == retry.status_code == 200
+    assert retry.json()["session_id"] == first.json()["session_id"]
+    message = first.json()["message"]
+    assert message.startswith("Lưu ý an toàn") and "ngất hoặc bất tỉnh" in message and "115" in message
     items = await _queue(client)
     # The retry of the same opening does not queue a second copy.
     assert len(items) == 1
@@ -166,7 +179,8 @@ async def test_a_flagged_first_message_reaches_the_queue_when_the_model_fails(cl
     assert items[0]["session_status"] == "ACTIVE"
     assert items[0]["initial_message"] == "con tôi ngất xỉu"
     chats = (await db_session.exec(select(SimpleAgentChatSession))).all()
-    assert len(chats) == 1 and chats[0].attention_rule_id == "SA_SCREEN_SYNCOPE_V1" and chats[0].turn_count == 0
+    assert len(chats) == 1 and chats[0].attention_rule_id == "SA_SCREEN_SYNCOPE_V1" and chats[0].turn_count == 1
+    assert runtime.calls == 1
     case = await client.get(f"/api/v1/nurse-simple/cases/{items[0]['session_id']}")
     assert case.status_code == 200
 

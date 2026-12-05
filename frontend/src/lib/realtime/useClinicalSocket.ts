@@ -27,6 +27,11 @@ interface UseClinicalSocketOptions {
   /** Đường dẫn kênh, ví dụ `/ws/clinical` hoặc `/ws/case/{id}`. Null để tắt kênh. */
   path: string | null;
   onEvent: (event: ClinicalRealtimeEvent) => void;
+  /**
+   * Gọi khi kênh mở lại sau một lần rớt. Sự kiện phát trong lúc mất kết nối
+   * không được gửi lại, nên nơi dùng phải đọc lại trạng thái bền vững qua REST.
+   */
+  onReconnect?: () => void;
   enabled?: boolean;
 }
 
@@ -54,6 +59,7 @@ function readAccessToken(): string | null {
 export function useClinicalSocket({
   path,
   onEvent,
+  onReconnect,
   enabled = true,
 }: UseClinicalSocketOptions): { status: ClinicalSocketStatus } {
   // Chỉ ghi nhận những gì WebSocket thực sự báo về. Trạng thái hiển thị được
@@ -62,9 +68,11 @@ export function useClinicalSocket({
 
   // Giữ callback trong ref để đổi handler không làm kênh phải kết nối lại.
   const handlerRef = useRef(onEvent);
+  const reconnectRef = useRef(onReconnect);
   useEffect(() => {
     handlerRef.current = onEvent;
-  }, [onEvent]);
+    reconnectRef.current = onReconnect;
+  }, [onEvent, onReconnect]);
 
   const active = enabled && Boolean(path) && typeof window !== "undefined";
 
@@ -75,6 +83,7 @@ export function useClinicalSocket({
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let disposed = false;
+    let openedBefore = false;
 
     const connect = () => {
       if (disposed) return;
@@ -89,6 +98,9 @@ export function useClinicalSocket({
         if (disposed) return;
         attempt = 0;
         setPhase("open");
+        // Lần mở lại sau khi rớt: bù những sự kiện đã lỡ bằng một lần đọc REST.
+        if (openedBefore) reconnectRef.current?.();
+        openedBefore = true;
       };
 
       socket.onmessage = (message) => {

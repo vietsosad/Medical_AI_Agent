@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,9 +9,11 @@ import { authService, type AuthResponseDTO } from "@/services/auth.service";
 import { useAuthStore } from "@/store/useAuthStore";
 
 const replace = vi.fn();
+const prefetch = vi.fn();
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace }),
+  useRouter: () => ({ replace, prefetch }),
+  usePathname: () => "/auth/login",
 }));
 
 vi.mock("sonner", () => ({
@@ -40,9 +42,15 @@ async function fillAndSubmit(email: string, password: string) {
   await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
 }
 
+// Màn "Đăng nhập thành công" được giữ khoảng 1 giây trước khi chuyển trang.
+const AFTER_WELCOME = { timeout: 3000 };
+
+const stage = () => screen.getByRole("region", { name: "Hai phía của một ca sàng lọc" });
+
 describe("login screen", () => {
   beforeEach(() => {
     replace.mockClear();
+    prefetch.mockClear();
     vi.mocked(authService.login).mockReset();
     vi.mocked(authService.getOAuthUrl).mockReset();
     vi.mocked(toast.error).mockClear();
@@ -104,7 +112,7 @@ describe("login screen", () => {
     await fillAndSubmit("patient@example.com", "matkhau123");
 
     // Người bệnh vào thẳng màn "Hôm nay", không quay lại trang giới thiệu.
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/home"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/home"), AFTER_WELCOME);
     expect(authService.login).toHaveBeenCalledWith({
       email: "patient@example.com",
       password: "matkhau123",
@@ -120,9 +128,92 @@ describe("login screen", () => {
 
     await fillAndSubmit("nurse@example.com", "matkhau123");
 
-    await waitFor(() =>
-      expect(replace).toHaveBeenCalledWith(getHomeRouteForRole("CLINICAL_NURSE")),
+    await waitFor(
+      () => expect(replace).toHaveBeenCalledWith(getHomeRouteForRole("CLINICAL_NURSE")),
+      AFTER_WELCOME,
     );
+  });
+
+  it("keeps a one-tap 115 call beside the form, no sign-in needed", () => {
+    render(<LoginPage />);
+
+    const strip = screen.getByRole("complementary", { name: "Cấp cứu" });
+    expect(within(strip).getByRole("link", { name: "Gọi cấp cứu 115" })).toHaveAttribute(
+      "href",
+      "tel:115",
+    );
+  });
+
+  it("switches to the staff side: own wording, no self sign-up, the OAuth caveat spelled out", async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    expect(screen.getByRole("button", { name: "Bệnh nhân" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Nhân viên y tế" }));
+
+    expect(screen.getByRole("button", { name: "Nhân viên y tế" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { level: 1, name: "Vào ca trực" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Email công việc")).toHaveAttribute("type", "email");
+    expect(screen.getByRole("button", { name: "Vào ca trực" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Đăng ký" })).not.toBeInTheDocument();
+    expect(screen.getByText(/do quản trị viên cơ sở cấp, không tự đăng ký/)).toBeInTheDocument();
+    expect(screen.getByText(/email khác sẽ tạo một tài khoản bệnh nhân mới/)).toBeInTheDocument();
+    // Lối khôi phục mật khẩu và đăng nhập qua nhà cung cấp vẫn còn.
+    expect(screen.getByRole("link", { name: "Quên mật khẩu?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tiếp tục với Google" })).toBeInTheDocument();
+  });
+
+  it("keeps whatever was typed when the side changes", async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(screen.getByLabelText("Email"), "nurse@example.com");
+    await user.click(screen.getByRole("button", { name: "Nhân viên y tế" }));
+
+    expect(screen.getByLabelText("Email công việc")).toHaveValue("nurse@example.com");
+  });
+
+  it("opens straight on the staff side from ?role=staff", () => {
+    window.history.replaceState(null, "", "/auth/login?role=staff");
+    render(<LoginPage />);
+
+    expect(screen.getByRole("button", { name: "Nhân viên y tế" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { level: 1, name: "Vào ca trực" })).toBeInTheDocument();
+  });
+
+  it("hides the off-screen half of the stage from assistive tech", async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    expect(within(stage()).getByRole("heading", { level: 2, name: /Kể bằng lời của bạn/ })).toBeInTheDocument();
+    expect(within(stage()).queryByRole("heading", { level: 2, name: /Ca khẩn lên đầu/ })).not.toBeInTheDocument();
+
+    // Mép hé của phía kia cũng là một lối chuyển.
+    await user.click(
+      within(stage()).getByRole("button", { name: "Chuyển sang đăng nhập cho nhân viên y tế" }),
+    );
+
+    expect(within(stage()).getByRole("heading", { level: 2, name: /Ca khẩn lên đầu/ })).toBeInTheDocument();
+    expect(within(stage()).queryByRole("heading", { level: 2, name: /Kể bằng lời của bạn/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Vào ca trực" })).toBeInTheDocument();
+  });
+
+  it("greets by the account's real role, not the chosen tab, then routes there", async () => {
+    vi.mocked(authService.login).mockResolvedValue(session("CLINICAL_NURSE"));
+    render(<LoginPage />);
+
+    // Điều dưỡng đăng nhập nhầm ở tab "Bệnh nhân".
+    await fillAndSubmit("nurse@example.com", "matkhau123");
+
+    const greeting = await screen.findByRole("heading", { level: 2, name: "Đăng nhập thành công" });
+    expect(greeting.closest('[role="status"]')).toHaveTextContent("Đang mở hàng đợi điều phối…");
+    expect(prefetch).toHaveBeenCalledWith(getHomeRouteForRole("CLINICAL_NURSE"));
+
+    await waitFor(
+      () => expect(replace).toHaveBeenCalledWith(getHomeRouteForRole("CLINICAL_NURSE")),
+      AFTER_WELCOME,
+    );
+    expect(useAuthStore.getState().user?.role).toBe("CLINICAL_NURSE");
   });
 
   it("shows the server's reason in an alert when sign-in is refused", async () => {

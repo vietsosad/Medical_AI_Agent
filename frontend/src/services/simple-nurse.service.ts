@@ -2,6 +2,7 @@ import axios, { AxiosError } from "axios";
 import { ZodError } from "zod";
 import { axiosClient } from "@/lib/api/axios.client";
 import type {
+  SimpleAlertAcknowledgementDTO,
   SimpleClaimPayload,
   SimpleDecisionPayload,
   SimpleNurseActionResponseDTO,
@@ -13,6 +14,7 @@ import type {
 } from "@/types/simple-nurse";
 import type { SimpleCaseMessagesDTO } from "@/types/simple-care-team";
 import {
+  simpleAlertAcknowledgementSchema,
   simpleNurseActionResponseSchema,
   simpleNurseCaseDetailSchema,
   simpleNurseDashboardSchema,
@@ -121,6 +123,21 @@ export const simpleNurseService = {
       return simpleNurseActionResponseSchema.parse(response.data);
     } catch (error) {
       return handlePilotApiError(error, "Không thể nhận ca này.");
+    }
+  },
+
+  /**
+   * `POST /nurse-simple/cases/{sessionId}/acknowledge-alert` -- "Đã nhận cảnh
+   * báo". Idempotent: the first acknowledgement wins; does not claim the case.
+   */
+  acknowledgeAlert: async (sessionId: string): Promise<SimpleAlertAcknowledgementDTO> => {
+    try {
+      const response = await axiosClient.post(
+        `/api/v1/nurse-simple/cases/${encodeURIComponent(sessionId)}/acknowledge-alert`,
+      );
+      return simpleAlertAcknowledgementSchema.parse(response.data);
+    } catch (error) {
+      return handlePilotApiError(error, "Không thể ghi nhận đã xem cảnh báo.");
     }
   },
 

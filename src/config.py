@@ -60,6 +60,20 @@ class Settings(BaseSettings):
     # enabling it is an explicit local/opt-in choice, never a silent switch of
     # the live /triage/* traffic already served by deepagent_runtime above.
     simple_agent_enabled: bool = False
+    # Hard ceiling on one simple_agent model turn. The deterministic emergency
+    # screen, the case write and the nurse-queue entry never wait on it; only
+    # the conversational reply does. Kept under the frontend's 90s turn timeout
+    # so the server always answers before the client gives up.
+    simple_agent_turn_timeout_seconds: float = Field(default=60.0, ge=5.0, le=85.0)
+    # Corpus release gate (src/simple_agent/corpus_release.py): comma-separated
+    # authority scopes allowed to support an ESI proposal. Only
+    # CLINICAL_AUTHORITY is approved; adding MOCK_SIMULATION_ONLY is a
+    # simulation-only switch and is stamped on every resulting proposal.
+    simple_agent_allowed_authority_scopes: str = "CLINICAL_AUTHORITY"
+    # A flagged case nobody acknowledged within this many minutes escalates the
+    # patient-facing guidance (call 115 / go to the nearest facility) and marks
+    # the case overdue in the nurse queue -- the "no one on shift" path.
+    simple_agent_unacknowledged_alert_minutes: int = Field(default=5, ge=1, le=60)
     # The orchestration model runs unbounded by any outer asyncio timeout and
     # sends the accumulated tool transcript each step, so it legitimately takes
     # longer than a single clinical node call. Kept separate so raising it

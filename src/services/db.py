@@ -20,6 +20,7 @@ from src.models.db_models import (  # noqa: F401
     NurseReviewState,
     OtpCode,
     RefreshTokenSession,
+    SimpleAgentCaseEvent,
     SimpleAgentChatMessage,
     SimpleAgentChatSession,
     SimpleAgentClinicalConcept,
@@ -87,46 +88,34 @@ POSTGRES_ONLY_TABLES = frozenset(
 # -----------------------------------------------------------------------------
 # 3. Hàm Khởi Tạo & Tiêu Hủy Schema (Gọi từ Lifespan trong src/main.py)
 # -----------------------------------------------------------------------------
+def dialect_name() -> str:
+    """``postgresql`` or ``sqlite`` -- the backend the async engine talks to."""
+    return "postgresql" if "postgresql" in async_db_url else "sqlite"
+
+
 async def init_db_schema() -> None:
-    """Khởi tạo toàn bộ các bảng SQLModel trong cơ sở dữ liệu nếu chưa tồn tại.
+    """Tạo bảng mới (``create_all``) rồi áp các migration có phiên bản còn thiếu.
 
-    Được thực hiện an toàn qua async connection trong tiến trình Lifespan Startup.
+    ``create_all`` chỉ tạo bảng chưa tồn tại; mọi thay đổi trên bảng đã có dữ
+    liệu đi qua ``src/services/schema_migrations.py`` -- có sổ ghi phiên bản,
+    chạy đúng một lần, và ``/health/ready`` đối chiếu với ``SCHEMA_HEAD``.
     """
+    from src.services.schema_migrations import apply_migrations
+
+    dialect = dialect_name()
     async with async_engine.begin() as conn:
-        if "postgresql" in async_db_url:
+        if dialect == "postgresql":
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
-            application_tables = [
-                table
-                for table in SQLModel.metadata.sorted_tables
-            ]
-            await conn.run_sync(
-                lambda sync_conn: SQLModel.metadata.create_all(
-                    sync_conn,
-                    tables=application_tables,
-                )
-            )
-            # create_all does not add columns to an existing deployment.
-            for statement in _ADDITIVE_COLUMNS_PG:
-                await conn.execute(text(statement))
+            tables = list(SQLModel.metadata.sorted_tables)
         else:
-            sqlite_tables = [
-                table
-                for table in SQLModel.metadata.sorted_tables
-                if table.name not in POSTGRES_ONLY_TABLES
-            ]
-            await conn.run_sync(lambda sync_conn: SQLModel.metadata.create_all(sync_conn, tables=sqlite_tables))
-            for table_name, additive_columns in _ADDITIVE_COLUMNS_BY_TABLE:
-                columns = await conn.execute(text(f"PRAGMA table_info({table_name})"))
-                existing = {str(row[1]) for row in columns.fetchall()}
-                for column, ddl_type in additive_columns:
-                    if column not in existing:
-                        await conn.execute(text(
-                            f"ALTER TABLE {table_name} ADD COLUMN {column} {ddl_type}"
-                        ))
-    print("[Database Service] Database schema is ready.")
+            tables = [table for table in SQLModel.metadata.sorted_tables if table.name not in POSTGRES_ONLY_TABLES]
+        await conn.run_sync(lambda sync_conn: SQLModel.metadata.create_all(sync_conn, tables=tables))
+        applied = await apply_migrations(conn, dialect)
+    print(f"[Database Service] Database schema is ready (migrations applied now: {applied or 'none'}).")
 
 
-# Additive-only columns. Existing deployments predate these, and every one is
+# Additive-only columns, frozen as migration 0001 (schema_migrations.py). Do not
+# append here any more: add a new migration instead. Existing deployments predate these, and every one is
 # nullable so an old row still deserializes: a NULL lifecycle means "written
 # before the lifecycle existed", never "no red flag" and never a clinical value.
 _ADDITIVE_TRIAGE_CASE_COLUMNS: tuple[tuple[str, str], ...] = (
@@ -223,11 +212,6 @@ _ADDITIVE_COLUMNS_BY_TABLE: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] 
     ("otp_codes", _ADDITIVE_OTP_CODE_COLUMNS),
 )
 
-_ADDITIVE_COLUMNS_PG: tuple[str, ...] = tuple(
-    f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {column} {ddl_type}"
-    for table_name, additive_columns in _ADDITIVE_COLUMNS_BY_TABLE
-    for column, ddl_type in additive_columns
-)
 
 
 async def dispose_db_engine() -> None:

@@ -27,7 +27,7 @@ import { SimpleCaseChatDock } from "@/components/clinical/nurse-simple/SimpleCas
 import { SimpleCaseChatPanel } from "@/components/clinical/nurse-simple/SimpleCaseChatPanel";
 import type { DecidedSummary } from "@/components/clinical/nurse-simple/SimpleDecisionForm";
 import { SimplePatientContactPanel } from "@/components/clinical/nurse-simple/SimplePatientContactPanel";
-import { useClaimSimpleCase, useSimpleNurseCase } from "@/queries/useSimpleNurseQueries";
+import { useAcknowledgeSimpleAlert, useClaimSimpleCase, useSimpleNurseCase } from "@/queries/useSimpleNurseQueries";
 import { SimpleNurseApiError } from "@/services/simple-nurse.service";
 import { useAuthStore } from "@/store/useAuthStore";
 
@@ -73,6 +73,7 @@ export function SimpleNurseCaseWorkspace({
   const { data, isError, error, refetch } = useSimpleNurseCase(sessionId);
   const currentUserId = useAuthStore((state) => state.user?.id);
   const claim = useClaimSimpleCase(sessionId);
+  const acknowledge = useAcknowledgeSimpleAlert(sessionId);
   const router = useRouter();
   const wide = useMediaQuery(WIDE_LAYOUT_QUERY);
   const [decided, setDecided] = useState<DecidedSummary | null>(null);
@@ -145,6 +146,17 @@ export function SimpleNurseCaseWorkspace({
     );
   };
 
+  const handleAcknowledge = () => {
+    acknowledge.mutate(undefined, {
+      onSuccess: () => {
+        toast.success("Đã nhận cảnh báo", {
+          description: "Người bệnh sẽ thấy cảnh báo của họ đã có người nhận.",
+        });
+      },
+      onError: (actionError) => reportError("Chưa ghi nhận được cảnh báo", actionError),
+    });
+  };
+
   const handleDecided = (summary: DecidedSummary) => {
     setDecided(summary);
     toast.success(`Đã chốt ESI ${summary.finalEsi} · ${esiTheme(summary.finalEsi).label}`, {
@@ -165,7 +177,14 @@ export function SimpleNurseCaseWorkspace({
       />
 
       {data.attention_required && (
-        <AttentionBanner data={data} callTarget={contactLines(data.patient)[0] ?? null} closed={isClosed} />
+        <AttentionBanner
+          data={data}
+          callTarget={contactLines(data.patient)[0] ?? null}
+          closed={isClosed}
+          currentUserId={currentUserId}
+          onAcknowledge={handleAcknowledge}
+          acknowledging={acknowledge.isPending}
+        />
       )}
 
       <ProfileNotesStrip profile={data.patient.profile} />

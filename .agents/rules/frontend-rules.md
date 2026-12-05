@@ -9,7 +9,7 @@ Tài liệu này xác định **quy chuẩn công nghệ bắt buộc (Mandatory
 
 | Nhóm Công Nghệ | Thư Viện / Framework Chuẩn | Phạm Vi & Mục Đích Sử Dụng |
 | :--- | :--- | :--- |
-| **Core Framework** | **Next.js 15 (App Router)** | Rendering chính, Server Actions, SSR & Streaming, Tối ưu SEO và hiệu suất tải trang. |
+| **Core Framework** | **Next.js 16 (App Router, pin 16.4.3)** | Rendering chính, Server Actions, SSR & Streaming, Tối ưu SEO và hiệu suất tải trang. |
 | **Language** | **TypeScript 5.x** | Bắt buộc **Strict Mode**. Tuần tự hóa kiểu dữ liệu 100% (Từ chối `any`). |
 | **Styling Engine** | **Tailwind CSS v4** | Sử dụng CSS Variables và utility classes mới nhất. Tích hợp bộ gộp class `cn()` (clsx + tailwind-merge). |
 | **UI Primitives** | **shadcn/ui** (+ Radix UI) | Tái sử dụng base components dạng mở (Button, Dialog, Sheet, Popover...) tại `src/components/ui/`, hỗ trợ chuẩn accessibility (WAI-ARIA). |
@@ -28,7 +28,7 @@ Mọi mã nguồn Frontend phải nằm bên trong thư mục `src/` tuân theo 
 
 ```text
 frontend/src/
-├── app/                  # Next.js 15 App Router (Pages, Layouts, Loading, Error Boundaries)
+├── app/                  # Next.js 16 App Router (Pages, Layouts, Loading, Error Boundaries)
 │   ├── (auth)/           # Route group cho Đăng ký / Đăng nhập / Guest Bypass
 │   ├── (patient)/        # Route group cho Cổng tương tác Bệnh nhân & Lịch sử chat
 │   ├── (clinical)/       # Route group cho Dashboard Điều Dưỡng & HITL Workspace
