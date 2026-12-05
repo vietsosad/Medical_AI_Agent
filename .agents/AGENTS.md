@@ -8,8 +8,8 @@ This repository builds a production-grade **Clinical Triage & Medical Assistant 
 
 ## 2. 🚨 NEXT.JS 15 WARNING (CRITICAL BREAKING CHANGES)
 When writing Frontend code inside `frontend/`:
-- **This is NOT older versions of Next.js.** Next.js 15 App Router conventions, caching defaults (fetch requests are no longer cached by default), dynamic routing params (which are now asynchronous Promises: `await params` / `await searchParams`), and server action handling differ from historical training data.
-- Rely on modern Next.js 15 standards and check `node_modules/next/dist/docs/` if necessary before inferring historical API structures. Heed all build deprecation warnings.
+- **This is NOT older versions of Next.js.** Next.js 16 App Router conventions (`frontend/package.json` pins 16.4.3), caching defaults (fetch requests are no longer cached by default), dynamic routing params (which are now asynchronous Promises: `await params` / `await searchParams`), and server action handling differ from historical training data.
+- Rely on modern Next.js 16 standards and check `node_modules/next/dist/docs/` if necessary before inferring historical API structures. Heed all build deprecation warnings.
 
 ---
 
@@ -21,7 +21,7 @@ Whenever the user requests creating, reviewing, debugging, or styling ANY Fronte
    *(Enforces: **MANDATORY 60-30-10 COLOR SPATIAL RULE, 3 BLUE CLINICAL THEMES (Pristine Day Medical, Deep Slate Night ER, Pediatric & Family Serenity), & SEMANTIC STATUS COLORS (Success Green, Danger Red, Warning Amber, Info Blue for Bright/Light UI) which EVERY AGENT MUST READ BEFORE TOUCHING FRONTEND CODE.** Clarity over beauty. Readability over decoration. Operational efficiency over aesthetics. Cognitive load must be under 3 seconds [Who, What, Urgency, Action]. Strict 8px spacing grid [8, 16, 24, 32...]. Typography min 14-16px for body text and 16-20px for critical medical data [NO tiny labels]. Max 3 primary colors & 1 accent color for status only. No excessive badges, no decorative borders, no nested cards. WCAG AA contrast, Touch targets >= 44px. Every redesign MUST begin with an Audit Report & Rule Validation, targeting QA score >= 95).*
 2. **Tech Stack Mandates & Architecture**:  
    👉 Must conform to [frontend-rules.md](file:///home/viet/Documents/vinAI/P-159/.agents/rules/frontend-rules.md)  
-   *(Enforces: Next.js 15, TypeScript Strict Mode, Tailwind CSS v4, shadcn/ui + Radix UI, TanStack Query v5 for API cache, Zustand for UI state, React Hook Form + Zod, Motion, Recharts, TanStack Table v8).*
+   *(Enforces: Next.js 16, TypeScript Strict Mode, Tailwind CSS v4, shadcn/ui + Radix UI, TanStack Query v5 for API cache, Zustand for UI state, React Hook Form + Zod, Motion, Recharts, TanStack Table v8).*
 3. **Clinical Core Feature Requirements & Workflows**:  
    👉 Align functional scope with [UI_SCREENS_AND_WORKFLOW_MAP.md](file:///home/viet/Documents/vinAI/P-159/UI_SCREENS_AND_WORKFLOW_MAP.md) and [UI_UX_FUNCTIONAL_GROUPS_AND_ROADMAP.md](file:///home/viet/Documents/vinAI/P-159/UI_UX_FUNCTIONAL_GROUPS_AND_ROADMAP.md).
 
