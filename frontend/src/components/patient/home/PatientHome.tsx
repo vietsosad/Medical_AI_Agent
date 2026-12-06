@@ -11,10 +11,12 @@ import { DURATION, EASE_OUT, staggerDelay } from "@/lib/motion";
 import { useSimpleTriageSessions } from "@/queries/useSimpleTriageQueries";
 import { useAuthStore } from "@/store/useAuthStore";
 
+import { FloorMap } from "@/components/patient/wayfinding/FloorMap";
+import { NextStepCard } from "@/components/patient/wayfinding/NextStepCard";
+
 import { FamilyCard } from "./FamilyCard";
 import { HealthProfileCard } from "./HealthProfileCard";
-import { heroCopy, homeStations } from "./home-copy";
-import { JourneyHero } from "./JourneyHero";
+import { heroCopy, homeStations, wayfindingLine } from "./home-copy";
 import { LastSessionCard } from "./LastSessionCard";
 
 function greetingFor(hour: number): string {
@@ -29,6 +31,13 @@ function givenName(fullName: string | undefined): string | null {
   const words = fullName?.trim().split(/\s+/).filter(Boolean) ?? [];
   return words.length ? words[words.length - 1] : null;
 }
+
+/**
+ * Sơ đồ và "Việc tiếp theo": xếp chồng trên điện thoại, đứng cạnh nhau từ máy
+ * tính bảng, rồi xếp chồng lại trên máy tính rộng khi sơ đồ chuyển sang bốn
+ * phòng nằm ngang.
+ */
+const MAP_GRID = "grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] md:items-start xl:grid-cols-1";
 
 const KNOW_TILES = [
   {
@@ -54,7 +63,10 @@ const KNOW_TILES = [
 function HomeSkeleton() {
   return (
     <div aria-busy="true" aria-label="Đang tải trang Hôm nay" className="flex flex-col gap-6">
-      <div className="skeleton-sweep relative h-80 overflow-hidden rounded-3xl bg-muted" />
+      <div className={MAP_GRID}>
+        <div className="skeleton-sweep relative h-96 overflow-hidden rounded-3xl bg-muted" />
+        <div className="skeleton-sweep relative h-56 overflow-hidden rounded-3xl bg-muted" />
+      </div>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
         {[0, 1, 2].map((item) => (
           <div key={item} className="skeleton-sweep relative h-72 overflow-hidden rounded-3xl bg-muted" />
@@ -85,9 +97,10 @@ function serverMinute(): number {
 
 /**
  * Màn "Hôm nay": điểm vào của người bệnh sau khi đăng nhập, thay cho trang chủ
- * giới thiệu sản phẩm. Trên cùng là hành trình bốn trạm với đúng một việc nên
- * làm tiếp; bên dưới là thẻ sức khỏe, lần trò chuyện gần nhất và gia đình, tất
- * cả theo hồ sơ đang xem.
+ * giới thiệu sản phẩm. Trên cùng là sơ đồ tầng của lượt khám (bốn phòng nối
+ * bằng vạch dẫn đường, một lối cấp cứu) với đúng một việc nên làm tiếp; bên
+ * dưới là thẻ sức khỏe, lần trò chuyện gần nhất và gia đình, tất cả theo hồ sơ
+ * đang xem.
  */
 export function PatientHome() {
   const user = useAuthStore((state) => state.user);
@@ -126,13 +139,17 @@ export function PatientHome() {
           {date ? greetingFor(date.getHours()) : "Xin chào"}
           {name ? `, ${name}` : ""}
         </h1>
+        {!loading && <p className="text-base leading-6 text-muted-foreground">{wayfindingLine(journey)}</p>}
       </header>
 
       {loading ? (
         <HomeSkeleton />
       ) : (
         <>
-          <JourneyHero journey={journey} stations={stations} copy={copy} />
+          <div className={MAP_GRID}>
+            <FloorMap stations={stations} />
+            <NextStepCard copy={copy} />
+          </div>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
             {[

@@ -45,10 +45,10 @@ export function heroCopy(
     case "PROFILE": {
       const missing = completeness.missing.map((item) => item.label.toLowerCase()).join(", ");
       return {
-        title: "Bắt đầu từ hồ sơ sức khỏe",
-        body: `Vài thông tin nền giúp điều dưỡng đánh giá đúng hơn khi xem cuộc trò chuyện của bạn. Còn thiếu: ${missing}.`,
-        primary: profile,
-        secondary: { label: "Trò chuyện ngay", href: startChat.href },
+        title: "Bắt đầu từ quầy tiếp đón",
+        body: `Điều dưỡng cần thêm: ${missing}.`,
+        primary: { label: "Đi tới quầy tiếp đón", href: profile.href },
+        secondary: { label: "Trò chuyện ngay, khai báo sau", href: startChat.href },
       };
     }
     case "CONTINUE_CHAT":
@@ -87,7 +87,27 @@ export function heroCopy(
   }
 }
 
-/** Chữ nhỏ dưới từng trạm của thanh hành trình trên màn "Hôm nay". */
+/**
+ * Một câu dưới lời chào: người bệnh đang đứng ở phòng nào trên sơ đồ, đọc
+ * xong là biết đi tiếp theo vạch nào.
+ */
+export function wayfindingLine(journey: Pick<HomeJourney, "focus">): string {
+  switch (journey.focus) {
+    case "PROFILE":
+      return "Bạn đang ở quầy tiếp đón. Cứ đi theo vạch xanh là tới nơi.";
+    case "CONTINUE_CHAT":
+      return "Bạn đang ở phòng sàng lọc, trợ lý vẫn chờ bạn trả lời.";
+    case "AWAIT_NURSE":
+      return "Hồ sơ của bạn đang ở phòng điều dưỡng.";
+    case "VIEW_RESULT":
+      return "Kết quả đang chờ bạn ở quầy kết quả.";
+    case "START_CHAT":
+    default:
+      return "Phiếu khám đã đủ. Đi theo vạch xanh tới phòng sàng lọc.";
+  }
+}
+
+/** Chữ nhỏ dưới từng trạm của sơ đồ lượt khám trên màn "Hôm nay". */
 export function homeStations(journey: HomeJourney, completeness: ProfileCompleteness): JourneyStation[] {
   const session = journey.session;
   const details: Record<JourneyStage, string> = {

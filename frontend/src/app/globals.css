@@ -1157,72 +1157,6 @@
   }
 }
 
-/* HÀNH TRÌNH CHĂM SÓC CỦA NGƯỜI BỆNH. Một chấm đi lặp giữa trạm hiện tại và
-   trạm kế tiếp cho biết hồ sơ "đang được chuyển đi"; vòng sáng chậm đánh dấu
-   trạm đang ở; nét điện tim vẽ rồi tan trong nền thẻ chính; các lớp thẻ đã
-   khai xong "đậu" xuống phía sau thẻ sức khỏe. Mỗi khối một chuyển động, đủ
-   chậm để không tranh chỗ với nội dung. */
-@keyframes journey-travel {
-  0% {
-    left: 0%;
-    opacity: 0;
-  }
-  15%,
-  85% {
-    opacity: 1;
-  }
-  100% {
-    left: 100%;
-    opacity: 0;
-  }
-}
-
-@keyframes journey-halo {
-  0% {
-    transform: scale(1);
-    opacity: 0.55;
-  }
-  100% {
-    transform: scale(1.85);
-    opacity: 0;
-  }
-}
-
-@keyframes ecg-trace {
-  0% {
-    stroke-dashoffset: 1400;
-  }
-  100% {
-    stroke-dashoffset: -1400;
-  }
-}
-
-@keyframes layer-settle {
-  from {
-    opacity: 0;
-    transform: translateY(-14px) scale(0.97);
-  }
-}
-
-@layer utilities {
-  .journey-travel {
-    animation: journey-travel 2.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-  }
-
-  .journey-halo {
-    animation: journey-halo 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  }
-
-  .ecg-trace path {
-    stroke-dasharray: 1400;
-    animation: ecg-trace 9s linear infinite;
-  }
-
-  .layer-settle {
-    animation: layer-settle 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-}
-
 /* Tôn trọng người dùng đã tắt hiệu ứng chuyển động trong hệ điều hành. Viền
    sáng và tín hiệu trạng thái vẫn hiện (chúng mang thông tin), chỉ phần
    chuyển động trong không gian là dừng lại. */
@@ -1284,18 +1218,6 @@
     opacity: 0.6;
   }
 
-  .journey-travel,
-  .journey-halo,
-  .ecg-trace path,
-  .layer-settle {
-    animation: none;
-  }
-
-  .journey-travel,
-  .journey-halo {
-    opacity: 0;
-  }
-
   .skeleton-sweep::after {
     animation: none;
     opacity: 0;
@@ -1307,6 +1229,437 @@
 
   .flow-rail {
     scroll-behavior: auto;
+  }
+}
+
+/* ==========================================================================
+   VẠCH DẪN ĐƯỜNG · LƯỢT KHÁM NHƯ ĐI TRONG VIỆN (components/patient/wayfinding/)
+   Bốn trạm của người bệnh là bốn phòng nối nhau bằng một vạch kẻ trên sàn.
+   Khi trang mở, hình người bước từ trạm trước tới trạm đang đứng và để lại
+   dấu chân; một đốm sáng chạy trước mời đi tiếp; ca rẽ sang cấp cứu thì vạch
+   chuyển đỏ. Mỗi chuyển động trả lời "tôi đang ở đâu, đi tiếp đi đâu".
+   Không nảy: con dấu "Đã thẩm định" đáp xuống rồi đứng yên. Nút gọi 115 chỉ
+   loang ba nhịp như .ring-pulse. Bật "giảm chuyển động" thì mọi thứ đứng ở
+   trạng thái cuối, đốm sáng và vòng loang (.wf-mo) ẩn hẳn.
+   ========================================================================== */
+:root {
+  --wf-dash: #cbd5e1;
+  --wf-light: #14b8a6;
+  --wf-glow: rgb(20 184 166 / 0.25);
+  --wf-rose: #e11d48;
+  --wf-rose-glow: rgb(225 29 72 / 0.22);
+  --wf-ease-walk: cubic-bezier(0.65, 0, 0.35, 1);
+  --wf-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --wf-ease-glide: cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+.dark {
+  --wf-dash: rgb(148 163 184 / 0.35);
+  --wf-light: #2dd4bf;
+  --wf-glow: rgb(45 212 191 / 0.3);
+  --wf-rose: #f43f5e;
+  --wf-rose-glow: rgb(244 63 94 / 0.28);
+}
+
+@keyframes wf-sign-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes wf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes wf-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+@keyframes wf-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes wf-ring-soft {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.06, 1.35);
+    opacity: 0;
+  }
+}
+
+/* Hình người đi từ trạm trước tới trạm đang đứng; vạch đã đi mọc theo. */
+@keyframes wf-walk {
+  from {
+    left: var(--wf-walk-from);
+  }
+}
+
+@keyframes wf-fill-in {
+  from {
+    width: var(--wf-fill-from);
+  }
+}
+
+@keyframes wf-print {
+  from {
+    opacity: 0;
+    transform: rotate(90deg) scale(0.3);
+  }
+}
+
+@keyframes wf-tick {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+
+@keyframes wf-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes wf-draw {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+/* Đốm sáng trên sơ đồ tầng: một nét gạch dài gần bằng 0, đầu tròn, trượt dọc
+   vạch (pathLength = 100) từ trạm đang đứng tới trạm kế. */
+@keyframes wf-guide {
+  0% {
+    stroke-dashoffset: var(--wf-from);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: var(--wf-to);
+    opacity: 0;
+  }
+}
+
+@keyframes wf-beckon {
+  0% {
+    left: var(--wf-from);
+    opacity: 0;
+  }
+  20%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    left: var(--wf-to);
+    opacity: 0;
+  }
+}
+
+@keyframes wf-sweep {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(380%);
+  }
+}
+
+@keyframes wf-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes wf-march {
+  to {
+    background-position: 24px 0;
+  }
+}
+
+/* Tấm phiếu rời trợ lý, trượt hết vạch rồi nằm lại cạnh điều dưỡng. */
+@keyframes wf-hand-off {
+  from {
+    left: 0;
+    opacity: 0;
+    transform: rotate(-8deg);
+  }
+  15% {
+    opacity: 1;
+  }
+}
+
+/* Chu kỳ thở 10 giây: nở 4 giây, thu 6 giây. */
+@keyframes wf-breathe {
+  0%,
+  100% {
+    transform: scale(0.72);
+  }
+  40% {
+    transform: scale(1);
+  }
+}
+
+@keyframes wf-ecg {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes wf-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-8deg) scale(1.6);
+  }
+}
+
+@keyframes wf-chat {
+  0%,
+  8% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+  18%,
+  58% {
+    opacity: 1;
+    transform: none;
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes wf-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes wf-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes wf-write {
+  0% {
+    transform: scaleX(0);
+  }
+  30%,
+  85% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@layer utilities {
+  .wf-sign-in {
+    animation: wf-sign-in 500ms var(--wf-ease-out) both;
+  }
+
+  .wf-rise {
+    animation: wf-rise 500ms var(--wf-ease-out) both;
+  }
+
+  .wf-pop {
+    animation: wf-pop 500ms var(--wf-ease-out) both;
+  }
+
+  .wf-ring {
+    animation: wf-ring 1.8s ease-out infinite;
+  }
+
+  .wf-ring-soft {
+    animation: wf-ring-soft 1.6s ease-out 3;
+  }
+
+  /* `backwards`: sau lần bước đầu, đổi trạm ngay trong trang (trò chuyện
+     xong, điều dưỡng chốt) đi bằng transition. */
+  .wf-walk {
+    transition: left 900ms var(--wf-ease-walk);
+    animation: wf-walk 900ms var(--wf-ease-walk) 300ms backwards;
+  }
+
+  .wf-fill {
+    transition:
+      width 900ms var(--wf-ease-walk),
+      background-color 400ms ease;
+    animation: wf-fill-in 900ms var(--wf-ease-walk) 300ms backwards;
+  }
+
+  .wf-print {
+    transform: rotate(90deg);
+    animation: wf-print 350ms ease-out both;
+  }
+
+  .wf-tick {
+    stroke-dasharray: 24;
+    animation: wf-tick 400ms ease-out 500ms both;
+  }
+
+  .wf-flow {
+    animation: wf-flow 1s linear infinite;
+  }
+
+  .wf-flow-slow {
+    animation: wf-flow 1.2s linear infinite;
+  }
+
+  .wf-draw {
+    animation: wf-draw 1.6s var(--wf-ease-walk) 200ms both;
+  }
+
+  .wf-guide {
+    stroke-dasharray: 0.01 100;
+    animation: wf-guide 2.6s var(--wf-ease-glide) 1.8s infinite both;
+  }
+
+  .wf-beckon {
+    animation: wf-beckon 2.2s var(--wf-ease-glide) 1.2s infinite both;
+  }
+
+  .wf-sweep {
+    animation: wf-sweep 1.4s ease-in-out 1s 3 both;
+  }
+
+  .wf-grow-x {
+    transform-origin: left;
+    animation: wf-grow-x 1.4s var(--wf-ease-walk) 300ms both;
+  }
+
+  .wf-hand-off {
+    animation: wf-hand-off 1.2s var(--wf-ease-walk) 500ms both;
+  }
+
+  .wf-breathe {
+    animation: wf-breathe 10s ease-in-out infinite;
+  }
+
+  .wf-ecg {
+    animation: wf-ecg 1.6s linear infinite;
+  }
+
+  .wf-stamp {
+    transform: rotate(-8deg);
+    animation: wf-stamp 500ms var(--wf-ease-out) 800ms both;
+  }
+
+  .wf-chat {
+    animation: wf-chat 3.6s ease-in-out infinite;
+  }
+
+  .wf-float {
+    animation: wf-float 3s ease-in-out infinite;
+  }
+
+  .wf-dot {
+    animation: wf-dot 1.2s infinite;
+  }
+
+  .wf-write {
+    animation: wf-write 2.4s var(--wf-ease-out) infinite;
+  }
+
+  /* Vạch kẻ: đứt nét xám (lối chưa đi), đứt nét đỏ (lối cấp cứu). */
+  .wf-track {
+    background-image: repeating-linear-gradient(90deg, var(--wf-dash) 0 8px, transparent 8px 14px);
+  }
+
+  .wf-track-rose {
+    background-image: repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--wf-rose) 45%, transparent) 0 8px,
+      transparent 8px 14px
+    );
+  }
+
+  .wf-track-down-rose {
+    background-image: repeating-linear-gradient(180deg, var(--wf-rose) 0 8px, transparent 8px 12px);
+  }
+
+  .wf-march-rose {
+    background-image: repeating-linear-gradient(90deg, var(--wf-rose) 0 12px, transparent 12px 24px);
+    animation: wf-march 1s linear infinite;
+  }
+
+  /* Mặt sàn có lưới ô mờ, như bản vẽ mặt bằng. */
+  .wf-floor {
+    background-color: var(--card);
+    background-image:
+      linear-gradient(color-mix(in srgb, var(--border) 70%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--border) 70%, transparent) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-sign-in,
+  .wf-rise,
+  .wf-pop,
+  .wf-ring,
+  .wf-ring-soft,
+  .wf-walk,
+  .wf-fill,
+  .wf-print,
+  .wf-tick,
+  .wf-flow,
+  .wf-flow-slow,
+  .wf-draw,
+  .wf-guide,
+  .wf-beckon,
+  .wf-sweep,
+  .wf-grow-x,
+  .wf-hand-off,
+  .wf-breathe,
+  .wf-ecg,
+  .wf-stamp,
+  .wf-chat,
+  .wf-float,
+  .wf-dot,
+  .wf-write,
+  .wf-march-rose {
+    animation: none;
+  }
+
+  .wf-walk,
+  .wf-fill {
+    transition: none;
+  }
+
+  .wf-mo {
+    display: none;
   }
 }
 

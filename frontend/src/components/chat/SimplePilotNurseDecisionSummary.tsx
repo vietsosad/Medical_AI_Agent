@@ -2,6 +2,7 @@
 
 import { ArrowRight, CheckCircle2, FileText, UserCheck } from "lucide-react";
 
+import { ReviewStamp } from "@/components/patient/wayfinding/ReviewStamp";
 import { cn } from "@/lib/utils";
 import type { SimpleTriageSessionSummaryDTO } from "@/types/simple-triage";
 
@@ -73,24 +74,33 @@ export function SimplePilotNurseDecisionSummary({
 
   const isAdjusted = reviewStatus === "OVERRIDDEN";
   const tone = isAdjusted
-    ? "border-amber-300 bg-amber-50"
-    : "border-emerald-300 bg-emerald-50";
+    ? "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40"
+    : "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40";
   const Icon = isAdjusted ? UserCheck : CheckCircle2;
   const actor = reviewerName ?? "Điều dưỡng";
   const note = decisionNote?.trim() || "Điều dưỡng không ghi chú thêm.";
 
+  // Quầy kết quả: con dấu "Đã thẩm định" đóng lên khi thẻ hiện ra.
   return (
     <section
-      className={cn("space-y-4 rounded-2xl border p-5 text-foreground", tone)}
+      className={cn("space-y-4 rounded-2xl border p-4 text-foreground sm:p-6", tone)}
       aria-label="Kết quả thẩm định của điều dưỡng"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-4">
         <Icon
-          className={cn("mt-0.5 size-6 shrink-0", isAdjusted ? "text-amber-700" : "text-emerald-700")}
+          className={cn(
+            "mt-1 size-6 shrink-0",
+            isAdjusted ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300",
+          )}
           aria-hidden="true"
         />
-        <div>
-          <h2 className={cn("text-base font-bold", isAdjusted ? "text-amber-950" : "text-emerald-950")}>
+        <div className="min-w-0 flex-1">
+          <h2
+            className={cn(
+              "text-base font-bold",
+              isAdjusted ? "text-amber-950 dark:text-amber-100" : "text-emerald-950 dark:text-emerald-100",
+            )}
+          >
             {isAdjusted ? "Điều dưỡng đã điều chỉnh mức ưu tiên" : "Điều dưỡng đã xác nhận kết quả"}
           </h2>
           <p className="mt-1 text-sm leading-6 text-slate-700 dark:text-slate-200">
@@ -99,18 +109,26 @@ export function SimplePilotNurseDecisionSummary({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-white bg-card/90 p-3 text-sm font-bold text-foreground">
+      <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-white bg-card/90 p-4 text-sm font-bold text-foreground dark:border-white/10">
         <span>AI đề xuất: ESI {aiProposedEsi ?? "chưa có"}</span>
-        <ArrowRight className={cn("size-5", isAdjusted ? "text-amber-700" : "text-emerald-700")} aria-hidden="true" />
+        <ArrowRight
+          className={cn("size-5", isAdjusted ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}
+          aria-hidden="true"
+        />
         <span>Kết quả điều dưỡng: ESI {finalEsi}</span>
       </div>
 
-      <div className="flex items-start gap-2 border-t border-border/80 pt-3 text-sm leading-6 text-slate-800 dark:text-slate-100">
-        <FileText className="mt-0.5 size-5 shrink-0 text-slate-600 dark:text-slate-300" aria-hidden="true" />
-        <p>
-          <span className="font-bold">Ghi chú điều dưỡng: </span>
-          {note}
-        </p>
+      {/* Trên điện thoại con dấu nằm dưới ghi chú, góc phải như dấu đóng trên
+          phiếu, để ghi chú giữ đủ bề rộng mà đọc. */}
+      <div className="flex flex-col gap-4 border-t border-border/80 pt-4 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-start gap-2 text-sm leading-6 text-slate-800 dark:text-slate-100">
+          <FileText className="mt-0.5 size-5 shrink-0 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+          <p className="min-w-0 flex-1">
+            <span className="font-bold">Ghi chú điều dưỡng: </span>
+            {note}
+          </p>
+        </div>
+        <ReviewStamp adjusted={isAdjusted} className="mx-2 self-end sm:self-auto" />
       </div>
     </section>
   );
