@@ -20,6 +20,9 @@ import { AllergiesMedicationsInput } from "@/components/profile/AllergiesMedicat
 import { VerifiedClinicalContextPreview } from "@/components/profile/VerifiedClinicalContextPreview";
 import { EmergencySosManager } from "@/components/profile/EmergencySosManager";
 import { DeclarationProgress } from "@/components/patient/journey/DeclarationProgress";
+import { RoomPlaque } from "@/components/patient/wayfinding/RoomPlaque";
+import { WayfindingBand } from "@/components/patient/wayfinding/WayfindingBand";
+import { journeyStations } from "@/lib/care-journey";
 import FamilyProfilePills, { EHR_SUBJECT_PANEL_ID } from "@/components/profile/FamilyProfilePills";
 import { toast } from "sonner";
 
@@ -47,6 +50,9 @@ const saveBarVariants: Variants = {
   visible: { opacity: 1, y: 0, transition: { duration: DURATION.gentle, ease: EASE_OUT } },
   exit: { opacity: 0, y: 24, transition: exitTransition },
 };
+
+/** Vạch dẫn đường của quầy tiếp đón: người bệnh đang đứng ở trạm đầu. */
+const RECEPTION_STATIONS = journeyStations(1);
 
 const TABS: Array<{ value: DashboardTab; label: string; icon: typeof Activity }> = [
   { value: "EHR", label: "Thông tin sức khỏe", icon: Activity },
@@ -160,9 +166,12 @@ export const ClinicalProfileDashboard: React.FC<ClinicalProfileDashboardProps> =
               <ArrowLeft className="size-4" aria-hidden="true" />
               Hồ sơ gia đình
             </Link>
-            <h1 className="text-2xl font-extrabold tracking-tight text-foreground md:text-3xl">
-              Thông tin sức khỏe của bạn
-            </h1>
+            {/* Trang hồ sơ là quầy tiếp đón của lượt khám: phòng 01. */}
+            <RoomPlaque stage={1}>
+              <h1 className="text-2xl font-extrabold tracking-tight text-foreground md:text-3xl">
+                Thông tin sức khỏe của bạn
+              </h1>
+            </RoomPlaque>
             <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
               Lưu những thông tin bạn biết để tiện chia sẻ khi cần. Bạn có thể cập nhật bất cứ lúc nào.
             </p>
@@ -210,6 +219,7 @@ export const ClinicalProfileDashboard: React.FC<ClinicalProfileDashboardProps> =
         {/* =================================================================== */}
         {/* BỘ CHỌN NGƯỜI TRONG GIA ĐÌNH (cùng hàng vòng tròn với trang Hồ sơ)  */}
         {/* =================================================================== */}
+        <WayfindingBand stations={RECEPTION_STATIONS} className="max-w-xl" />
         <FamilyProfilePills />
         <DeclarationProgress />
 

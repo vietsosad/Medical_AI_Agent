@@ -7,7 +7,7 @@ import { ArrowLeft, ChevronRight, CirclePause, PhoneCall, Plus } from "lucide-re
 
 import { NearbyFacilitiesCard } from "@/components/chat/NearbyFacilitiesCard";
 import { SimpleCareTeamDock } from "@/components/chat/SimpleCareTeamDock";
-import { SimpleEsiResultCard } from "@/components/chat/SimpleEsiResultCard";
+import { SimpleEsiResultCard, isUrgentEsi } from "@/components/chat/SimpleEsiResultCard";
 import { SimpleMatchedProtocolsCard } from "@/components/chat/SimpleMatchedProtocolsCard";
 import { SimplePilotNurseDecisionSummary } from "@/components/chat/SimplePilotNurseDecisionSummary";
 import { SimplePilotReplayFeed } from "@/components/chat/SimplePilotReplayFeed";
@@ -25,8 +25,9 @@ import {
   sessionStatusKind,
   subjectLabelFor,
 } from "@/components/patient/history-model";
-import { CareJourneyStrip } from "@/components/patient/journey/CareJourneyStrip";
 import { ReviewTimeline } from "@/components/patient/journey/ReviewTimeline";
+import { RoomPlaque } from "@/components/patient/wayfinding/RoomPlaque";
+import { WayfindingBand } from "@/components/patient/wayfinding/WayfindingBand";
 import { journeyStations, reviewDetail, stageOfSession } from "@/lib/care-journey";
 import { dropVariants, enterTransition, staggerDelay } from "@/lib/motion";
 import { useGetProfiles } from "@/queries/useProfileQueries";
@@ -234,28 +235,30 @@ export function SimplePilotHistoryDetail({ sessionId }: { sessionId: string }) {
   const startedAt = parseDate(data.started_at);
   const meta = [subject, startedAt ? formatDateTime(startedAt) : null].filter(Boolean).join(" · ");
   const title = kind === "IN_PROGRESS" ? "Phiên đang hỏi dở" : kind === "STOPPED" ? "Phiên đã dừng" : "Kết quả sàng lọc";
+  const stage = stageOfSession(kind);
+  // Ca có mức ESI 1/2 (mức điều dưỡng đã chốt nếu có) đi theo vạch đỏ, khớp
+  // với thẻ kết quả báo động và nút gọi 115 của chính màn này.
+  const urgent = isCompleted && displayedEsi !== null && isUrgentEsi(displayedEsi);
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <header className="page-enter space-y-4">
         <BackToHistory />
         <div className="space-y-2">
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">{title}</h1>
+          <RoomPlaque stage={stage}>
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">{title}</h1>
+          </RoomPlaque>
           {meta && <p className="text-sm leading-6 text-muted-foreground">{meta}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <SimplePilotReviewBadge kind={kind} aiProposedEsi={aiProposedEsi} />
             <span className="font-mono text-sm text-muted-foreground">Mã ca #{data.session_id.slice(-8)}</span>
           </div>
         </div>
-        <div className="rounded-2xl border border-border bg-card px-4 py-2">
-          <CareJourneyStrip
-            stations={journeyStations(
-              stageOfSession(kind),
-              { 3: isCompleted && !decided ? reviewDetail(data) : "" },
-              decided,
-            )}
-          />
-        </div>
+        <WayfindingBand
+          stations={journeyStations(stage, { 3: isCompleted && !decided ? reviewDetail(data) : "" }, decided)}
+          emergency={urgent}
+          className="max-w-3xl"
+        />
       </header>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
@@ -308,7 +311,7 @@ export function SimplePilotHistoryDetail({ sessionId }: { sessionId: string }) {
                       decisionNote={data.decision_note}
                     />
                   ) : (
-                    <ReviewTimeline session={data} />
+                    <ReviewTimeline session={data} urgent={urgent} />
                   ),
                 },
                 { key: "criteria", node: <SimpleMatchedProtocolsCard matchedAtoms={matchedAtomsOf(data)} /> },

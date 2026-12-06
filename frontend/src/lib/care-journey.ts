@@ -24,6 +24,23 @@ export const JOURNEY_TITLES: Record<JourneyStage, { title: string; short: string
   4: { title: "Kết quả và hướng dẫn", short: "Kết quả" },
 };
 
+/**
+ * Tên "phòng" của từng trạm khi lượt khám được vẽ như một lối đi trong viện
+ * (components/patient/wayfinding): biển phòng dùng `room`, nhãn ngắn trên vạch
+ * dẫn đường dùng `place`.
+ */
+export const JOURNEY_ROOMS: Record<JourneyStage, { room: string; place: string }> = {
+  1: { room: "Quầy tiếp đón", place: "Tiếp đón" },
+  2: { room: "Phòng sàng lọc", place: "Sàng lọc" },
+  3: { room: "Phòng điều dưỡng", place: "Thẩm định" },
+  4: { room: "Quầy kết quả", place: "Kết quả" },
+};
+
+/** Số in trên biển phòng: "01" đến "04". */
+export function roomNumber(stage: JourneyStage): string {
+  return String(stage).padStart(2, "0");
+}
+
 export interface JourneyStation {
   stage: JourneyStage;
   title: string;

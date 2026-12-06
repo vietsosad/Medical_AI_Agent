@@ -35,8 +35,10 @@ import {
 // TriageCase/production triage state, safe to reuse directly (see plan).
 import StickyProfileContextBar from "@/components/profile/StickyProfileContextBar";
 import { VerifiedClinicalContextHeader } from "@/components/chat/VerifiedClinicalContextHeader";
-import { CareJourneyStrip } from "@/components/patient/journey/CareJourneyStrip";
-import { journeyStations, reviewDetail } from "@/lib/care-journey";
+import { ReviewTimeline } from "@/components/patient/journey/ReviewTimeline";
+import { RoomPlate } from "@/components/patient/wayfinding/RoomPlaque";
+import { WayfindingBand } from "@/components/patient/wayfinding/WayfindingBand";
+import { JOURNEY_ROOMS, JOURNEY_TITLES, journeyStations, reviewDetail } from "@/lib/care-journey";
 import { DURATION, EASE_OUT, riseVariants, staggerDelay } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import {
@@ -57,6 +59,28 @@ import type { EsiLevel } from "@/types/clinical-history";
  * Nút trả lời nhanh chỉ xuất hiện khi máy chủ báo câu hỏi có dạng trả lời rõ
  * ràng (`question_input`); mỗi nút gửi đúng câu người bệnh có thể tự gõ.
  */
+
+/**
+ * Nét điện tim nhỏ cạnh dòng trạng thái khi trợ lý đang chờ người bệnh kể
+ * tiếp: phòng sàng lọc "đang lắng nghe". Trợ lý đang soạn thì chấm hổ phách
+ * thay chỗ.
+ */
+function ListeningTrace() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 48 16" fill="none" className="h-4 w-12 shrink-0">
+      <path d="M0 8H14L17 3L21 13L24 5L26 8H48" strokeWidth={2} strokeLinejoin="round" className="stroke-brand-edge" />
+      <path
+        d="M0 8H14L17 3L21 13L24 5L26 8H48"
+        pathLength={100}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray="30 70"
+        className="wf-ecg stroke-brand"
+      />
+    </svg>
+  );
+}
 
 interface Outgoing {
   content: string;
@@ -148,6 +172,9 @@ export default function TriagePilotPage() {
       ),
     [journeyStage, awaitingReply, session, isCompleted, hasNurseDecision],
   );
+  // Vạch dẫn đường rẽ đỏ sang lối cấp cứu khi có lượt bị gắn cờ nguy kịch hoặc
+  // kết quả ESI 1/2: đúng những lúc nút gọi 115 được đẩy lên màn này.
+  const onEmergencyRoute = hasSafetyAlert || showUrgentCall;
 
   const handleStart = async (content: string, retryOf?: Outgoing) => {
     const trimmed = content.trim();
@@ -276,18 +303,19 @@ export default function TriagePilotPage() {
         className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-sm"
       >
         <header className="flex items-center gap-2 border-b border-border px-4 py-2 sm:px-6">
+          {/* Biển phòng đổi theo trạm: đang trò chuyện là phòng sàng lọc, xong
+              thì sang phòng điều dưỡng, điều dưỡng chốt thì tới quầy kết quả. */}
+          <RoomPlate key={journeyStage} stage={journeyStage} className="wf-pop mr-2 hidden sm:flex" />
           <div className="min-w-0 flex-1 py-2">
             <h1 className="truncate text-lg font-bold text-foreground">
-              <span className="sm:hidden">Sàng lọc</span>
-              <span className="hidden sm:inline">{sessionId ? "Phiên sàng lọc" : "Phiên sàng lọc mới"}</span>
+              <span className="sm:hidden">{JOURNEY_ROOMS[journeyStage].place}</span>
+              <span className="hidden sm:inline">{JOURNEY_TITLES[journeyStage].title}</span>
             </h1>
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              {sessionId && !isCompleted && (
-                <span
-                  aria-hidden="true"
-                  className={cn("live-dot size-2 shrink-0 rounded-full", awaitingReply ? "bg-amber-500" : "bg-brand")}
-                />
+              {sessionId && !isCompleted && awaitingReply && (
+                <span aria-hidden="true" className="live-dot size-2 shrink-0 rounded-full bg-amber-500" />
               )}
+              {sessionId && !isCompleted && !awaitingReply && <ListeningTrace />}
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span
                   key={statusLine}
@@ -341,8 +369,15 @@ export default function TriagePilotPage() {
           )}
         </header>
 
-        <div className="shrink-0 border-b border-border px-4 py-2 sm:px-6">
-          <CareJourneyStrip stations={journey} />
+        <div
+          className={cn(
+            "shrink-0 border-b px-2 pb-2 pt-4 transition-colors duration-500 sm:px-4",
+            onEmergencyRoute
+              ? "border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/40"
+              : "border-border",
+          )}
+        >
+          <WayfindingBand stations={journey} emergency={onEmergencyRoute} framed={false} className="mx-auto max-w-xl" />
         </div>
 
         <AnimatePresence initial={false}>
@@ -481,11 +516,13 @@ export default function TriagePilotPage() {
                         và tự ẩn với ESI 4/5 -- xem NearbyFacilitiesCard. */}
                     {[
                       { key: "nearby", node: <NearbyFacilitiesCard esiLevel={displayedEsiLevel} /> },
+                      // Phòng điều dưỡng: chưa có quyết định thì hồ sơ đang trượt
+                      // sang điều dưỡng; có rồi thì thẻ kết quả mang con dấu.
                       ...(session
                         ? [
                             {
                               key: "nurse",
-                              node: (
+                              node: hasNurseDecision ? (
                                 <SimplePilotNurseDecisionSummary
                                   aiProposedEsi={topEsiLevel}
                                   finalEsi={finalEsiLevel}
@@ -494,6 +531,8 @@ export default function TriagePilotPage() {
                                   reviewedAt={session.reviewed_at}
                                   decisionNote={session.decision_note}
                                 />
+                              ) : (
+                                <ReviewTimeline session={session} urgent={showUrgentCall} />
                               ),
                             },
                           ]
