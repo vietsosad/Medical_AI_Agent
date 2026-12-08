@@ -11,6 +11,7 @@ import { CaseLoadError, CaseSkeleton } from "@/components/clinical/nurse-simple/
 import { QUEUE_HREF, contactLines } from "@/components/clinical/nurse-simple/case/case-format";
 import { riseIn } from "@/components/clinical/nurse-simple/case/case-motion";
 import { DecisionDesk, type DeskView } from "@/components/clinical/nurse-simple/case/DecisionDesk";
+import { FollowUpsCard } from "@/components/clinical/nurse-simple/case/FollowUpsCard";
 import {
   isOwnedByOther,
   ownershipOf,
@@ -203,6 +204,13 @@ export function SimpleNurseCaseWorkspace({
           </div>
 
           <div className="flex min-w-0 flex-col gap-6 2xl:col-start-2 2xl:row-start-1">
+            {/* Sau bàn giao, diễn tiến người bệnh tự báo là thứ mới nhất của ca: đặt lên đầu. */}
+            <FollowUpsCard
+              followUps={data.follow_ups ?? []}
+              closesAt={data.follow_up_closes_at ?? null}
+              windowDays={data.follow_up_window_days ?? 14}
+              delay={0.1}
+            />
             <SbarSummary sbar={data.sbar} delay={0.1} />
             {citations.length > 0 && <ProtocolCriteria citations={citations} delay={0.15} />}
             <TranscriptCard messages={data.messages} delay={0.2} />

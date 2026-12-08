@@ -13,6 +13,9 @@ import { SimplePilotNurseDecisionSummary } from "@/components/chat/SimplePilotNu
 import { SimplePilotReplayFeed } from "@/components/chat/SimplePilotReplayFeed";
 import { SimplePilotReviewBadge } from "@/components/chat/SimplePilotReviewBadge";
 import { SimplePilotSbarAccordion } from "@/components/chat/SimplePilotSbarAccordion";
+import { CarePlanCard } from "@/components/patient/care/CarePlanCard";
+import { FollowUpCheckIn } from "@/components/patient/care/FollowUpCheckIn";
+import { NEARBY_FACILITIES_ANCHOR } from "@/components/patient/care/follow-up-anchor";
 import { EsiTile } from "@/components/patient/EsiTile";
 import { continueSessionHref, sessionMessage } from "@/components/patient/HistorySessionCard";
 import {
@@ -21,6 +24,7 @@ import {
   formatDateTime,
   formatSubject,
   hasNurseDecision,
+  isOwnProfile,
   parseDate,
   sessionStatusKind,
   subjectLabelFor,
@@ -232,6 +236,11 @@ export function SimplePilotHistoryDetail({ sessionId }: { sessionId: string }) {
   const finalEsi = toEsiLevel(data.final_esi);
   const replayMessages = data.messages.map((row) => mapRowToChatMessage(row, sessionId));
   const subject = formatSubject(subjectLabelFor(data.profile_id, profiles));
+  // Hồ sơ của người được khám (phiên ẩn danh cũ thì là hồ sơ chính chủ), để
+  // kế hoạch nhắc đúng thuốc họ đang dùng.
+  const caseProfile =
+    profiles?.find((profile) => profile.id === data.profile_id) ??
+    (data.profile_id === null ? profiles?.find(isOwnProfile) : undefined);
   const startedAt = parseDate(data.started_at);
   const meta = [subject, startedAt ? formatDateTime(startedAt) : null].filter(Boolean).join(" · ");
   const title = kind === "IN_PROGRESS" ? "Phiên đang hỏi dở" : kind === "STOPPED" ? "Phiên đã dừng" : "Kết quả sàng lọc";
@@ -314,6 +323,28 @@ export function SimplePilotHistoryDetail({ sessionId }: { sessionId: string }) {
                     <ReviewTimeline session={data} urgent={urgent} />
                   ),
                 },
+                // Quầy kết quả: chỉ dựng kế hoạch và mở theo dõi từ mức điều dưỡng đã chốt.
+                {
+                  key: "plan",
+                  node:
+                    decided && finalEsi !== null ? (
+                      <CarePlanCard
+                        sessionId={data.session_id}
+                        finalEsi={finalEsi}
+                        medications={caseProfile?.daily_medications}
+                      />
+                    ) : null,
+                },
+                {
+                  key: "follow-up",
+                  node: decided ? (
+                    <FollowUpCheckIn
+                      sessionId={data.session_id}
+                      profileId={data.profile_id}
+                      initialStatus={searchParams.get("checkin")}
+                    />
+                  ) : null,
+                },
                 { key: "criteria", node: <SimpleMatchedProtocolsCard matchedAtoms={matchedAtomsOf(data)} /> },
                 {
                   key: "sbar",
@@ -329,11 +360,12 @@ export function SimplePilotHistoryDetail({ sessionId }: { sessionId: string }) {
                 // Khối nào tự ẩn (ví dụ cơ sở y tế với ESI 4-5) thì vỏ rỗng cũng ẩn theo.
                 <motion.div
                   key={key}
+                  id={key === "nearby" ? NEARBY_FACILITIES_ANCHOR : undefined}
                   custom={index}
                   variants={supportBlockVariants}
                   initial="hidden"
                   animate="visible"
-                  className="empty:hidden"
+                  className="scroll-mt-24 empty:hidden"
                 >
                   {node}
                 </motion.div>

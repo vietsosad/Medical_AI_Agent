@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { simpleTriageService } from "@/services/simple-triage.service";
 import { SIMPLE_TRIAGE_QUERY_KEYS } from "@/queries/simple-triage-query-keys";
 import { useClinicalSocket } from "@/lib/realtime/useClinicalSocket";
+import type { SubmitFollowUpRequestDTO } from "@/types/simple-follow-up";
 import type { SimpleTriageSessionDetailDTO } from "@/types/simple-triage";
 
 export { SIMPLE_TRIAGE_QUERY_KEYS } from "@/queries/simple-triage-query-keys";
@@ -145,4 +146,25 @@ export function useSimplePatientRealtime() {
     void queryClient.invalidateQueries({ queryKey: SIMPLE_TRIAGE_QUERY_KEYS.all });
   }, [queryClient]);
   return useClinicalSocket({ path: "/ws/simple-patient", onEvent, onReconnect });
+}
+
+/** Các lượt "theo dõi sau kết quả" của một ca; chỉ tải khi ca đã được chốt. */
+export function useSimpleFollowUps(sessionId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: SIMPLE_TRIAGE_QUERY_KEYS.followUps(sessionId ?? "inactive"),
+    queryFn: () => simpleTriageService.listFollowUps(sessionId as string),
+    enabled: Boolean(sessionId) && enabled,
+  });
+}
+
+export function useSubmitSimpleFollowUp(sessionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SubmitFollowUpRequestDTO) => simpleTriageService.submitFollowUp(sessionId, body),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: SIMPLE_TRIAGE_QUERY_KEYS.followUps(sessionId) });
+      void queryClient.invalidateQueries({ queryKey: SIMPLE_TRIAGE_QUERY_KEYS.session(sessionId) });
+      void queryClient.invalidateQueries({ queryKey: SIMPLE_TRIAGE_QUERY_KEYS.sessions() });
+    },
+  });
 }

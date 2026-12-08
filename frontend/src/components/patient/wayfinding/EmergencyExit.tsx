@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, MapPin, Navigation, PhoneCall, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ChevronRight, IdCard, MapPin, Navigation, PhoneCall, TriangleAlert } from "lucide-react";
 
 import { PATIENT_HOME_HREF } from "@/components/patient/shell/patient-nav";
 import { journeyStations } from "@/lib/care-journey";
@@ -111,6 +111,20 @@ export function EmergencyExit() {
           <span className="sr-only">(mở trong thẻ mới)</span>
         </a>
       </section>
+
+      {/* Nhân viên cấp cứu sẽ hỏi dị ứng, thuốc, bệnh nền: thẻ trả lời thay. */}
+      <Link
+        href="/profile/medical-id"
+        className="wf-rise flex min-h-14 items-center gap-4 rounded-2xl border border-border bg-card px-4 text-base font-bold text-foreground transition-colors duration-[180ms] hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        style={{ animationDelay: "0.45s" }}
+      >
+        <IdCard className="size-5 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span>Thẻ y tế khẩn cấp</span>
+          <span className="text-sm font-normal text-muted-foreground">Đưa cho nhân viên y tế: dị ứng, thuốc, người thân</span>
+        </span>
+        <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Link>
 
       <Link
         href={PATIENT_HOME_HREF}

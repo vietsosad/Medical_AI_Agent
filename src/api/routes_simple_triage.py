@@ -34,12 +34,12 @@ import io
 import logging
 import uuid
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 
 from asyncer import asyncify
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
@@ -52,6 +52,7 @@ from src.models.db_models import (
     SimpleAgentCaseEvent,
     SimpleAgentChatMessage,
     SimpleAgentChatSession,
+    SimpleAgentFollowUp,
     SimpleAgentNurseReview,
     SimpleAgentSessionRecord,
     User,
@@ -62,12 +63,25 @@ from src.services.simple_nurse_dashboard import esi_from_matched_levels
 from src.simple_agent.case_events import (
     AI_PROPOSAL_RECORDED,
     CASE_FLAGGED,
+    FOLLOW_UP_RECORDED,
     MODEL_FALLBACK_SERVED,
     PATIENT_VISIBLE_EVENTS,
     announce_case_events,
     record_case_event,
 )
 from src.simple_agent.emergency_screen import EmergencySignal, emergency_guidance, screen_patient_message
+from src.simple_agent.follow_ups import (
+    FOLLOW_UP_WINDOW_DAYS,
+    MAX_FOLLOW_UP_NOTE_LENGTH,
+    MAX_FOLLOW_UPS_PER_CASE,
+    follow_up_closes_at,
+    follow_up_open,
+    follow_up_safety_message,
+    follow_up_to_dict,
+    next_step_for,
+    signal_of,
+    summarize_follow_ups,
+)
 from src.simple_agent.keyed_locks import KeyedLocks
 from src.simple_agent.persistence import deserialize_session, serialize_session
 from src.simple_agent.realtime import (
@@ -142,6 +156,26 @@ class StartSimpleTriageRequest(SimpleTriageMessageRequest):
 class SendStaffMessageRequest(BaseModel):
     content: str = Field(min_length=1, max_length=_MAX_MESSAGE_LENGTH)
     client_message_id: str | None = None
+
+
+class SubmitFollowUpRequest(BaseModel):
+    """One check-in after the nurse closed the case (see src/simple_agent/follow_ups.py)."""
+
+    status: Literal["BETTER", "SAME", "WORSE", "SOUGHT_CARE"]
+    care_setting: Literal["CLINIC", "EMERGENCY", "ADMITTED"] | None = None
+    note: str | None = Field(default=None, max_length=MAX_FOLLOW_UP_NOTE_LENGTH)
+    client_message_id: str | None = Field(default=None, min_length=8, max_length=64)
+
+    @field_validator("note")
+    @classmethod
+    def _blank_note_is_none(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def _care_setting_only_when_sought_care(self) -> SubmitFollowUpRequest:
+        if self.care_setting is not None and self.status != "SOUGHT_CARE":
+            raise ValueError("care_setting chỉ dùng khi status là SOUGHT_CARE")
+        return self
 
 
 def _require_enabled() -> None:
@@ -534,6 +568,16 @@ async def _unread_from_staff_by_session(session: SessionDep, session_ids: list[s
     return dict(rows)
 
 
+async def _follow_up_info_by_session(session: SessionDep, session_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Batch count / latest check-in per session, one query (capped per case)."""
+    if not session_ids:
+        return {}
+    rows = (
+        await session.execute(select(SimpleAgentFollowUp).where(SimpleAgentFollowUp.session_id.in_(session_ids)))
+    ).scalars().all()
+    return summarize_follow_ups(list(rows))
+
+
 def _map_pilot_review_status(review_info: dict[str, Any] | None) -> str:
     """Collapse the pilot's review_status + is_overridden into the 3-value
     vocabulary `services/sbar_pdf.py` already understands. Used for the
@@ -563,10 +607,29 @@ def _escalation_due(chat_session: SimpleAgentChatSession, review_info: dict[str,
     return get_utc_now() - chat_session.attention_raised_at >= timedelta(minutes=minutes)
 
 
+def _follow_up_block(review_info: dict[str, Any] | None, follow_up_info: dict[str, Any] | None) -> dict[str, Any]:
+    """Whether the case takes a check-in now, and how many it already has."""
+    reviewed_at = review_info.get("reviewed_at") if review_info else None
+    count = follow_up_info["count"] if follow_up_info else 0
+    return {
+        "follow_up_open": follow_up_open(
+            review_status=review_info.get("review_status") if review_info else None,
+            reviewed_at=reviewed_at,
+            count=count,
+            now=get_utc_now(),
+        ),
+        "follow_up_closes_at": _iso_utc(follow_up_closes_at(reviewed_at)),
+        "follow_up_count": count,
+        "last_follow_up_at": _iso_utc(follow_up_info["last_at"]) if follow_up_info else None,
+        "last_follow_up_status": follow_up_info["last_status"] if follow_up_info else None,
+    }
+
+
 def _chat_session_summary(
     chat_session: SimpleAgentChatSession,
     review_info: dict[str, Any] | None = None,
     unread_from_staff: int = 0,
+    follow_up_info: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "session_id": chat_session.session_id,
@@ -605,6 +668,9 @@ def _chat_session_summary(
         "attention_acknowledged_at": _iso_utc(review_info.get("acknowledged_at")) if review_info else None,
         "escalation_due": _escalation_due(chat_session, review_info),
         "corpus_release_id": chat_session.corpus_release_id,
+        # "Theo dõi sau kết quả": open for FOLLOW_UP_WINDOW_DAYS after the
+        # nurse's decision; see src/simple_agent/follow_ups.py.
+        **_follow_up_block(review_info, follow_up_info),
     }
 
 
@@ -868,8 +934,14 @@ async def list_simple_triage_sessions(
     session_ids = [row.session_id for row in rows]
     review_map = await _review_info_by_session(session, session_ids)
     unread_map = await _unread_from_staff_by_session(session, session_ids)
+    follow_up_map = await _follow_up_info_by_session(session, session_ids)
     return [
-        _chat_session_summary(row, review_map.get(row.session_id), unread_map.get(row.session_id, 0))
+        _chat_session_summary(
+            row,
+            review_map.get(row.session_id),
+            unread_map.get(row.session_id, 0),
+            follow_up_map.get(row.session_id),
+        )
         for row in rows
     ]
 
@@ -934,8 +1006,9 @@ async def get_simple_triage_session(
 
     review_info = (await _review_info_by_session(session, [session_id])).get(session_id)
     unread_map = await _unread_from_staff_by_session(session, [session_id])
+    follow_up_info = (await _follow_up_info_by_session(session, [session_id])).get(session_id)
     return {
-        **_chat_session_summary(chat_session, review_info, unread_map.get(session_id, 0)),
+        **_chat_session_summary(chat_session, review_info, unread_map.get(session_id, 0), follow_up_info),
         "sbar": sbar,
         "messages": [
             {
@@ -1272,3 +1345,150 @@ async def get_care_team_thread(
             for row in rows
         ],
     }
+
+
+# -- follow-up check-ins ("theo dõi sau kết quả") ------------------------------
+#
+# After the nurse closes a case the care-team channel closes too. For
+# FOLLOW_UP_WINDOW_DAYS the patient can still tell us how they are; see
+# src/simple_agent/follow_ups.py for the safety contract.
+
+_FOLLOW_UP_NOT_CLOSED_DETAIL = "Chỉ cập nhật theo dõi được sau khi điều dưỡng đã chốt kết quả của ca này."
+_FOLLOW_UP_WINDOW_CLOSED_DETAIL = (
+    f"Ca này đã quá {FOLLOW_UP_WINDOW_DAYS} ngày theo dõi. "
+    "Nếu bạn có triệu chứng mới, hãy bắt đầu một lần sàng lọc mới; có dấu hiệu nguy hiểm thì gọi 115."
+)
+_FOLLOW_UP_LIMIT_DETAIL = (
+    f"Ca này đã có đủ {MAX_FOLLOW_UPS_PER_CASE} lần cập nhật. "
+    "Nếu tình trạng thay đổi, hãy bắt đầu một lần sàng lọc mới."
+)
+
+
+async def _follow_ups_of(session_id: str, session: SessionDep) -> list[SimpleAgentFollowUp]:
+    return list(
+        (
+            await session.execute(
+                select(SimpleAgentFollowUp)
+                .where(SimpleAgentFollowUp.session_id == session_id)
+                .order_by(SimpleAgentFollowUp.created_at.desc())
+            )
+        ).scalars().all()
+    )
+
+
+async def _existing_follow_up(
+    session_id: str, client_message_id: str | None, session: SessionDep
+) -> SimpleAgentFollowUp | None:
+    if not client_message_id:
+        return None
+    return (
+        await session.execute(
+            select(SimpleAgentFollowUp).where(
+                SimpleAgentFollowUp.session_id == session_id,
+                SimpleAgentFollowUp.client_message_id == client_message_id,
+            )
+        )
+    ).scalars().first()
+
+
+def _follow_up_outcome(row: SimpleAgentFollowUp, *, replayed: bool) -> dict[str, Any]:
+    signal = signal_of(row)
+    return {
+        "follow_up": follow_up_to_dict(row),
+        "replayed": replayed,
+        "next_step": next_step_for(row.status, signal),
+        "safety_alert": {"rule_id": signal.rule_id, "kind": signal.kind, "label": signal.label} if signal else None,
+        "safety_message": follow_up_safety_message(signal) if signal else None,
+    }
+
+
+@router.get("/sessions/{session_id}/follow-ups", status_code=status.HTTP_200_OK)
+async def list_follow_ups(
+    session_id: str,
+    current_user: PatientUserDep,
+    session: SessionDep,
+) -> dict[str, Any]:
+    """The patient's own check-ins on one case, newest first, plus the window."""
+    _require_enabled()
+    await _get_owned_chat_session(session_id, current_user.id, session)
+    rows = await _follow_ups_of(session_id, session)
+    review_info = (await _review_info_by_session(session, [session_id])).get(session_id)
+    block = _follow_up_block(review_info, {"count": len(rows), "last_at": None, "last_status": None})
+    return {
+        "session_id": session_id,
+        "open": block["follow_up_open"],
+        "closes_at": block["follow_up_closes_at"],
+        "window_days": FOLLOW_UP_WINDOW_DAYS,
+        "follow_ups": [follow_up_to_dict(row) for row in rows],
+    }
+
+
+@router.post("/sessions/{session_id}/follow-ups", status_code=status.HTTP_201_CREATED)
+async def submit_follow_up(
+    session_id: str,
+    payload: SubmitFollowUpRequest,
+    current_user: PatientUserDep,
+    session: SessionDep,
+) -> dict[str, Any]:
+    """Record one check-in. The note is screened before anything is stored.
+
+    Never changes the nurse's ESI or the review; the event goes to the staff
+    feed so the case detail shows it, and a flagged note says so on the wire.
+    A retry with the same ``client_message_id`` returns the recorded check-in.
+    """
+    _require_enabled()
+    chat_session = await _get_owned_chat_session(session_id, current_user.id, session)
+
+    existing = await _existing_follow_up(session_id, payload.client_message_id, session)
+    if existing is not None:
+        return _follow_up_outcome(existing, replayed=True)
+
+    review_info = (await _review_info_by_session(session, [session_id])).get(session_id)
+    if chat_session.status != "COMPLETED" or not review_info or review_info["review_status"] != _REVIEW_HANDED_OFF:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_FOLLOW_UP_NOT_CLOSED_DETAIL)
+    count = len(await _follow_ups_of(session_id, session))
+    if count >= MAX_FOLLOW_UPS_PER_CASE:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_FOLLOW_UP_LIMIT_DETAIL)
+    if not _follow_up_block(review_info, {"count": count, "last_at": None, "last_status": None})["follow_up_open"]:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_FOLLOW_UP_WINDOW_CLOSED_DETAIL)
+
+    # Deterministic screen first, on the raw note -- same contract as a turn.
+    signal = screen_patient_message(payload.note) if payload.note else None
+    row = SimpleAgentFollowUp(
+        session_id=session_id,
+        patient_id=current_user.id,
+        status=payload.status,
+        care_setting=payload.care_setting,
+        note=payload.note,
+        safety_rule_id=signal.rule_id if signal else None,
+        safety_kind=signal.kind if signal else None,
+        safety_label=signal.label if signal else None,
+        client_message_id=payload.client_message_id,
+    )
+    session.add(row)
+    event = record_case_event(
+        session,
+        session_id=session_id,
+        event_type=FOLLOW_UP_RECORDED,
+        actor_type="PATIENT",
+        actor_id=current_user.id,
+        payload={
+            "follow_up_id": row.id,
+            "status": payload.status,
+            "care_setting": payload.care_setting,
+            "follow_up_flagged": signal is not None,
+            "safety_rule_id": signal.rule_id if signal else None,
+        },
+    )
+    try:
+        await session.commit()
+    except IntegrityError:
+        # A concurrent retry of the same submission won the unique index.
+        await session.rollback()
+        winner = await _existing_follow_up(session_id, payload.client_message_id, session)
+        if winner is None:
+            raise
+        return _follow_up_outcome(winner, replayed=True)
+    await announce_case_events([event])
+    return _follow_up_outcome(row, replayed=False)
+

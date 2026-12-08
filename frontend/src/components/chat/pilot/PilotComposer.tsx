@@ -17,6 +17,8 @@ interface PilotComposerProps {
   disabled?: boolean;
   isProcessing?: boolean;
   placeholder?: string;
+  /** Bản nháp có sẵn (ví dụ ghi chú theo dõi khi "sàng lọc lại"); người bệnh vẫn tự bấm gửi. */
+  initialText?: string;
   ref?: React.Ref<PilotComposerHandle>;
 }
 
@@ -30,9 +32,10 @@ export function PilotComposer({
   disabled = false,
   isProcessing = false,
   placeholder = "Hoặc gõ câu trả lời của bạn…",
+  initialText,
   ref,
 }: PilotComposerProps) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText ?? "");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const blocked = disabled || isProcessing;
   const dictation = useSpeechDictation({ text, onTextChange: setText, disabled: blocked });

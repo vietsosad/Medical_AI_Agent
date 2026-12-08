@@ -11,6 +11,7 @@
  * contract it doesn't fill in honestly.
  */
 
+import type { FollowUpStatus } from "@/types/simple-follow-up";
 import type { SimpleAgentSbarDTO, SimpleReviewStatus, SimpleSatisfiedRequirementDTO } from "./simple-nurse";
 
 /** `src/simple_agent/agent.py`'s `_result()` "decision" dict, verbatim. */
@@ -174,6 +175,13 @@ export interface SimpleTriageSessionSummaryDTO {
   attention_acknowledged_at?: string | null;
   escalation_due?: boolean;
   corpus_release_id?: string | null;
+  // "Theo dõi sau kết quả": the case takes a check-in now (closed by the
+  // nurse, inside the 14-day window), and what it already has.
+  follow_up_open?: boolean;
+  follow_up_closes_at?: string | null;
+  follow_up_count?: number;
+  last_follow_up_at?: string | null;
+  last_follow_up_status?: FollowUpStatus | null;
 }
 
 /** One row inside `GET /simple-triage/sessions/{id}`'s `messages` array. */
