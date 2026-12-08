@@ -1,16 +1,18 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { MessageCircleQuestion, ShieldCheck, Users } from "lucide-react";
 import { motion } from "framer-motion";
 
 import { isOwnProfile } from "@/components/patient/history-model";
 import { useActiveProfile } from "@/components/patient/shell/use-active-profile";
 import { homeJourney, latestSession, profileCompleteness } from "@/lib/care-journey";
+import { followUpPromptSession } from "@/lib/care-plan";
 import { DURATION, EASE_OUT, staggerDelay } from "@/lib/motion";
 import { useSimpleTriageSessions } from "@/queries/useSimpleTriageQueries";
 import { useAuthStore } from "@/store/useAuthStore";
 
+import { FollowUpPromptCard } from "@/components/patient/care/FollowUpPromptCard";
 import { FloorMap } from "@/components/patient/wayfinding/FloorMap";
 import { NextStepCard } from "@/components/patient/wayfinding/NextStepCard";
 
@@ -123,6 +125,15 @@ export function PatientHome() {
   const journey = useMemo(() => homeJourney(latest, completeness, now), [latest, completeness, now]);
   const copy = useMemo(() => heroCopy(journey, completeness, active?.id), [journey, completeness, active?.id]);
   const stations = useMemo(() => homeStations(journey, completeness), [journey, completeness]);
+  // "Hôm nay bạn thấy thế nào?": chỉ tính khi đã biết giờ của người dùng. Ca
+  // vừa trả lời không còn được nhắc nữa, nhưng thẻ của nó ở lại tới khi rời
+  // trang để người bệnh thấy lời cảm ơn thay vì thẻ biến mất ngay dưới ngón tay.
+  const [answeredId, setAnsweredId] = useState<string | null>(null);
+  const followUpSession = useMemo(() => {
+    if (now === 0) return null;
+    const answered = answeredId ? pool.find((session) => session.session_id === answeredId) : undefined;
+    return answered ?? followUpPromptSession(pool, now);
+  }, [pool, now, answeredId]);
 
   // 0 = mốc của máy chủ lúc hydrate: chưa biết giờ của người dùng nên chào chung, không đoán buổi.
   const date = now === 0 ? null : new Date(now);
@@ -146,6 +157,21 @@ export function PatientHome() {
         <HomeSkeleton />
       ) : (
         <>
+          {followUpSession && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: DURATION.gentle, ease: EASE_OUT }}
+            >
+              <FollowUpPromptCard
+                key={followUpSession.session_id}
+                session={followUpSession}
+                now={now}
+                onAnswered={setAnsweredId}
+              />
+            </motion.div>
+          )}
+
           <div className={MAP_GRID}>
             <FloorMap stations={stations} />
             <NextStepCard copy={copy} />

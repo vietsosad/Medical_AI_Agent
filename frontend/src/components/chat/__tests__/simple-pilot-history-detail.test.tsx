@@ -20,6 +20,11 @@ vi.mock("@/queries/useProfileQueries", () => ({ useGetProfiles: hooks.useGetProf
 // Các khối này tự gọi API riêng; ở đây chỉ kiểm tra màn chi tiết đặt chúng đúng chỗ.
 vi.mock("@/components/chat/NearbyFacilitiesCard", () => ({ NearbyFacilitiesCard: () => null }));
 vi.mock("@/components/chat/SimplePilotSbarAccordion", () => ({ SimplePilotSbarAccordion: () => null }));
+vi.mock("@/components/patient/care/FollowUpCheckIn", () => ({
+  FollowUpCheckIn: ({ initialStatus }: { initialStatus?: string | null }) => (
+    <div data-testid="follow-up" data-initial={initialStatus ?? ""} />
+  ),
+}));
 vi.mock("@/components/chat/SimpleCareTeamDock", () => ({
   SimpleCareTeamDock: ({ initialOpen }: { initialOpen?: boolean }) => (
     <div data-testid="care-team-dock" data-open={String(Boolean(initialOpen))} />
@@ -121,6 +126,9 @@ describe("Chi tiết một phiên trong lịch sử", () => {
     expect(screen.getByRole("heading", { name: "Hội thoại" })).toBeInTheDocument();
     expect(screen.getByText("Những gì bạn mô tả khớp tiêu chí khẩn cấp cao nhất.")).toBeInTheDocument();
     expect(screen.getByTestId("care-team-dock")).toHaveAttribute("data-open", "false");
+    // Kế hoạch và theo dõi chỉ dựng từ mức điều dưỡng đã chốt.
+    expect(screen.queryByRole("heading", { name: "Kế hoạch của bạn" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("follow-up")).not.toBeInTheDocument();
   });
 
   it("điều dưỡng hạ mức: mức hiển thị là mức điều dưỡng, không còn nút 115", () => {
@@ -135,7 +143,7 @@ describe("Chi tiết một phiên trong lịch sử", () => {
         decision_note: "Đã gọi lại, triệu chứng ổn định.",
       }),
     );
-    hooks.searchParams = new URLSearchParams("openChat=1");
+    hooks.searchParams = new URLSearchParams("openChat=1&checkin=WORSE");
     render(<SimplePilotHistoryDetail sessionId="session-abcdef12" />);
 
     expect(screen.getByText("Kết quả điều dưỡng: ESI 4")).toBeInTheDocument();
@@ -147,6 +155,10 @@ describe("Chi tiết một phiên trong lịch sử", () => {
     expect(screen.queryByText("Đang chờ điều dưỡng xác nhận")).not.toBeInTheDocument();
     // Đến từ chip "n tin mới": kênh trao đổi mở sẵn.
     expect(screen.getByTestId("care-team-dock")).toHaveAttribute("data-open", "true");
+    // Quầy kết quả: kế hoạch theo mức ESI 4 đã chốt, và khối theo dõi nhận lựa chọn từ màn "Hôm nay".
+    expect(screen.getByRole("heading", { name: "Kế hoạch của bạn" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Khám theo lịch thông thường" })).toBeInTheDocument();
+    expect(screen.getByTestId("follow-up")).toHaveAttribute("data-initial", "WORSE");
   });
 
   it("chưa đủ dữ liệu: nói thẳng là chưa có mức, không tô màu khẩn cấp", () => {

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { simpleFollowUpSchema } from "./simple-follow-up.schema";
+
 /** Zod schemas validating `/api/v1/nurse-simple/*` responses at the network boundary. */
 
 export const simpleReviewStatusSchema = z.enum([
@@ -293,6 +295,11 @@ export const simpleNurseCaseDetailSchema = z.object({
     .nullable(),
   decision_note: z.string().nullable(),
   sbar: simpleAgentSbarSchema.nullable(),
+  // Lượt người bệnh cập nhật sau khi ca đã đóng; máy chủ cũ không có thì rỗng.
+  follow_ups: z.array(simpleFollowUpSchema).default([]),
+  // Cửa sổ theo dõi của người bệnh (14 ngày tính từ lúc chốt), để biểu đồ khớp với màn người bệnh.
+  follow_up_closes_at: z.string().nullable().default(null),
+  follow_up_window_days: z.number().int().positive().default(14),
   messages: z.array(simpleNurseTranscriptRowSchema),
 });
 

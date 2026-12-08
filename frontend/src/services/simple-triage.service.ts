@@ -13,6 +13,12 @@ import {
   simpleTriageTurnResponseSchema,
 } from "@/schemas/simple-triage.schema";
 import { simpleCareTeamThreadSchema, simpleStaffConversationSchema } from "@/schemas/simple-care-team.schema";
+import { simpleFollowUpListSchema, simpleFollowUpOutcomeSchema } from "@/schemas/simple-follow-up.schema";
+import type {
+  SimpleFollowUpListDTO,
+  SimpleFollowUpOutcomeDTO,
+  SubmitFollowUpRequestDTO,
+} from "@/types/simple-follow-up";
 
 // axiosClient's shared default (15s, see axios.client.ts) is sized for a
 // normal fast DB-backed call. One simple_agent turn is a single blocking
@@ -246,6 +252,35 @@ export const simpleTriageService = {
       return simpleStaffConversationSchema.parse(response.data);
     } catch (error) {
       return handlePilotApiError(error, "Không gửi được tin nhắn tới nhân viên y tế.");
+    }
+  },
+
+  /** `GET /simple-triage/sessions/{sessionId}/follow-ups` -- các lượt theo dõi, mới nhất trước. */
+  listFollowUps: async (sessionId: string): Promise<SimpleFollowUpListDTO> => {
+    try {
+      const response = await axiosClient.get(
+        `/api/v1/simple-triage/sessions/${encodeURIComponent(sessionId)}/follow-ups`,
+      );
+      return simpleFollowUpListSchema.parse(response.data);
+    } catch (error) {
+      return handlePilotApiError(error, "Không tải được các lần theo dõi.");
+    }
+  },
+
+  /**
+   * `POST /simple-triage/sessions/{sessionId}/follow-ups`. `client_message_id`
+   * is minted once per submission and reused on retry: the server returns the
+   * check-in already recorded instead of a second one.
+   */
+  submitFollowUp: async (sessionId: string, body: SubmitFollowUpRequestDTO): Promise<SimpleFollowUpOutcomeDTO> => {
+    try {
+      const response = await axiosClient.post(
+        `/api/v1/simple-triage/sessions/${encodeURIComponent(sessionId)}/follow-ups`,
+        body,
+      );
+      return simpleFollowUpOutcomeSchema.parse(response.data);
+    } catch (error) {
+      return handlePilotApiError(error, "Chưa gửi được cập nhật. Vui lòng thử lại.");
     }
   },
 

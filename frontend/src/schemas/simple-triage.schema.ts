@@ -113,6 +113,13 @@ export const simpleTriageSessionSummarySchema = z.object({
   attention_acknowledged_at: z.string().nullable().default(null),
   escalation_due: z.boolean().default(false),
   corpus_release_id: z.string().nullable().default(null),
+  // "Theo dõi sau kết quả" (src/simple_agent/follow_ups.py). Mặc định an toàn
+  // cho máy chủ cũ chưa có các trường này: cửa sổ đóng, chưa có lượt nào.
+  follow_up_open: z.boolean().default(false),
+  follow_up_closes_at: z.string().nullable().default(null),
+  follow_up_count: z.number().int().default(0),
+  last_follow_up_at: z.string().nullable().default(null),
+  last_follow_up_status: z.enum(["BETTER", "SAME", "WORSE", "SOUGHT_CARE"]).nullable().default(null),
 });
 
 export const simpleTriageMessageRowSchema = z.object({

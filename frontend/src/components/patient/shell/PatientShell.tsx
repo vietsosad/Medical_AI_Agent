@@ -69,7 +69,7 @@ export function PatientShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh w-full">
       <aside
         aria-label="Điều hướng của bạn"
-        className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 overflow-y-auto border-r border-border bg-card px-4 py-6 lg:flex"
+        className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 overflow-y-auto border-r border-border bg-card px-4 py-6 lg:flex print:hidden"
       >
         <div className="px-2">
           <BrandLink />
@@ -109,7 +109,7 @@ export function PatientShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           className={cn(
-            "sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b border-border bg-card/95 px-4 backdrop-blur-sm lg:px-8",
+            "sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b border-border bg-card/95 px-4 backdrop-blur-sm lg:px-8 print:hidden",
             PATIENT_TOPBAR_CLASS,
           )}
         >
@@ -137,7 +137,9 @@ export function PatientShell({ children }: { children: React.ReactNode }) {
         <main id="patient-main" className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
           {children}
         </main>
-        <PatientBottomNav />
+        <div className="print:hidden">
+          <PatientBottomNav />
+        </div>
       </div>
     </div>
   );

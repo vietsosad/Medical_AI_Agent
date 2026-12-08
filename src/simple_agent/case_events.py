@@ -43,6 +43,11 @@ CASE_RELEASED = "CASE_RELEASED"
 CASE_PARKED = "CASE_PARKED"
 CASE_RESTORED = "CASE_RESTORED"
 DECISION_RECORDED = "DECISION_RECORDED"
+FOLLOW_UP_RECORDED = "FOLLOW_UP_RECORDED"
+"""The patient checked in after the case was closed (better/same/worse/sought care).
+
+Never changes the nurse's ESI or the review status; ``follow_up_flagged`` says
+whether the note hit the deterministic emergency screen."""
 
 KNOWN_CASE_EVENTS = frozenset(
     {
@@ -55,6 +60,7 @@ KNOWN_CASE_EVENTS = frozenset(
         CASE_PARKED,
         CASE_RESTORED,
         DECISION_RECORDED,
+        FOLLOW_UP_RECORDED,
     }
 )
 
@@ -124,4 +130,6 @@ async def announce_case_events(
 
 # Only non-clinical routing hints travel on the wire; clinical content is
 # always re-read over authenticated REST.
-_WIRE_PAYLOAD_KEYS = frozenset({"attention_required", "review_status", "decision_type", "final_esi"})
+_WIRE_PAYLOAD_KEYS = frozenset(
+    {"attention_required", "review_status", "decision_type", "final_esi", "follow_up_flagged"}
+)

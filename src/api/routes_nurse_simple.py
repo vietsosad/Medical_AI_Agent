@@ -41,6 +41,7 @@ from src.models.db_models import (
     SimpleAgentCaseEvent,
     SimpleAgentChatMessage,
     SimpleAgentChatSession,
+    SimpleAgentFollowUp,
     SimpleAgentNurseReview,
     SimpleAgentSessionRecord,
     User,
@@ -66,6 +67,7 @@ from src.simple_agent.case_events import (
     event_to_dict,
     record_case_event,
 )
+from src.simple_agent.follow_ups import FOLLOW_UP_WINDOW_DAYS, follow_up_closes_at, follow_up_to_dict
 from src.simple_agent.persistence import deserialize_session
 from src.simple_agent.realtime import (
     EVENT_MESSAGE_CREATED,
@@ -606,6 +608,12 @@ async def get_simple_nurse_dashboard(
     return await build_nurse_dashboard(session, nurse.id, window_days=days, concept_label=_dashboard_concept_label())
 
 
+def _follow_up_closes_iso(review: SimpleAgentNurseReview) -> str | None:
+    """End of the patient's check-in window, counted from the nurse's decision."""
+    closes_at = follow_up_closes_at(review.decided_at or review.handed_off_at)
+    return f"{closes_at.isoformat()}Z" if closes_at else None
+
+
 @router.get("/cases/{session_id}", status_code=status.HTTP_200_OK)
 async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: SessionDep) -> dict[str, Any]:
     """Full case detail: transcript, synthesized SBAR, review state. Read-only."""
@@ -627,6 +635,15 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
                 or_(SimpleAgentChatMessage.channel == "TRIAGE", SimpleAgentChatMessage.channel.is_(None)),
             )
             .order_by(SimpleAgentChatMessage.turn_index, SimpleAgentChatMessage.created_at)
+        )
+    ).scalars().all()
+
+    # Check-ins the patient sent after the case was closed, newest first.
+    follow_ups = (
+        await session.execute(
+            select(SimpleAgentFollowUp)
+            .where(SimpleAgentFollowUp.session_id == session_id)
+            .order_by(SimpleAgentFollowUp.created_at.desc())
         )
     ).scalars().all()
 
@@ -668,6 +685,10 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
         "corpus_release_id": chat.corpus_release_id,
         "corpus_checksum": chat.corpus_checksum,
         "sbar": sbar,
+        "follow_ups": [follow_up_to_dict(row) for row in follow_ups],
+        # The patient's check-in window, so the nurse sees the same 14 days.
+        "follow_up_closes_at": _follow_up_closes_iso(review),
+        "follow_up_window_days": FOLLOW_UP_WINDOW_DAYS,
         "messages": [
             {
                 "turn_index": m.turn_index,

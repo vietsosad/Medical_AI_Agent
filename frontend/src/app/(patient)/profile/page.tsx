@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { ChevronRight, MessageSquare, Plus, Users } from "lucide-react";
+import { ChevronRight, IdCard, MessageSquare, Plus, Users } from "lucide-react";
 
 import { AccountContactCard } from "@/components/profile/AccountContactCard";
 import { AddProfileModal } from "@/components/profile/AddProfileModal";
@@ -166,6 +166,15 @@ export default function PatientProfileRootPage() {
                       className="size-5 shrink-0 transition-transform duration-[180ms] group-hover:translate-x-0.5 motion-reduce:transition-none"
                       aria-hidden="true"
                     />
+                  </Link>
+                  {/* Lối phụ: thẻ nhân viên cấp cứu cần đọc đầu tiên, dựng từ chính hồ sơ này. */}
+                  <Link
+                    href="/profile/medical-id"
+                    className="flex min-h-12 items-center gap-4 rounded-2xl border border-border bg-card px-4 text-base font-semibold text-foreground transition-colors duration-[180ms] hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  >
+                    <IdCard className="size-5 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">Thẻ y tế khẩn cấp</span>
+                    <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   </Link>
                 </div>
 

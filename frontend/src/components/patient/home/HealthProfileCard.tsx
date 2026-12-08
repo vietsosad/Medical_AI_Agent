@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, IdCard } from "lucide-react";
 import { motion } from "framer-motion";
 
 import type { ProfileCompleteness } from "@/lib/care-journey";
@@ -130,13 +130,23 @@ export function HealthProfileCard({ profile, completeness, className }: HealthPr
         </dd>
       </dl>
 
-      <Link
-        href="/profile/ehr"
-        className="mt-auto inline-flex min-h-11 items-center gap-2 text-base font-semibold text-brand transition-colors hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-      >
-        {firstMissing ? `Bổ sung ${firstMissing.label.toLowerCase()}` : "Xem và sửa hồ sơ"}
-        <ChevronRight className="size-4" aria-hidden="true" />
-      </Link>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4">
+        <Link
+          href="/profile/ehr"
+          className="inline-flex min-h-11 items-center gap-2 text-base font-semibold text-brand transition-colors hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          {firstMissing ? `Bổ sung ${firstMissing.label.toLowerCase()}` : "Xem và sửa hồ sơ"}
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </Link>
+        {/* Cùng dữ liệu, dạng đưa cho nhân viên cấp cứu đọc. */}
+        <Link
+          href="/profile/medical-id"
+          className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          <IdCard className="size-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+          Thẻ y tế khẩn cấp
+        </Link>
+      </div>
     </section>
   );
 }

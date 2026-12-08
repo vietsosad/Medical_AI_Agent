@@ -975,6 +975,49 @@ class SimpleAgentCaseEvent(SQLModel, table=True):
     created_at: datetime = Field(default_factory=get_utc_now, index=True)
 
 
+class SimpleAgentFollowUp(SQLModel, table=True):
+    """One patient check-in after the nurse closed a simple_agent case.
+
+    The pilot used to stop at the result: once a case is ``HANDED_OFF`` the
+    care-team channel closes, so nobody heard whether the patient got better,
+    went to a clinic, or got worse. A check-in records how they are now
+    (``BETTER | SAME | WORSE | SOUGHT_CARE``), where they went when they sought
+    care, and an optional note.
+
+    Safety contract (``routes_simple_triage.py``'s follow-up section):
+
+    - the note runs through the same deterministic emergency screen as a
+      triage message, before anything else; a hit is stored here
+      (``safety_*``) and the patient gets the fixed 115 guidance at once;
+    - a check-in never changes the nurse's ESI and never reopens the case --
+      worse symptoms are a new episode, routed to a new triage session.
+
+    Append-only. ``client_message_id`` makes a retried send idempotent.
+    """
+
+    __tablename__ = "simple_agent_follow_ups"
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    session_id: str = Field(foreign_key="simple_agent_chat_sessions.session_id", index=True)
+    patient_id: str = Field(foreign_key="users.id", index=True)
+
+    status: str = Field(description="BETTER | SAME | WORSE | SOUGHT_CARE")
+    care_setting: str | None = Field(default=None, description="CLINIC | EMERGENCY | ADMITTED, chỉ khi SOUGHT_CARE")
+    note: str | None = Field(default=None, description="Ghi chú tự do của người bệnh")
+
+    # Kết quả bộ sàng lọc cấp cứu tất định trên ghi chú (None = không trúng).
+    safety_rule_id: str | None = Field(default=None)
+    safety_kind: str | None = Field(default=None, description="EMERGENCY | SELF_HARM")
+    safety_label: str | None = Field(default=None)
+
+    client_message_id: str | None = Field(default=None, max_length=64)
+    created_at: datetime = Field(default_factory=get_utc_now, index=True)
+
+    __table_args__ = (
+        Index("uq_simple_follow_ups_session_submission", "session_id", "client_message_id", unique=True),
+    )
+
+
 # =====================================================================
 # 8. CORPUS SIMPLE_AGENT (data/siu + data/indexes_siu, migrated vào Postgres)
 # =====================================================================

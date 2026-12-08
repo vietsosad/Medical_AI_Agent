@@ -1,3 +1,5 @@
+import type { SimpleFollowUpDTO } from "@/types/simple-follow-up";
+
 /**
  * DTOs for the `simple_agent` nurse-review pilot (`/api/v1/nurse-simple/*`,
  * `src/api/routes_nurse_simple.py`).
@@ -390,6 +392,11 @@ export interface SimpleNurseCaseDetailDTO {
   decision_reason_code: SimpleReasonCode | null;
   decision_note: string | null;
   sbar: SimpleAgentSbarDTO | null;
+  /** Check-ins after the case closed, newest first (follow_ups.py). */
+  follow_ups?: SimpleFollowUpDTO[];
+  /** End of the patient's check-in window (decision + 14 days). */
+  follow_up_closes_at?: string | null;
+  follow_up_window_days?: number;
   messages: SimpleNurseTranscriptRowDTO[];
 }
 

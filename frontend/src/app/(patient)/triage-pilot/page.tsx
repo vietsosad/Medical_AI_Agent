@@ -93,6 +93,9 @@ interface Outgoing {
   clientMessageId: string;
 }
 
+/** Bản nháp nhận qua `?draft=` dài tối đa chừng này (bằng giới hạn ghi chú theo dõi). */
+const DRAFT_MAX_LENGTH = 1000;
+
 export default function TriagePilotPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -613,6 +616,9 @@ export default function TriagePilotPage() {
             <PilotComposer
               key={sessionId ?? "new"}
               ref={composerRef}
+              // "Sàng lọc lại" từ phần theo dõi mở phiên mới với ghi chú làm bản
+              // nháp: không tự gửi, người bệnh đọc lại rồi tự bấm.
+              initialText={sessionId ? undefined : searchParams.get("draft")?.slice(0, DRAFT_MAX_LENGTH)}
               onSend={(text) => void (sessionId ? handleSend(text) : handleStart(text))}
               isProcessing={awaitingReply}
               disabled={sessionId ? sessionQuery.isLoading || isCompleted : false}
