@@ -141,7 +141,6 @@ def _toolbox(corpus, session: Session | None = None) -> AgentToolbox:
     return AgentToolbox(corpus, session or Session(), embed=_zero)
 
 
-@open_finding("P0-03")
 def test_p0_03_a_clinician_only_field_is_refused_on_a_new_session(corpus) -> None:
     toolbox = _toolbox(corpus)
 
@@ -151,7 +150,6 @@ def test_p0_03_a_clinician_only_field_is_refused_on_a_new_session(corpus) -> Non
     assert RESOURCE_COUNT not in toolbox.session.facts
 
 
-@open_finding("P0-03")
 def test_p0_03_nothing_is_written_after_finish_turn(corpus) -> None:
     session = Session(last_question=HEART_RATE)  # granted: the question being answered
     toolbox = _toolbox(corpus, session)
@@ -163,7 +161,6 @@ def test_p0_03_nothing_is_written_after_finish_turn(corpus) -> None:
     assert HEART_RATE not in session.facts
 
 
-@open_finding("P0-03")
 def test_p0_03_a_batch_refuses_the_clinician_only_item_and_keeps_the_rest(corpus) -> None:
     session = Session(last_question=HEART_RATE)
     toolbox = _toolbox(corpus, session)
@@ -185,7 +182,6 @@ def test_p0_03_a_batch_refuses_the_clinician_only_item_and_keeps_the_rest(corpus
         ("mark_fact_unknown", {"fact_target_id": RESOURCE_COUNT}),
     ],
 )
-@open_finding("P0-03")
 def test_p0_03_every_other_write_to_a_clinician_only_field_is_refused(corpus, tool: str, arguments: dict) -> None:
     toolbox = _toolbox(corpus)
     before = _clinical_state(toolbox.session)
@@ -196,7 +192,6 @@ def test_p0_03_every_other_write_to_a_clinician_only_field_is_refused(corpus, to
     assert _clinical_state(toolbox.session) == before
 
 
-@open_finding("P0-03")
 def test_p0_03_a_fact_id_never_granted_this_turn_is_refused(corpus) -> None:
     toolbox = _toolbox(corpus)  # nothing searched, nothing pending, no concept
 
@@ -275,3 +270,40 @@ def test_p0_06_a_case_without_a_proposal_cites_no_criterion(corpus) -> None:
     )
 
     assert sbar["citations"] == []
+
+
+# -- P0-03: what the model may still do, and the system writer ----------------
+
+
+def test_p0_03_a_searched_field_can_be_written_and_the_refusal_names_its_code(corpus) -> None:
+    toolbox = _toolbox(corpus)
+
+    refused = toolbox.dispatch("record_fact", {"fact_target_id": HEART_RATE, "value": 92})
+    toolbox.dispatch("search_fact_targets_for_concepts", {"concept_ids": ["concept:chest_pain"]})
+    accepted = toolbox.dispatch("record_fact", {"fact_target_id": HEART_RATE, "value": 92})
+
+    assert refused["code"] == "NOT_GRANTED"
+    assert accepted["ok"] is True and toolbox.session.facts[HEART_RATE] == 92
+
+
+def test_p0_03_a_second_finish_turn_does_not_replace_the_first(corpus) -> None:
+    toolbox = _toolbox(corpus)
+
+    toolbox.dispatch("finish_turn", {"intent": "NON_CLINICAL", "conversational_response": "Chào bạn"})
+    second = toolbox.dispatch("finish_turn", {"intent": "TRIAGE"})
+
+    assert second["code"] == "TURN_FINISHED"
+    assert toolbox.outcome["intent"] == "NON_CLINICAL"
+
+
+def test_p0_03_the_system_writer_is_audited_and_still_cannot_write_clinician_only_fields(corpus) -> None:
+    toolbox = _toolbox(corpus)
+    toolbox.dispatch("finish_turn", {"intent": "TRIAGE"})
+
+    recovered = toolbox.system_record_fact(HEART_RATE, 92, source="recover_dropped_measurement")
+    refused = toolbox.system_record_fact(RESOURCE_COUNT, 1, source="preask_check")
+
+    assert recovered["ok"] is True and toolbox.session.facts[HEART_RATE] == 92
+    assert refused["code"] == "CLINICIAN_ONLY" and RESOURCE_COUNT not in toolbox.session.facts
+    audit = [(entry["actor"], entry.get("source")) for entry in toolbox.session.turn_tool_log[1:]]
+    assert audit == [("system", "recover_dropped_measurement"), ("system", "preask_check")]

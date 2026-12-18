@@ -59,7 +59,7 @@ from .phrasing import emergency_outcome_message, phrase_confirmation, phrase_out
 from .preask_check import check_already_answered, content_words
 from .resource_estimate import estimate_resource_count
 from .session import Session
-from .tools import AgentToolbox
+from .tools import AUTHORITY_REFUSALS, AgentToolbox
 from .emergency_screen import screen_patient_message
 from .fingerprint import EMBEDDING_MODEL
 from .tracing import (
@@ -219,7 +219,7 @@ def _recover_dropped_concepts(toolbox: AgentToolbox) -> None:
     the model may have deliberately recorded a different, more specific id
     instead after further thought, and that decision must not be overridden.
     """
-    log = toolbox.session.turn_tool_log
+    log = list(toolbox.session.turn_tool_log)
     already_recorded = {
         entry["arguments"].get("concept_id")
         for entry in log
@@ -244,7 +244,8 @@ def _recover_dropped_concepts(toolbox: AgentToolbox) -> None:
             for later in log[i + 1 :]
         )
         if confirmed:
-            toolbox.record_concept(**args)
+            toolbox.system_record_concept(source="recover_dropped_concepts", **args)
+            already_recorded.add(concept_id)
 
 
 # Generic suffix tokens that recur across many unrelated fact_target ids
@@ -295,7 +296,7 @@ def _recover_dropped_measurement(toolbox: AgentToolbox) -> None:
     value (a deliberate later call, or an earlier turn's answer, must not
     be overridden).
     """
-    log = toolbox.session.turn_tool_log
+    log = list(toolbox.session.turn_tool_log)
     already_recorded = {
         entry["arguments"].get("fact_target_id")
         for entry in log
@@ -308,6 +309,9 @@ def _recover_dropped_measurement(toolbox: AgentToolbox) -> None:
     ))
     for entry in log:
         if entry["tool"] != "record_fact" or entry["result"].get("ok"):
+            continue
+        if entry["result"].get("code") in AUTHORITY_REFUSALS:
+            # Refused for authority, not a fabricated id: nothing to recover.
             continue
         value = entry["arguments"].get("value")
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -326,7 +330,7 @@ def _recover_dropped_measurement(toolbox: AgentToolbox) -> None:
             and _fact_id_tokens(fact_id) & failed_tokens
         ]
         if len(matches) == 1:
-            toolbox.record_fact(fact_target_id=matches[0], value=value)
+            toolbox.system_record_fact(matches[0], value, source="recover_dropped_measurement")
             already_recorded.add(matches[0])
 
 
@@ -657,7 +661,7 @@ class SimpleTriageAgent:
                     )
                 if value is None:
                     continue
-                result = toolbox.record_fact(fact_target_id=fact_id, value=value)
+                result = toolbox.system_record_fact(fact_id, value, source="preask_check")
                 if result.get("ok"):
                     answered.add(fact_id)
             finish_trace_span(

@@ -165,7 +165,13 @@ def test_tool_calls_are_counted_per_dispatch() -> None:
     case = GoldenCase(case_id="case-1", category="esi_2", presentation={"initial_message": "tôi khó thở"})
     turns = [
         {"sender": "AGENT", "decision_snapshot": {"action": "ASK_NEXT", "tool_calls": [{"tool": "search_concepts"}] * 3}},
-        {"sender": "AGENT", "decision_snapshot": {"action": "RETURN_MATCH", "tool_calls": [{"tool": "record_fact"}] * 2}},
+        {
+            "sender": "AGENT",
+            "decision_snapshot": {
+                "action": "RETURN_MATCH",
+                "tool_calls": [{"tool": "record_fact"}] * 2 + [{"tool": "record_fact", "actor": "system"}],
+            },
+        },
     ]
     result = RuntimeResult(session_id=None, profile_id="p", responses=[], session={"messages": turns}, latency_ms=1.0)
 

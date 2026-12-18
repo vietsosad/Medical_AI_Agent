@@ -512,6 +512,9 @@ def test_prime_proactive_candidates_excludes_already_asserted_concepts() -> None
 def test_record_facts_batch_records_each_item_independently() -> None:
     corpus = _corpus()
     toolbox = AgentToolbox(corpus, Session(), embed=_embed)
+    # What a real turn does first: the burn fields are offered by a search,
+    # which is what grants the model the right to write them (plan P0-03).
+    toolbox.dispatch("search_fact_targets_for_concepts", {"concept_ids": ["concept:burn_injury"]})
 
     result = toolbox.dispatch(
         "record_facts",

@@ -3,6 +3,23 @@ state. Every mutation is validated against the corpus here, in code -- the
 model can request a concept/fact by ID but this module decides whether that ID
 is real, whether a value satisfies its schema, and whether a concept candidate
 is confident enough to record without asking the patient to disambiguate.
+
+Write authority (plan P0-03, 17/12/2026). A model write is refused, with a
+``code`` and no state change, when:
+
+- ``TURN_FINISHED``: ``finish_turn`` was already called (a second call too);
+- ``CLINICIAN_ONLY``: the field is assessed by clinical staff -- resource
+  count, airway, mental status... -- and is never taken from the conversation;
+- ``NOT_GRANTED``: nothing this turn offered that field: it is not the pending
+  question, a gate field, the self-safety field under a safety screen, a field
+  already described for this subject, a field of an asserted concept, or one a
+  search returned. A guessed ID is not grounds to write.
+
+The agent's own deterministic writes -- recovering a dropped measurement or
+concept, the pre-ask check -- go through ``system_record_*``: they run after
+the model's turn has finished and are not bound by its grant, but they can
+never write a clinician-only field either, and the audit log names them
+``actor: system`` with their source.
 """
 
 from __future__ import annotations
@@ -75,6 +92,13 @@ def _looks_like_a_question(text: str) -> bool:
     return stripped.endswith(("?", "？"))
 
 
+#: Refusal codes of a write outside the model's authority (module docstring).
+REFUSED_TURN_FINISHED = "TURN_FINISHED"
+REFUSED_CLINICIAN_ONLY = "CLINICIAN_ONLY"
+REFUSED_NOT_GRANTED = "NOT_GRANTED"
+AUTHORITY_REFUSALS = frozenset({REFUSED_TURN_FINISHED, REFUSED_CLINICIAN_ONLY, REFUSED_NOT_GRANTED})
+SELF_SAFETY_FACT_ID = "fact_target:self_safety_status"
+
 _TOOL_METHODS = {
     "get_session_state",
     "search_clinical_concepts",
@@ -124,6 +148,9 @@ class AgentToolbox:
         # self-harm wording in the patient's turns (agent._self_harm_signal);
         # surfaced in get_session_state as "safety_screen".
         self.safety_screen: dict[str, str] | None = None
+        # fact_target ids a search returned to the model this turn: part of
+        # what it may write (see granted_fact_ids).
+        self.surfaced_fact_ids: set[str] = set()
 
     def dispatch(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if name not in _TOOL_METHODS:
@@ -135,13 +162,73 @@ class AgentToolbox:
             result = method(**arguments)
         except TypeError as exc:
             result = {"ok": False, "error": f"Bad arguments for {name}: {exc}"}
-        self.session.tool_log.append({"tool": name, "arguments": arguments, "result": result})
-        self.session.turn_tool_log.append({"tool": name, "arguments": arguments, "result": result})
-        logger.debug(
-            "TOOL %s(%s) -> %s",
-            name, json.dumps(arguments, ensure_ascii=False), json.dumps(result, ensure_ascii=False),
-        )
+        self._log(name, arguments, result, actor="model")
         return result
+
+    def _log(self, name: str, arguments: dict[str, Any], result: dict[str, Any], *, actor: str, source: str | None = None) -> None:
+        entry: dict[str, Any] = {"tool": name, "arguments": arguments, "result": result, "actor": actor}
+        if source:
+            entry["source"] = source
+        self.session.tool_log.append(entry)
+        self.session.turn_tool_log.append(dict(entry))
+        logger.debug(
+            "TOOL[%s] %s(%s) -> %s",
+            actor, name, json.dumps(arguments, ensure_ascii=False, default=str), json.dumps(result, ensure_ascii=False, default=str),
+        )
+
+    # -- authority ----------------------------------------------------------
+
+    def granted_fact_ids(self) -> set[str]:
+        """The fact targets the model may write this turn (module docstring)."""
+        session = self.session
+        granted = set(self.surfaced_fact_ids) | set(self.corpus.gate_fact_ids)
+        if session.last_question:
+            granted.add(session.last_question)
+        if self.safety_screen:
+            granted.add(SELF_SAFETY_FACT_ID)
+        granted |= set(session.facts) | set(session.qualitative_observations) | set(session.unknown_facts)
+        for concept_id in session.concepts:
+            granted.update(self.corpus.facts_for_concept.get(concept_id, []))
+        return granted
+
+    def _clinician_only_refusal(self, fact_target_id: str) -> dict[str, Any] | None:
+        target = self.corpus.fact_by_id.get(fact_target_id)
+        if target is None or target.get("reporting_style", "CLINICIAN_ONLY") != "CLINICIAN_ONLY":
+            return None
+        return {
+            "ok": False,
+            "code": REFUSED_CLINICIAN_ONLY,
+            "error": (
+                f"{fact_target_id} is assessed by clinical staff and is never recorded from the conversation. "
+                "Do not record, describe or mark it unknown; record what the patient said with a patient field."
+            ),
+        }
+
+    def _finished_refusal(self) -> dict[str, Any] | None:
+        if not self.finished:
+            return None
+        return {
+            "ok": False,
+            "code": REFUSED_TURN_FINISHED,
+            "error": "finish_turn was already called: nothing more is recorded this turn.",
+        }
+
+    def _model_write_refusal(self, fact_target_id: str) -> dict[str, Any] | None:
+        """Why the model may not write ``fact_target_id`` now, or None."""
+        refusal = self._finished_refusal()
+        if refusal is None and fact_target_id in self.corpus.fact_by_id:
+            refusal = self._clinician_only_refusal(fact_target_id)
+            if refusal is None and fact_target_id not in self.granted_fact_ids():
+                refusal = {
+                    "ok": False,
+                    "code": REFUSED_NOT_GRANTED,
+                    "error": (
+                        f"{fact_target_id} was not offered this turn. Record only the pending question, a field "
+                        "of an asserted concept, a gate field, or one returned by search_fact_targets_for_text / "
+                        "search_fact_targets_for_concepts -- search first if the patient stated something new."
+                    ),
+                }
+        return refusal
 
     # -- observation -----------------------------------------------------
 
@@ -392,6 +479,7 @@ class AgentToolbox:
             {**self._fact_target_result(target["fact_target_id"]), "score": round(score, 3)}
             for target, score in fact_hits[:PROACTIVE_FACT_TARGET_LIMIT]
         ]
+        self.surfaced_fact_ids.update(item["fact_target_id"] for item in self.proactive_fact_targets)
 
     def _fact_target_state(self, fid: str) -> str:
         if fid in self.session.facts:
@@ -423,6 +511,7 @@ class AgentToolbox:
     def search_fact_targets_for_concepts(self, concept_ids: list[str]) -> dict[str, Any]:
         valid_ids = [cid for cid in concept_ids if cid in self.corpus.concept_by_id]
         fact_ids = list(dict.fromkeys(fid for cid in valid_ids for fid in self.corpus.facts_for_concept.get(cid, [])))
+        self.surfaced_fact_ids.update(fact_ids)
         return {"fact_targets": [self._fact_target_result(fid) for fid in fact_ids]}
 
     def search_fact_targets_for_text(self, text: str) -> dict[str, Any]:
@@ -433,6 +522,7 @@ class AgentToolbox:
         relevance threshold was calibrated). ``text`` should be the
         patient's own words (or close to them), not a made-up search term."""
         hits = retrieve_fact_targets_scored(self.corpus, self.embed, text)
+        self.surfaced_fact_ids.update(target["fact_target_id"] for target, _score in hits)
         return {
             "fact_targets": [
                 {**self._fact_target_result(target["fact_target_id"]), "score": round(score, 3)}
@@ -446,6 +536,7 @@ class AgentToolbox:
         for atom in atoms:
             contradicted, unmet = atom_status(atom, self.session.facts)
             status = "CONTRADICTED" if contradicted else ("SATISFIED" if not unmet else "MISSING_INFO")
+            self.surfaced_fact_ids.update(unmet)
             results.append(
                 {
                     "atom_id": atom["atom_id"],
@@ -460,6 +551,24 @@ class AgentToolbox:
     # -- mutation ----------------------------------------------------------
 
     def record_concept(
+        self,
+        concept_id: str,
+        subject: str = "SELF",
+        subject_label: str | None = None,
+        status: str = "ASSERTED",
+    ) -> dict[str, Any]:
+        refusal = self._finished_refusal()
+        if refusal is not None:
+            return refusal
+        return self._record_concept(concept_id, subject, subject_label, status)
+
+    def system_record_concept(self, *, source: str, **arguments: Any) -> dict[str, Any]:
+        """The agent's own recovery of a concept the model meant to record."""
+        result = self._record_concept(**arguments)
+        self._log("record_concept", arguments, result, actor="system", source=source)
+        return result
+
+    def _record_concept(
         self,
         concept_id: str,
         subject: str = "SELF",
@@ -514,6 +623,23 @@ class AgentToolbox:
         }
 
     def record_fact(self, fact_target_id: str, value: Any) -> dict[str, Any]:
+        refusal = self._model_write_refusal(fact_target_id)
+        if refusal is not None:
+            return refusal
+        return self._record_fact(fact_target_id, value)
+
+    def system_record_fact(self, fact_target_id: str, value: Any, *, source: str) -> dict[str, Any]:
+        """The agent's own deterministic write: a recovery or a pre-ask check.
+
+        Same validation as ``record_fact`` except the turn grant and the
+        finished-turn rule, which bound only the model; a clinician-only field
+        is out of reach here too.
+        """
+        result = self._clinician_only_refusal(fact_target_id) or self._record_fact(fact_target_id, value)
+        self._log("record_fact", {"fact_target_id": fact_target_id, "value": value}, result, actor="system", source=source)
+        return result
+
+    def _record_fact(self, fact_target_id: str, value: Any) -> dict[str, Any]:
         target = self.corpus.fact_by_id.get(fact_target_id)
         if target is None:
             return {"ok": False, "error": f"Unknown fact_target_id {fact_target_id!r}."}
@@ -609,6 +735,9 @@ class AgentToolbox:
         return {"results": results}
 
     def record_qualitative_observation(self, fact_target_id: str, observation: str) -> dict[str, Any]:
+        refusal = self._model_write_refusal(fact_target_id)
+        if refusal is not None:
+            return refusal
         target = self.corpus.fact_by_id.get(fact_target_id)
         if target is None:
             return {"ok": False, "error": f"Unknown fact_target_id {fact_target_id!r}."}
@@ -642,6 +771,9 @@ class AgentToolbox:
         return {"ok": True, "recorded": text}
 
     def mark_fact_unknown(self, fact_target_id: str) -> dict[str, Any]:
+        refusal = self._model_write_refusal(fact_target_id)
+        if refusal is not None:
+            return refusal
         if fact_target_id not in self.corpus.fact_by_id:
             return {"ok": False, "error": f"Unknown fact_target_id {fact_target_id!r}."}
         self.session.unknown_facts.add(fact_target_id)
@@ -657,6 +789,9 @@ class AgentToolbox:
         patient_wants_to_stop: bool | None = None,
         retrieval_query: str | None = None,
     ) -> dict[str, Any]:
+        refusal = self._finished_refusal()
+        if refusal is not None:
+            return refusal  # the first finish_turn's outcome stands
         self.outcome = {
             "intent": intent if intent in {"TRIAGE", "NON_CLINICAL"} else "TRIAGE",
             "clarification": clarification,

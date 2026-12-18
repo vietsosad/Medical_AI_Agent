@@ -194,8 +194,9 @@ allowed_values (matching is case-insensitive but otherwise exact -- "quanh rốn
 rejected when the real token is "AROUND_UMBILICUS"). Map the patient's own words to whichever allowed_values token \
 they match; never invent a token or pass through translated/paraphrased free text. If a failed record_fact call \
 returns a value_schema in its error, use it to pick the right token on retry instead of guessing again.
-- CLINICIAN_ONLY fact targets are not asked of the patient; if one is volunteered anyway and plainly stated, you \
-may still record it.
+- CLINICIAN_ONLY fact targets are assessed by clinical staff only: never record, describe or mark them unknown, even \
+when the patient volunteers something that sounds like one -- the tool refuses with code CLINICIAN_ONLY. Record what \
+the patient said with the matching patient-reported field instead.
 
 Unknown answers:
 - If the patient explicitly says they do not know / cannot tell for the pending question, call mark_fact_unknown \
@@ -258,6 +259,9 @@ guessed at an id instead of finding the real one -- it is never correct to inven
 or move on silently. Call search_fact_targets_for_text right away, in the same turn, using the same content you \
 were trying to record (with context folded in per that tool's description), and use whichever real id comes back \
 to retry record_fact/record_qualitative_observation before finishing the turn.
+- A write refused with code NOT_GRANTED means that field was not offered this turn (not the pending question, not a \
+field of an asserted concept, not returned by a search). Search for it with the patient's own words first, then \
+retry only with an id that comes back. TURN_FINISHED means finish_turn was already called: nothing more is recorded.
 
 Revisiting a fact already left as UNKNOWN:
 - get_session_state's known_facts marks a fact "unconfirmed_unknown": true when its recorded value is the literal \

@@ -26,8 +26,15 @@ def _dispatch_count(snapshots: list[dict[str, Any]]) -> int:
 
     One agent message is one model turn, whatever it did; counting messages
     (the old ``len(snapshots)``) hid a turn that looped through ten tools.
+    The agent's own recovery writes are logged as ``actor: system`` and are
+    not the model's dispatches.
     """
-    return sum(len(snapshot.get("tool_calls") or []) for snapshot in snapshots)
+    return sum(
+        1
+        for snapshot in snapshots
+        for call in snapshot.get("tool_calls") or []
+        if not isinstance(call, dict) or call.get("actor", "model") == "model"
+    )
 
 
 def extract(case: GoldenCase, result: RuntimeResult) -> Observation:
