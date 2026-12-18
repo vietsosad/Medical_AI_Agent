@@ -177,6 +177,20 @@ def test_guidance_is_conditional_and_points_at_115() -> None:
     assert signal.label in text
 
 
+@pytest.mark.parametrize("message", ["con tôi ngất xỉu", "tôi muốn tự tử"])
+def test_guidance_only_says_the_case_was_flagged_once_the_flag_is_recorded(message: str) -> None:
+    signal = screen_patient_message(message)
+    assert signal is not None
+
+    recorded = emergency_guidance(signal)
+    unrecorded = emergency_guidance(signal, handoff_recorded=False)
+
+    # The instruction to act never depends on the database; the handoff claim does.
+    assert "115" in recorded and "115" in unrecorded
+    assert "đã được đánh dấu" in recorded and "đã được đánh dấu" not in unrecorded
+    assert "chưa xác nhận" in unrecorded
+
+
 # -- scope is per clause, never per message (plan P0-01) -----------------------
 
 

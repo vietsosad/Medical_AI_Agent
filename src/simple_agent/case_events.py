@@ -34,7 +34,10 @@ ActorType = Literal["PATIENT", "NURSE", "SYSTEM"]
 CASE_FLAGGED = "CASE_FLAGGED"
 """The deterministic emergency screen raised "cần xem ngay" (no ESI implied)."""
 MODEL_FALLBACK_SERVED = "MODEL_FALLBACK_SERVED"
-"""The model failed or timed out on a flagged turn; the fixed safety reply was served."""
+"""The model failed or timed out on a flagged turn; the fixed safety reply was served.
+
+No longer written: since ADR-0002 a flagged turn never calls the model. Kept
+so the timelines of older cases still read."""
 AI_PROPOSAL_RECORDED = "AI_PROPOSAL_RECORDED"
 """The agent ended the interview with one proven ESI proposal (status PROPOSED)."""
 INSUFFICIENT_EVIDENCE_RECORDED = "INSUFFICIENT_EVIDENCE_RECORDED"

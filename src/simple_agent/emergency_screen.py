@@ -4,14 +4,18 @@ Without it the live path only noticed "con tôi ngất xỉu" or "nôn ra máu" 
 Phase A happened to extract the right fact -- and noticed nothing at all
 while OpenAI was down, because then no turn ran.
 
-What a hit does, and does not do (decided 27/10/2026, plan Q3):
-- it DOES put a fixed, conditional "call 115" instruction in front of the
-  patient and flag the case so it reaches the nurse queue at once, still
-  ACTIVE, ahead of everything else;
-- it does NOT assign an ESI, lock the chat, or end the interview. A phrase is
-  a reason for a human to look now, not a triage level -- the engineering
-  contract forbids ``keyword -> ESI``, and an alarm that ends the
-  conversation on two words is one patients learn to ignore.
+What a hit does, and does not do (ADR-0002, 17/12/2026, which replaces the
+27/10/2026 decision to keep the interview going):
+- it DOES answer at once with a fixed, conditional "call 115" instruction --
+  no model call, so a slow or failed model cannot delay it -- and flag the
+  case so it reaches the nurse queue ahead of everything else;
+- it DOES hold the AI interview for that case: no further model questions,
+  which could keep a patient typing instead of calling. The patient can still
+  write; each message is screened, recorded for staff and acknowledged with a
+  fixed reply;
+- it does NOT assign an ESI or lock the chat. A phrase is a reason for a
+  human to look now, not a triage level -- the engineering contract forbids
+  ``keyword -> ESI``.
 
 Matching is built to stay quiet on look-alikes: accented patterns run on the
 text as typed; folded (diacritic-free) patterns run too, for patients who type
@@ -474,16 +478,24 @@ def screen_patient_message(message: str) -> EmergencySignal | None:
     return None
 
 
-def emergency_guidance(signal: EmergencySignal) -> str:
-    """Fixed patient-facing text for a screen hit -- never sent to a model."""
+def emergency_guidance(signal: EmergencySignal, *, handoff_recorded: bool = True) -> str:
+    """Fixed patient-facing text for a screen hit -- never sent to a model.
+
+    The instruction to act comes first and never depends on the database. The
+    sentence saying the case was flagged for staff is only true once the flag
+    is committed (plan §7.2, Mẫu A): with ``handoff_recorded=False`` the text
+    says instead that the handoff is not confirmed, so nobody waits on it.
+    """
     if signal.kind == "SELF_HARM":
-        return (
+        instruction = (
             "Mình rất tiếc vì bạn đang phải trải qua điều này. Nếu bạn đang nghĩ tới việc làm hại bản thân, "
-            "hãy gọi 115 ngay hoặc nói với một người đang ở gần bạn. "
-            "Ca của bạn đã được đánh dấu để nhân viên y tế xem trước."
+            "hãy gọi 115 ngay hoặc nói với một người đang ở gần bạn."
         )
-    return (
-        f"Lưu ý an toàn: bạn có nhắc tới {signal.label}. Nếu tình trạng này đang hoặc vừa xảy ra, "
-        "hãy gọi cấp cứu 115 ngay, đừng chờ trả lời hết các câu hỏi. "
-        "Ca của bạn đã được đánh dấu để nhân viên y tế xem trước."
-    )
+    else:
+        instruction = (
+            f"Lưu ý an toàn: bạn có nhắc tới {signal.label}. Nếu tình trạng này đang hoặc vừa xảy ra, "
+            "hãy gọi cấp cứu 115 ngay, đừng chờ phản hồi trên ứng dụng."
+        )
+    if handoff_recorded:
+        return f"{instruction} Ca của bạn đã được đánh dấu để nhân viên y tế xem trước."
+    return f"{instruction} Hệ thống chưa xác nhận được việc chuyển ca của bạn tới nhân viên y tế."

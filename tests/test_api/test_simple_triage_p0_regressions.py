@@ -26,6 +26,8 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -34,7 +36,7 @@ import src.api.routes_nurse_simple as routes_nurse_simple
 import src.api.routes_simple_triage as routes_simple_triage
 from src.api.dependencies import get_current_nurse, get_current_patient
 from src.main import app
-from src.models.db_models import SimpleAgentCaseEvent, SimpleAgentChatSession, User
+from src.models.db_models import SimpleAgentCaseEvent, SimpleAgentChatSession, SimpleAgentNurseReview, User
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
 from src.simple_agent.outcome import status_for
 from src.simple_agent.session import Session
@@ -181,7 +183,6 @@ async def _case(maker: async_sessionmaker[AsyncSession], session_id: str) -> Sim
 
 
 @pytest.mark.asyncio
-@open_finding("P0-05")
 async def test_p0_05_a_flagged_opening_answers_without_calling_the_model(client, runtime) -> None:
     response = await client.post("/api/v1/simple-triage/start", json={"message": "con tôi đang co giật"})
 
@@ -193,7 +194,6 @@ async def test_p0_05_a_flagged_opening_answers_without_calling_the_model(client,
 
 
 @pytest.mark.asyncio
-@open_finding("P0-05")
 async def test_p0_05_a_flagged_later_turn_answers_without_calling_the_model(client, runtime) -> None:
     opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau bụng"})
     session_id = opened.json()["session_id"]
@@ -207,7 +207,6 @@ async def test_p0_05_a_flagged_later_turn_answers_without_calling_the_model(clie
 
 
 @pytest.mark.asyncio
-@open_finding("P0-05")
 async def test_p0_05_a_message_to_staff_goes_through_the_emergency_screen(client, runtime, maker) -> None:
     runtime.next_result = _turn("RETURN_INCOMPLETE")
     opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau họng"})
@@ -225,6 +224,174 @@ async def test_p0_05_a_message_to_staff_goes_through_the_emergency_screen(client
     assert "115" in (body.get("safety_message") or "")
     assert (await _case(maker, session_id)).attention_required is True
     assert "CASE_FLAGGED" in await _events(maker, session_id)
+    assert (body["message_recorded"], body["handoff_confirmed"]) == (True, True)
+
+    retried = await client.post(
+        f"/api/v1/simple-triage/chat/{session_id}/message-to-staff",
+        json={"content": "Con tôi đang co giật", "client_message_id": "staff-0001-seizure"},
+    )
+    assert retried.status_code == 201
+    assert retried.json()["safety_message"] == body["safety_message"]
+    assert (await _events(maker, session_id)).count("CASE_FLAGGED") == 1
+
+
+@pytest.mark.asyncio
+async def test_p0_05_an_ordinary_message_to_staff_is_unchanged(client, runtime, maker) -> None:
+    runtime.next_result = _turn("RETURN_INCOMPLETE")
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau họng"})
+    session_id = opened.json()["session_id"]
+
+    sent = await client.post(
+        f"/api/v1/simple-triage/chat/{session_id}/message-to-staff",
+        json={"content": "Tôi đã đỡ hơn một chút", "client_message_id": "staff-0002-better"},
+    )
+
+    assert sent.status_code == 201
+    body = sent.json()
+    assert (body["safety_alert"], body["safety_message"], body["message_recorded"]) == (None, None, True)
+    assert (await _case(maker, session_id)).attention_required is False
+
+
+@pytest.mark.asyncio
+async def test_p0_05_a_flagged_message_to_staff_that_cannot_be_delivered_still_gets_the_guidance(
+    client, runtime, maker
+) -> None:
+    interviewing = (await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau bụng"})).json()
+    runtime.next_result = _turn("RETURN_INCOMPLETE")
+    closed = (await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau họng"})).json()
+    await _set_review(maker, closed["session_id"], review_status="HANDED_OFF")
+
+    replies = [
+        await client.post(
+            f"/api/v1/simple-triage/chat/{case['session_id']}/message-to-staff",
+            json={"content": "Con tôi đang co giật", "client_message_id": f"staff-{index}-seizure"},
+        )
+        for index, case in enumerate((interviewing, closed))
+    ]
+
+    for reply in replies:
+        assert reply.status_code == 200
+        body = reply.json()
+        assert body["safety_alert"]["rule_id"] == "SA_SCREEN_SEIZURE_V1" and "115" in body["safety_message"]
+        assert (body["message_recorded"], body["handoff_confirmed"]) == (False, False)
+        assert "đã được đánh dấu" not in body["safety_message"]
+    assert "đóng lại" in replies[1].json()["safety_message"]
+    for case in (interviewing, closed):
+        assert "CASE_FLAGGED" not in await _events(maker, case["session_id"])
+
+
+async def _set_review(maker: async_sessionmaker[AsyncSession], session_id: str, **values: Any) -> None:
+    async with maker() as session:
+        await session.execute(
+            update(SimpleAgentNurseReview).where(SimpleAgentNurseReview.session_id == session_id).values(**values)
+        )
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_p0_05_the_interview_of_a_flagged_case_is_held_and_says_where_the_case_is(client, runtime, maker) -> None:
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "con tôi ngất xỉu"})
+    session_id = opened.json()["session_id"]
+    assert "tạm dừng các câu hỏi" in opened.json()["message"]
+
+    async def _say(text: str) -> dict[str, Any]:
+        response = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": text})
+        assert response.status_code == 200
+        return response.json()
+
+    queued = await _say("cháu 5 tuổi")
+    acknowledged = await client.post(f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert")
+    assert acknowledged.status_code == 200
+    seen = await _say("cháu vẫn mệt")
+    version = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["case_version"]
+    claimed = await client.post(
+        f"/api/v1/nurse-simple/cases/{session_id}/claim", json={"version": version, "action": "CLAIM"}
+    )
+    assert claimed.status_code == 200
+    taken = await _say("cháu đã tỉnh hơn")
+
+    # Never a model question while the alert stands; each reply says truthfully where the case is.
+    assert runtime.calls == 0
+    assert {reply["decision"]["reason"] for reply in (queued, seen, taken)} == {"INTERVIEW_HELD_FOR_STAFF"}
+    assert "đang chờ điều dưỡng trực tiếp nhận" in queued["message"]
+    assert "đã thấy cảnh báo" in seen["message"]
+    assert "đã nhận ca" in taken["message"]
+    assert all("115" in reply["message"] and "safety_alert" not in reply["decision"] for reply in (queued, seen, taken))
+    assert (await _case(maker, session_id)).turn_count == 4
+
+
+@pytest.mark.asyncio
+async def test_p0_05_a_database_outage_still_shows_the_guidance_and_confirms_nothing(
+    client, runtime, maker, monkeypatch
+) -> None:
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau bụng"})
+    session_id = opened.json()["session_id"]
+
+    async def _database_down() -> AsyncIterator[AsyncSession]:
+        async with maker() as session:
+
+            async def _fail() -> None:
+                raise OperationalError("COMMIT", {}, ConnectionError("database is down"))
+
+            monkeypatch.setattr(session, "commit", _fail)
+            yield session
+
+    app.dependency_overrides[get_async_session] = _database_down
+    flagged_start = await client.post("/api/v1/simple-triage/start", json={"message": "con tôi đang co giật"})
+    flagged_turn = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "mẹ tôi vừa nôn ra máu"})
+
+    for response, expected_id in ((flagged_start, None), (flagged_turn, session_id)):
+        assert response.status_code == 200
+        body = response.json()
+        assert body["session_id"] == expected_id
+        assert body["message"].startswith("Lưu ý an toàn") and "115" in body["message"]
+        # Only a committed flag may be called a handoff.
+        assert "chưa xác nhận" in body["message"] and "đã được đánh dấu" not in body["message"]
+        decision = body["decision"]
+        assert (decision["handoff_confirmed"], decision["turn_recorded"], decision["degraded"]) == (False, False, True)
+    assert runtime.calls == 1  # the unflagged opening, before the outage
+    assert await _events(maker, session_id) == []
+
+    # An unflagged message is not dressed up as an alert: the outage stays an error.
+    with pytest.raises(OperationalError):
+        await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau họng"})
+
+
+@pytest.mark.asyncio
+async def test_p0_05_a_flagged_message_after_the_interview_still_reaches_staff(client, runtime, maker) -> None:
+    runtime.next_result = _turn("RETURN_INCOMPLETE")
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau họng"})
+    session_id = opened.json()["session_id"]
+
+    benign = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "còn hơi ho"})
+    flagged = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "tôi vừa ngất xỉu"})
+
+    assert benign.status_code == 400
+    assert flagged.status_code == 200
+    body = flagged.json()
+    assert body["message"].startswith("Lưu ý an toàn")
+    assert (body["decision"]["handoff_confirmed"], body["decision"]["turn_recorded"]) == (True, True)
+    case = await _case(maker, session_id)
+    assert case.attention_required is True and case.status == "COMPLETED"
+    assert "CASE_FLAGGED" in await _events(maker, session_id)
+
+
+@pytest.mark.asyncio
+async def test_p0_05_a_closed_case_gives_the_guidance_without_claiming_a_handoff(client, runtime, maker) -> None:
+    runtime.next_result = _turn("RETURN_INCOMPLETE")
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau họng"})
+    session_id = opened.json()["session_id"]
+    await _set_review(maker, session_id, review_status="HANDED_OFF")
+
+    flagged = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "tôi vừa ngất xỉu"})
+
+    assert flagged.status_code == 200
+    body = flagged.json()
+    assert "115" in body["message"] and "đóng lại" in body["message"]
+    assert "đã được đánh dấu" not in body["message"]
+    assert (body["decision"]["handoff_confirmed"], body["decision"]["turn_recorded"]) == (False, False)
+    assert "CASE_FLAGGED" not in await _events(maker, session_id)
+    assert (await _case(maker, session_id)).attention_required is False
 
 
 # -- P0-06: only a proven level is recorded as a proposal ---------------------

@@ -1,7 +1,8 @@
 """Phase-1 acceptance tests of the roadmap (docs/MEDTRIAGE_PRODUCT_ROADMAP.md §4).
 
-- a flagged opening is committed and announced before the model is called;
-- a hung or failed model still yields the reviewed 115 reply and a queue entry;
+- a flagged opening is committed and announced without calling the model, so
+  a hung or failed model cannot delay the 115 reply or the queue entry
+  (ADR-0002); later messages on the case are recorded for staff;
 - a retried message (same client_message_id) never creates a second case/turn;
 - of two nurses acting on the same case version, exactly one succeeds;
 - queue reads never write; filtering/sorting/paging happen in SQL;
@@ -185,70 +186,70 @@ def _start(message: str, client_message_id: str | None = None) -> dict[str, Any]
 
 
 @pytest.mark.asyncio
-async def test_a_flagged_opening_is_committed_and_announced_before_the_model_runs(client, runtime, db_path) -> None:
-    observed: dict[str, Any] = {}
-
+async def test_a_flagged_opening_is_committed_and_announced_without_the_model(client, runtime, db_path) -> None:
     async with get_event_bus().subscribe([SIMPLE_STAFF_QUEUE_TOPIC]) as staff_feed:
-
-        def _inspect_while_model_runs(session_id: str) -> None:
-            # A separate connection sees only what is already COMMITTED.
-            with sqlite3.connect(db_path) as raw:
-                observed["case"] = raw.execute(
-                    "SELECT attention_required, turn_count FROM simple_agent_chat_sessions WHERE session_id = ?",
-                    (session_id,),
-                ).fetchone()
-                observed["review"] = raw.execute(
-                    "SELECT review_status FROM simple_agent_nurse_reviews WHERE session_id = ?", (session_id,)
-                ).fetchone()
-                observed["opening"] = raw.execute(
-                    "SELECT sender FROM simple_agent_chat_messages WHERE session_id = ?", (session_id,)
-                ).fetchall()
-                observed["events"] = raw.execute(
-                    "SELECT event_type FROM simple_agent_case_events WHERE session_id = ?", (session_id,)
-                ).fetchall()
-            observed["announced"] = staff_feed.qsize()
-
-        runtime.on_turn = _inspect_while_model_runs
-        response = await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "open-before-model"))
+        response = await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "open-no-model"))
+        announced = staff_feed.qsize()
 
     assert response.status_code == 200
-    assert observed["case"] == (1, 0)
-    assert observed["review"] == ("WAITING_REVIEW",)
-    assert observed["opening"] == [("PATIENT",)]
-    assert observed["events"] == [("CASE_FLAGGED",)]
-    assert observed["announced"] >= 1
+    session_id = response.json()["session_id"]
+    # A separate connection sees only what is COMMITTED: all of it, at once.
+    with sqlite3.connect(db_path) as raw:
+        case = raw.execute(
+            "SELECT attention_required, turn_count FROM simple_agent_chat_sessions WHERE session_id = ?", (session_id,)
+        ).fetchone()
+        review = raw.execute(
+            "SELECT review_status FROM simple_agent_nurse_reviews WHERE session_id = ?", (session_id,)
+        ).fetchone()
+        senders = raw.execute(
+            "SELECT sender FROM simple_agent_chat_messages WHERE session_id = ? ORDER BY turn_index, created_at",
+            (session_id,),
+        ).fetchall()
+        events = raw.execute(
+            "SELECT event_type FROM simple_agent_case_events WHERE session_id = ?", (session_id,)
+        ).fetchall()
+    assert case == (1, 1)
+    assert review == ("WAITING_REVIEW",)
+    assert senders == [("PATIENT",), ("AGENT",)]
+    assert events == [("CASE_FLAGGED",)]
+    assert announced >= 1
+    assert runtime.calls == 0
 
 
 @pytest.mark.asyncio
-async def test_a_hung_model_on_a_flagged_opening_times_out_into_the_safety_reply(client, runtime, maker) -> None:
+async def test_a_hung_model_cannot_delay_a_flagged_opening(client, runtime, maker) -> None:
+    runtime.delay = 30.0
     runtime.error = SimpleAgentTurnTimeoutError("turn exceeded 60s")
 
-    response = await client.post("/api/v1/simple-triage/start", json=_start("mẹ tôi co giật", "open-timeout-0001"))
+    response = await asyncio.wait_for(
+        client.post("/api/v1/simple-triage/start", json=_start("mẹ tôi co giật", "open-timeout-0001")), timeout=5
+    )
 
     assert response.status_code == 200
     body = response.json()
-    assert body["decision"]["reason"] == "MODEL_TIMEOUT_SAFETY_FALLBACK"
+    assert body["decision"]["reason"] == "EMERGENCY_SCREEN_ALERT"
     assert body["decision"]["safety_alert"]["rule_id"] == "SA_SCREEN_SEIZURE_V1"
-    assert "đang chờ người nhận" in body["message"]
-    assert await _events(maker, body["session_id"]) == ["CASE_FLAGGED", "MODEL_FALLBACK_SERVED"]
+    assert await _events(maker, body["session_id"]) == ["CASE_FLAGGED"]
+    assert runtime.calls == 0
 
 
 @pytest.mark.asyncio
-async def test_the_conversation_continues_after_a_safety_fallback(client, runtime) -> None:
-    runtime.error = RuntimeError("provider down")
+async def test_later_messages_on_a_flagged_case_are_recorded_for_staff(client, runtime) -> None:
     opened = await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "open-then-continue"))
     session_id = opened.json()["session_id"]
 
-    runtime.error = None
-    runtime.next_result = _turn()
-    follow_up = await client.post(
-        f"/api/v1/simple-triage/chat/{session_id}", json={"message": "cháu 5 tuổi", "client_message_id": "turn-1-age"}
-    )
+    later = {"message": "cháu 5 tuổi", "client_message_id": "turn-1-age"}
+    held = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json=later)
+    retried = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json=later)
 
-    assert follow_up.status_code == 200
+    assert held.status_code == retried.status_code == 200
+    assert held.json()["decision"]["reason"] == "INTERVIEW_HELD_FOR_STAFF"
+    assert "đã được ghi lại cho nhân viên y tế" in held.json()["message"]
+    assert retried.json()["replayed"] is True and retried.json()["message"] == held.json()["message"]
     detail = (await client.get(f"/api/v1/simple-triage/sessions/{session_id}")).json()
     assert detail["turn_count"] == 2
     assert [m["turn_index"] for m in detail["messages"]] == [0, 0, 1, 1]
+    assert runtime.calls == 0
 
 
 # -- P0: a retry is never a second case or a second turn ------------------------
