@@ -46,12 +46,17 @@ from .deepagent_understanding import (
 from .decision import (
     MAX_ASKED_FACTS_PER_SESSION,
     MIN_ATOM_RELEVANCE_SCORE_FOR_PROACTIVE_ASK,
+    MODEL_ESTIMATE,
+    RESOURCE_COUNT_FACT_ID,
     STALE_QUESTION_LIMIT,
     atom_status,
+    decision_facts,
     describe_satisfied_branch,
+    estimated_fact_ids,
     evaluate_atoms,
     gate_satisfied,
     rank_question_targets,
+    reported_facts,
     retrieve_atoms_scored,
 )
 from .output_guard import guard_patient_text
@@ -449,6 +454,7 @@ class SimpleTriageAgent:
         confirmation_classifier: Callable[[str], bool] | None = None,
         preask_checker: Callable[[dict[str, Any], list[dict[str, str]]], Any | None] | None = None,
         enable_preask_check: bool = False,
+        allow_resource_estimate_for_esi: bool = False,
     ) -> None:
         # ``corpus``, when given, skips file loading entirely -- used by
         # src/agents/simple_agent_runtime/runtime.py to hand in a Corpus
@@ -459,6 +465,10 @@ class SimpleTriageAgent:
         self._understanding_fn = understanding_fn
         self._phraser = phraser
         self._resource_estimator = resource_estimator
+        # The estimate policy (settings.simple_agent_allow_resource_estimate_for_esi):
+        # off, the model's resource estimate is a hypothesis kept for offline
+        # checks and never proves a criterion; on is a simulation-only switch.
+        self._allow_resource_estimate_for_esi = allow_resource_estimate_for_esi
         self._confirmation_classifier = confirmation_classifier
         # Defaults to disabled, unlike every other LLM-call seam above --
         # deliberately not gated by the same "embed a zero vector to make it
@@ -743,21 +753,36 @@ class SimpleTriageAgent:
             return True
         return effective_sex == requires_sex.strip().upper()
 
+    @property
+    def decision_policy(self) -> dict[str, Any]:
+        """The deployment switches that change what a case may be decided on.
+
+        Part of the agent fingerprint: two runs under different policies are
+        not comparable, even on the same code.
+        """
+        return {"allow_resource_estimate_for_esi": self._allow_resource_estimate_for_esi}
+
     def _confirmation_context(self, session: Session) -> dict[str, Any]:
         return {
             "recorded_concepts": [self.corpus.concept_by_id[c]["canonical_name"] for c in sorted(session.concepts)],
             "recorded_facts": [
                 {"name": self.corpus.fact_by_id[fid]["name"], "value": value}
-                for fid, value in session.facts.items()
+                for fid, value in reported_facts(session, self.corpus).items()
             ],
             "subject": self._subject_context(session),
         }
 
     def _estimate_resource_count(self, session: Session) -> int | None:
+        """The model's resource estimate, or None.
+
+        A failed call is no estimate, not a failed turn: in the strict policy
+        the estimate decides nothing, and in the simulation policy a case
+        without one goes to the nurse like any other without a count.
+        """
         concepts = [self.corpus.concept_by_id[c]["canonical_name"] for c in sorted(session.concepts)]
         recorded_facts = [
             {"name": self.corpus.fact_by_id[fid]["name"], "value": value}
-            for fid, value in session.facts.items()
+            for fid, value in reported_facts(session, self.corpus).items()
         ]
         qualitative_observations = [
             {"name": self.corpus.fact_by_id[fid]["name"], "observation": text}
@@ -771,19 +796,23 @@ class SimpleTriageAgent:
                 "qualitative_observation_count": len(qualitative_observations),
             },
         ) as resource_span:
-            if self._resource_estimator:
-                estimate = self._resource_estimator(
-                    concepts,
-                    recorded_facts,
-                    qualitative_observations,
-                )
-            else:
-                estimate = estimate_resource_count(
-                    self._client_or_raise(),
-                    concepts=concepts,
-                    recorded_facts=recorded_facts,
-                    qualitative_observations=qualitative_observations,
-                )
+            try:
+                if self._resource_estimator:
+                    estimate = self._resource_estimator(
+                        concepts,
+                        recorded_facts,
+                        qualitative_observations,
+                    )
+                else:
+                    estimate = estimate_resource_count(
+                        self._client_or_raise(),
+                        concepts=concepts,
+                        recorded_facts=recorded_facts,
+                        qualitative_observations=qualitative_observations,
+                    )
+            except Exception as exc:  # noqa: BLE001 -- optional step, see docstring
+                logger.warning("resource_count estimate unavailable: %s", type(exc).__name__)
+                estimate = None
             finish_trace_span(
                 resource_span,
                 {"estimate_available": estimate is not None},
@@ -981,7 +1010,7 @@ class SimpleTriageAgent:
         ) as evaluation_span:
             supported, atom_missing, _excluded = evaluate_atoms(
                 atoms,
-                session.facts,
+                decision_facts(session, self.corpus),
             )
             finish_trace_span(
                 evaluation_span,
@@ -1050,9 +1079,10 @@ class SimpleTriageAgent:
             # untouched, so a low-confidence atom still counts fully if the
             # patient volunteers the fact some other way.
             confidently_missing: set[str] = set()
+            known = decision_facts(session, self.corpus)
             for atom_id in retrieved_atom_ids:
                 atom = self.corpus.atom_by_id[atom_id]
-                contradicted, unmet = atom_status(atom, session.facts)
+                contradicted, unmet = atom_status(atom, known)
                 if contradicted or not unmet:
                     continue
                 score = session.atom_relevance_score.get(atom["atom_id"])
@@ -1117,7 +1147,7 @@ class SimpleTriageAgent:
             # A fact the pre-ask check just recorded can complete a decisive
             # ESI 1/2 criterion. Settle it this turn, as the early stop above
             # would have, instead of asking one more question first.
-            supported, atom_missing, _excluded = evaluate_atoms(atoms, session.facts)
+            supported, atom_missing, _excluded = evaluate_atoms(atoms, decision_facts(session, self.corpus))
             if any(atom.get("decision_effect", {}).get("candidate_esi") in (1, 2) for atom in supported):
                 decisive_match = True
                 askable, ranked = [], []
@@ -1300,41 +1330,34 @@ class SimpleTriageAgent:
 
         session.confirmation_offered = False
 
-        # Nearly every ESI 3/4/5 (D_RESOURCE_PREDICTION) atom needs
-        # fact_target:resource_count, but it is CLINICIAN_ONLY -- never asked
-        # of the patient -- and protocol_atoms.jsonl now marks it non-required
-        # there so an unresolved value no longer blocks a match outright (see
-        # data/siu/MULTI_TURN_PROBE_FINDINGS.md). That alone can still leave
-        # several adjacent ESI levels simultaneously "supported" with none
-        # ruled out. Only attempt to narrow that down when some retrieved atom
-        # actually names this fact at all (_references_fact -- atom_missing
-        # can't tell us this any more, precisely because required=false stops
-        # it from ever being "missing") -- never for a purely ESI 1/2 decisive
-        # match, whose atoms don't reference it -- and only once per session
-        # (resource_count_estimated guard), right here where every
-        # patient-answerable question is already resolved and confirmed, i.e.
-        # exactly when there is enough recorded context for the estimate to
-        # be worth trusting.
-        # Resource count only separates ESI 3/4/5, so a decisive ESI 1/2
-        # match must not wait on (or fail with) this LLM call -- `atoms` also
-        # holds the generic fallback atoms, which do reference resource_count.
+        # Every ESI 3-5 (D_RESOURCE_PREDICTION) criterion needs
+        # fact_target:resource_count, a CLINICIAN_ONLY field nobody in the
+        # pilot may write (plan P0-04). The model estimates it once, here,
+        # where every patient-answerable question is resolved and confirmed,
+        # and the estimate is kept as a hypothesis apart from the patient's
+        # facts. Under the strict policy (the default) it proves nothing: an
+        # ESI 3-5 case without an authoritative count goes to the nurse as
+        # insufficient evidence. Only the simulation policy lets it stand in,
+        # recorded on the session and labelled MODEL_ESTIMATE wherever it
+        # shows. A decisive ESI 1/2 match neither waits on nor fails with this
+        # call, and it is skipped when no criterion in play names the count
+        # (`atoms` also holds the generic fallback atoms, which do).
         if (
             not decisive_match
-            and "fact_target:resource_count" not in session.facts
             and not session.resource_count_estimated
-            and any(_references_fact(atom, "fact_target:resource_count") for atom in atoms)
+            and any(_references_fact(atom, RESOURCE_COUNT_FACT_ID) for atom in atoms)
         ):
             session.resource_count_estimated = True
-            estimated = self._estimate_resource_count(session)
-            if estimated is not None:
-                session.facts["fact_target:resource_count"] = estimated
+            session.resource_count_hypothesis = self._estimate_resource_count(session)
+            if session.resource_count_hypothesis is not None and self._allow_resource_estimate_for_esi:
+                session.resource_count_hypothesis_used = True
                 with trace_span(
                     "simple_agent.phase_b_reevaluate_after_resource_estimate",
                     inputs={"atom_count": len(atoms)},
                 ) as reevaluation_span:
                     supported, atom_missing, _excluded = evaluate_atoms(
                         atoms,
-                        session.facts,
+                        decision_facts(session, self.corpus),
                     )
                     finish_trace_span(
                         reevaluation_span,
@@ -1387,6 +1410,8 @@ class SimpleTriageAgent:
             # narrowing applied to SBAR's citations, see sbar.py's
             # _citation_entries docstring for the fuller rationale.
             top_level = matched_esi_levels[0] if matched_esi_levels else None
+            proof_facts = decision_facts(session, self.corpus)
+            estimated = estimated_fact_ids(session)
             matched_atoms = [
                 {
                     "atom_id": atom["atom_id"],
@@ -1400,8 +1425,17 @@ class SimpleTriageAgent:
                     # Which specific requirement(s) the patient's own reported
                     # facts satisfied, e.g. "Mức độ đau (>= 8): 9" -- not just
                     # the atom's static English sentence above. See
-                    # decision.py's describe_satisfied_branch docstring.
-                    "satisfied_requirements": describe_satisfied_branch(atom, session.facts, self.corpus),
+                    # decision.py's describe_satisfied_branch docstring. The
+                    # patient's card reads "bạn báo cáo" before each value, so
+                    # a condition proven by the model's estimate (simulation
+                    # policy only) stays out; staff views show it, labelled.
+                    "satisfied_requirements": [
+                        requirement
+                        for requirement in describe_satisfied_branch(
+                            atom, proof_facts, self.corpus, estimated=estimated
+                        )
+                        if requirement["origin"] != MODEL_ESTIMATE
+                    ],
                 }
                 for atom in supported
                 if top_level is None or atom.get("decision_effect", {}).get("candidate_esi") == top_level

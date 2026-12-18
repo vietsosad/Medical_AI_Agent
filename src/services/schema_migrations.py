@@ -167,10 +167,27 @@ async def _m0003_backfill_pilot_queue(conn: AsyncConnection, dialect: str) -> No
         )
 
 
+_RESOURCE_HYPOTHESIS_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("resource_count_hypothesis", "INTEGER"),
+    ("resource_count_hypothesis_used", "BOOLEAN"),
+)
+
+
+async def _m0004_resource_count_hypothesis(conn: AsyncConnection, dialect: str) -> None:
+    """Keep the model's resource estimate apart from the patient's facts (plan P0-04).
+
+    Purely additive. An estimate an older row wrote into ``facts`` is left
+    where it is: decisions and handoffs ignore clinician-only values found
+    there, and no provenance is invented for it.
+    """
+    await add_columns(conn, dialect, "simple_agent_sessions", _RESOURCE_HYPOTHESIS_COLUMNS)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration("0001", "baseline additive columns (pre-versioning boot ALTERs)", _m0001_baseline_additive_columns),
     Migration("0002", "pilot reliability: idempotency, corpus provenance, alert ack", _m0002_pilot_reliability),
     Migration("0003", "backfill pilot queue: ai_proposed_esi + review rows", _m0003_backfill_pilot_queue),
+    Migration("0004", "resource count hypothesis kept apart from patient facts", _m0004_resource_count_hypothesis),
 )
 SCHEMA_HEAD: str = MIGRATIONS[-1].version
 

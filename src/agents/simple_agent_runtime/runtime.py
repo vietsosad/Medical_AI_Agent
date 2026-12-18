@@ -49,9 +49,16 @@ class SimpleAgentRuntime:
     @classmethod
     async def create(cls) -> SimpleAgentRuntime:
         """Build the runtime, loading the corpus from Postgres off the event loop."""
-        allowed_scopes = parse_allowed_scopes(get_settings().simple_agent_allowed_authority_scopes)
+        settings = get_settings()
+        allowed_scopes = parse_allowed_scopes(settings.simple_agent_allowed_authority_scopes)
         corpus = await asyncio.to_thread(load_corpus_from_postgres, sync_engine, allowed_scopes)
-        return cls(SimpleTriageAgent(corpus=corpus, enable_preask_check=True))
+        return cls(
+            SimpleTriageAgent(
+                corpus=corpus,
+                enable_preask_check=True,
+                allow_resource_estimate_for_esi=settings.simple_agent_allow_resource_estimate_for_esi,
+            )
+        )
 
     async def _turn_lock(self, session_id: str) -> asyncio.Lock:
         async with self._lock:
@@ -110,6 +117,11 @@ class SimpleAgentRuntime:
                         raise
                     finish_trace_span(turn_span, summarize_turn_result(result))
                     return result
+
+    @property
+    def decision_policy(self) -> dict[str, Any]:
+        """The deployment switches this runtime's agent decides cases under."""
+        return self._agent.decision_policy
 
     @property
     def corpus(self) -> Any:

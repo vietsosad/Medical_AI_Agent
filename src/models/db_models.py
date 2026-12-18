@@ -747,6 +747,11 @@ class SimpleAgentSessionRecord(SQLModel, table=True):
     stale_question_streak: int = Field(default=0)
     confirmation_offered: bool = Field(default=False)
     resource_count_estimated: bool = Field(default=False)
+    # Added by migration 0004 (plan P0-04): the model's resource estimate, kept
+    # apart from the patient's facts, and whether the estimate policy let it
+    # decide this case. Nullable: an older row reads as "no estimate kept".
+    resource_count_hypothesis: int | None = Field(default=None)
+    resource_count_hypothesis_used: bool | None = Field(default=None)
 
     history: list[list[str]] = Field(default_factory=list, sa_column=Column("history", JSON))
     tool_log_tail: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column("tool_log_tail", JSON))

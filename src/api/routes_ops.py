@@ -118,7 +118,7 @@ async def readiness(response: Response) -> ReadinessDTO:
             checks.append(ReadinessCheckDTO(name="simple_agent_corpus", status="fail", detail="corpus has no release fingerprint"))
         else:
             corpus_release = CorpusReleaseDTO(**{k: v for k, v in release.as_dict().items() if k != "loaded_at"})
-            fingerprint = AgentFingerprintDTO(**agent_fingerprint(release))
+            fingerprint = AgentFingerprintDTO(**agent_fingerprint(release, policy=runtime.decision_policy))
             checks.append(ReadinessCheckDTO(name="simple_agent_corpus", status="ok", detail=release.release_id))
     else:
         checks.append(ReadinessCheckDTO(name="simple_agent_corpus", status="skipped", detail="SIMPLE_AGENT_ENABLED=false"))

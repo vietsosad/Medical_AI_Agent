@@ -45,7 +45,15 @@ from __future__ import annotations
 from typing import Any
 
 from .corpus import Corpus
-from .decision import atom_status, describe_satisfied_branch
+from .decision import (
+    RESOURCE_COUNT_FACT_ID,
+    atom_status,
+    decision_facts,
+    describe_satisfied_branch,
+    estimated_fact_ids,
+    is_clinician_only,
+    reported_facts,
+)
 from .session import Session
 
 __all__ = ["build_simple_agent_sbar"]
@@ -65,12 +73,14 @@ def _citation_entries(corpus: Corpus, session: Session, matched_esi_levels: list
     (``matched_esi_levels`` empty) keeps the full unnarrowed list.
     """
     top_level = min(matched_esi_levels) if matched_esi_levels else None
+    facts = decision_facts(session, corpus)
+    estimated = estimated_fact_ids(session)
     entries: list[dict[str, Any]] = []
     for atom_id in session.seen_atom_ids:
         atom = corpus.atom_by_id.get(atom_id)
         if atom is None:
             continue
-        contradicted, unmet = atom_status(atom, session.facts)
+        contradicted, unmet = atom_status(atom, facts)
         status = "CONTRADICTED" if contradicted else ("MISSING_INFO" if unmet else "SATISFIED")
         if top_level is not None and (status != "SATISFIED" or atom.get("decision_effect", {}).get("candidate_esi") != top_level):
             continue
@@ -83,7 +93,7 @@ def _citation_entries(corpus: Corpus, session: Session, matched_esi_levels: list
                 "authority_scope": atom.get("authority_scope"),
                 "status": status,
                 "satisfied_requirements": (
-                    describe_satisfied_branch(atom, session.facts, corpus) if status == "SATISFIED" else []
+                    describe_satisfied_branch(atom, facts, corpus, estimated=estimated) if status == "SATISFIED" else []
                 ),
             }
         )
@@ -99,6 +109,11 @@ def _subject_phrase(session: Session) -> str:
 
 def _concept_names(corpus: Corpus, concept_ids: list[str]) -> list[str]:
     return [corpus.concept_by_id[c]["canonical_name"] for c in concept_ids if c in corpus.concept_by_id]
+
+
+def _fact_name(corpus: Corpus, fact_id: str) -> str:
+    fact = corpus.fact_by_id.get(fact_id)
+    return fact["name"] if fact else fact_id
 
 
 def _fact_lines(corpus: Corpus, facts: dict[str, Any]) -> list[str]:
@@ -132,13 +147,17 @@ def build_simple_agent_sbar(
         f"Mô tả ban đầu của bệnh nhân: “{initial_message.strip()}”."
     )
 
-    fact_lines = _fact_lines(corpus, session.facts)
+    # What the patient reported, only (plan P0-04): a clinician-only value in
+    # the session is residue nobody was entitled to write, so it is neither a
+    # statement, an observation nor an "unknown" of the patient's.
+    fact_lines = _fact_lines(corpus, reported_facts(session, corpus))
     observation_lines = [
-        f"{corpus.fact_by_id[fid]['name'] if fid in corpus.fact_by_id else fid}: {text}"
+        f"{_fact_name(corpus, fid)}: {text}"
         for fid, text in session.qualitative_observations.items()
+        if not is_clinician_only(corpus, fid)
     ]
     unknown_names = [
-        corpus.fact_by_id[fid]["name"] if fid in corpus.fact_by_id else fid for fid in sorted(session.unknown_facts)
+        _fact_name(corpus, fid) for fid in sorted(session.unknown_facts) if not is_clinician_only(corpus, fid)
     ]
     background_parts = []
     if fact_lines:
@@ -147,6 +166,13 @@ def build_simple_agent_sbar(
         background_parts.append("Quan sát định tính (chưa quy đổi số liệu): " + "; ".join(observation_lines) + ".")
     if unknown_names:
         background_parts.append("Bệnh nhân không xác định được: " + ", ".join(unknown_names) + ".")
+    if estimated_fact_ids(session):
+        # Only when the simulation estimate policy let it decide the case;
+        # otherwise the hypothesis stays out of the handoff entirely.
+        background_parts.append(
+            f"{_fact_name(corpus, RESOURCE_COUNT_FACT_ID)} do AI ước lượng: {session.resource_count_hypothesis} "
+            "(không phải lời khai, nhân viên y tế chưa xác minh; chính sách mô phỏng cho phép dùng để đề xuất)."
+        )
     background = " ".join(background_parts) if background_parts else "Không có thêm dữ liệu nền được ghi nhận."
 
     if matched_esi_levels:

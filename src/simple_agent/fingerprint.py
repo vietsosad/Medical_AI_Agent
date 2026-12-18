@@ -18,6 +18,7 @@ import inspect
 import json
 import os
 import platform
+from collections.abc import Mapping
 from importlib import metadata as importlib_metadata
 from types import ModuleType
 from typing import Any
@@ -68,8 +69,13 @@ def understanding_model() -> str:
     return os.getenv("DEEP_TRIAGE_MODEL", DEFAULT_UNDERSTANDING_MODEL)
 
 
-def agent_fingerprint(release: Any | None) -> dict[str, str]:
-    """Fingerprint of this process's agent build against ``release``."""
+def agent_fingerprint(release: Any | None, *, policy: Mapping[str, Any] | None = None) -> dict[str, str]:
+    """Fingerprint of this process's agent build against ``release``.
+
+    ``policy`` is the deployment's decision switches (the runtime's
+    ``decision_policy``): they change outcomes as surely as the policy
+    source does, so ``policy_sha256`` covers both.
+    """
     prompt_texts = {
         name: value for name, value in vars(prompts).items() if name.endswith("_PROMPT") and isinstance(value, str)
     }
@@ -82,7 +88,12 @@ def agent_fingerprint(release: Any | None) -> dict[str, str]:
             {"probe_patterns": list(skills._PROBE_PATTERNS), "refusal": skills.PROBE_REFUSAL_MESSAGE}
         ),
         "policy_version": DECISION_POLICY_VERSION,
-        "policy_sha256": _sha256({module.__name__: _source(module) for module in _POLICY_MODULES}),
+        "policy_sha256": _sha256(
+            {
+                "modules": {module.__name__: _source(module) for module in _POLICY_MODULES},
+                "switches": dict(policy or {}),
+            }
+        ),
         "model": understanding_model(),
         "embedding_model": EMBEDDING_MODEL,
         "index": getattr(release, "release_id", None) or "unreleased",

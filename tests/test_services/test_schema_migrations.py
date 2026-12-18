@@ -92,6 +92,35 @@ async def test_the_backfill_prepares_legacy_cases_for_a_read_only_queue(engine) 
     assert done.ai_proposed_esi == 2
 
 
+@pytest.mark.asyncio
+async def test_the_resource_hypothesis_columns_reach_a_table_created_before_them(engine) -> None:
+    # A database from before 0004: the engine-state table without the columns,
+    # holding a legacy row whose estimate sits in ``facts``.
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("CREATE TABLE simple_agent_sessions (id VARCHAR PRIMARY KEY, session_id VARCHAR, facts JSON)")
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO simple_agent_sessions (id, session_id, facts) "
+                "VALUES ('r-1', 's-1', '{\"fact_target:resource_count\": 1}')"
+            )
+        )
+        await _m0004(conn)
+        await _m0004(conn)  # idempotent
+        columns = {row[1] for row in (await conn.execute(text("PRAGMA table_info(simple_agent_sessions)"))).fetchall()}
+        row = (await conn.execute(text("SELECT facts, resource_count_hypothesis FROM simple_agent_sessions"))).one()
+
+    assert {"resource_count_hypothesis", "resource_count_hypothesis_used"} <= columns
+    # Additive only: the legacy value is neither moved nor given a provenance.
+    assert row == ('{"fact_target:resource_count": 1}', None)
+
+
+async def _m0004(conn) -> None:
+    step = next(migration.step for migration in MIGRATIONS if migration.version == "0004")
+    await step(conn, "sqlite")
+
+
 # -- readiness -------------------------------------------------------------------
 
 
@@ -151,7 +180,8 @@ async def test_readiness_reports_the_agent_build_it_serves(probe, engine, monkey
         await apply_migrations(conn, "sqlite")
     release = load_corpus_from_sql_bundle().release
     monkeypatch.setattr(routes_ops, "get_settings", lambda: SimpleNamespace(app_env="test", simple_agent_enabled=True))
-    monkeypatch.setattr(routes_ops, "peek_simple_agent_runtime", lambda: SimpleNamespace(corpus_release=release))
+    runtime = SimpleNamespace(corpus_release=release, decision_policy={"allow_resource_estimate_for_esi": False})
+    monkeypatch.setattr(routes_ops, "peek_simple_agent_runtime", lambda: runtime)
 
     response = await probe.get("/health/ready")
 

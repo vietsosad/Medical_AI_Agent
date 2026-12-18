@@ -166,6 +166,8 @@ def _record_to_session_dict(record: SimpleAgentSessionRecord) -> dict[str, Any]:
         "stale_question_streak": record.stale_question_streak,
         "confirmation_offered": record.confirmation_offered,
         "resource_count_estimated": record.resource_count_estimated,
+        "resource_count_hypothesis": record.resource_count_hypothesis,
+        "resource_count_hypothesis_used": bool(record.resource_count_hypothesis_used),
         "history": record.history,
         "tool_log_tail": record.tool_log_tail,
     }

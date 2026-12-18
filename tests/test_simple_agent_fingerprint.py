@@ -46,5 +46,12 @@ def test_the_model_comes_from_the_setting_every_phase_reads(monkeypatch: pytest.
     assert agent_fingerprint(RELEASE)["model"] == fingerprint.DEFAULT_UNDERSTANDING_MODEL
 
 
+def test_the_estimate_policy_changes_only_the_policy_hash() -> None:
+    strict = agent_fingerprint(RELEASE, policy={"allow_resource_estimate_for_esi": False})
+    simulation = agent_fingerprint(RELEASE, policy={"allow_resource_estimate_for_esi": True})
+
+    assert {key for key in FINGERPRINT_KEYS if strict[key] != simulation[key]} == {"policy_sha256"}
+
+
 def test_an_unreleased_corpus_is_named_as_such() -> None:
     assert agent_fingerprint(None)["index"] == "unreleased"

@@ -20,6 +20,12 @@ independently to cross-check the labels:
 - a D-point ESI 3-5 criterion *is* the resource prediction, so its
   ``resource_count`` condition is required even where the corpus marks it
   optional.
+
+What a condition may be proven with (plan P0-04) is ``decision_facts``: what
+the patient reported, never a clinician-only value, and the model's resource
+estimate only where the deployment's estimate policy accepted it for the
+case. Without an authoritative resource count an ESI 3-5 criterion stays
+unproven, and the case goes to the nurse as insufficient evidence.
 """
 
 from __future__ import annotations
@@ -184,6 +190,10 @@ def matches(actual: Any, operator: str, expected: Any) -> bool:
 
 
 RESOURCE_COUNT_FACT_ID = "fact_target:resource_count"
+CLINICIAN_ONLY = "CLINICIAN_ONLY"
+# Where a proven condition's value came from, on every described requirement.
+PATIENT_REPORT = "PATIENT_REPORT"
+MODEL_ESTIMATE = "MODEL_ESTIMATE"
 
 
 def resource_count_is_required(atom: dict[str, Any]) -> bool:
@@ -194,6 +204,43 @@ def resource_count_is_required(atom: dict[str, Any]) -> bool:
         and effect.get("impact") == "ASSIGN_ESI"
         and effect.get("candidate_esi") in {3, 4, 5}
     )
+
+
+def is_clinician_only(corpus: Corpus, fact_id: str) -> bool:
+    return (corpus.fact_by_id.get(fact_id) or {}).get("reporting_style") == CLINICIAN_ONLY
+
+
+def reported_facts(session: Session, corpus: Corpus) -> dict[str, Any]:
+    """What the patient, or whoever speaks for them, actually reported.
+
+    A clinician-only value is never one of them. Nothing in the pilot may
+    write one (tools.py refuses the model, and no staff entry feeds the
+    session), so a value found in ``facts`` is residue from before that rule:
+    kept in storage for audit, never shown as reported, never proof.
+    """
+    return {fact_id: value for fact_id, value in session.facts.items() if not is_clinician_only(corpus, fact_id)}
+
+
+def estimated_fact_ids(session: Session) -> frozenset[str]:
+    """The facts a decision took from the model's estimate (see ``decision_facts``)."""
+    if session.resource_count_hypothesis_used and session.resource_count_hypothesis is not None:
+        return frozenset({RESOURCE_COUNT_FACT_ID})
+    return frozenset()
+
+
+def decision_facts(session: Session, corpus: Corpus) -> dict[str, Any]:
+    """The values a criterion may be proven with.
+
+    The reported facts, plus the model's resource estimate only where the
+    estimate policy accepted it for this case. That acceptance is recorded on
+    the session when the case is decided, so a later policy change never
+    re-decides an old case. Phase B, question ranking, the model's protocol
+    search and SBAR citations all read this one view.
+    """
+    facts = reported_facts(session, corpus)
+    if estimated_fact_ids(session):
+        facts[RESOURCE_COUNT_FACT_ID] = session.resource_count_hypothesis
+    return facts
 
 
 def _branches(atom: dict[str, Any]) -> list[list[dict[str, Any]]]:
@@ -275,7 +322,7 @@ def atom_status(atom: dict[str, Any], facts: dict[str, Any]) -> tuple[bool, list
 
 
 def describe_satisfied_branch(
-    atom: dict[str, Any], facts: dict[str, Any], corpus: Corpus
+    atom: dict[str, Any], facts: dict[str, Any], corpus: Corpus, *, estimated: frozenset[str] = frozenset()
 ) -> list[dict[str, Any]]:
     """The first satisfied branch's proven conditions, each with the patient's
     own reported value -- e.g. "Mức độ đau (>= 8): bạn báo cáo 9".
@@ -284,7 +331,8 @@ def describe_satisfied_branch(
     the grounds of a match is exactly what made it match: never an optional
     condition that was skipped, never a branch the matching engine would not
     accept. Returns ``[]`` when no branch is satisfied -- callers check status
-    first.
+    first. ``origin`` says whose value proved each condition: a fact in
+    ``estimated`` is the model's estimate, never something the patient said.
     """
     for contradicted, unmet, proven in _evaluate_branches(atom, facts):
         if contradicted or unmet:
@@ -300,6 +348,7 @@ def describe_satisfied_branch(
                     "operator": requirement.get("operator", "EQ"),
                     "expected_value": requirement.get("expected_value"),
                     "actual_value": facts[fact_id],
+                    "origin": MODEL_ESTIMATE if fact_id in estimated else PATIENT_REPORT,
                 }
             )
         return described
@@ -427,8 +476,9 @@ def rank_question_targets(
     """
     atom_unmet: dict[str, list[str]] = {}
     atom_priority: dict[str, int] = {}
+    facts = decision_facts(session, corpus)
     for atom in atoms:
-        contradicted, unmet = atom_status(atom, session.facts)
+        contradicted, unmet = atom_status(atom, facts)
         if not contradicted and unmet:
             atom_unmet[atom["atom_id"]] = unmet
             atom_priority[atom["atom_id"]] = _decision_point_priority(atom.get("decision_point"))

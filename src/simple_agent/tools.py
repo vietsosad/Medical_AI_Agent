@@ -32,7 +32,7 @@ from typing import Any
 import numpy as np
 
 from .corpus import Corpus, cosine_scores, tokenize, validate_fact
-from .decision import atom_status, gate_satisfied, retrieve_atoms, retrieve_fact_targets_scored
+from .decision import atom_status, decision_facts, gate_satisfied, retrieve_atoms, retrieve_fact_targets_scored
 from .session import Session
 
 logger = logging.getLogger(__name__)
@@ -532,9 +532,10 @@ class AgentToolbox:
 
     def search_protocol_atoms(self, query: str) -> dict[str, Any]:
         atoms = retrieve_atoms(self.corpus, self.embed, query)
+        facts = decision_facts(self.session, self.corpus)
         results = []
         for atom in atoms:
-            contradicted, unmet = atom_status(atom, self.session.facts)
+            contradicted, unmet = atom_status(atom, facts)
             status = "CONTRADICTED" if contradicted else ("SATISFIED" if not unmet else "MISSING_INFO")
             self.surfaced_fact_ids.update(unmet)
             results.append(

@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from src.simple_agent.agent import SimpleTriageAgent
-from src.simple_agent.decision import evaluate_atoms
+from src.simple_agent.decision import MODEL_ESTIMATE, decision_facts, evaluate_atoms
 from src.simple_agent.emergency_screen import screen_patient_message
 from src.simple_agent.sbar import build_simple_agent_sbar
 from src.simple_agent.session import Session
@@ -102,7 +102,9 @@ def test_p0_02_an_optional_only_branch_needs_an_authoritative_value(corpus, atom
     assert supported == []
 
 
-def _stopped_and_confirmed_agent(corpus, resource_estimate: int | None) -> SimpleTriageAgent:
+def _stopped_and_confirmed_agent(
+    corpus, resource_estimate: int | None, *, allow_resource_estimate_for_esi: bool = False
+) -> SimpleTriageAgent:
     """The §3.1 counterexample: concept:arm_pain kept, the patient stops, then confirms."""
 
     def understanding(toolbox: AgentToolbox, _message: str) -> None:
@@ -115,6 +117,7 @@ def _stopped_and_confirmed_agent(corpus, resource_estimate: int | None) -> Simpl
         phraser=lambda kind, _ctx: kind,
         resource_estimator=lambda *_args: resource_estimate,
         confirmation_classifier=lambda _message: True,
+        allow_resource_estimate_for_esi=allow_resource_estimate_for_esi,
     )
     session = agent.sessions["counterexample"]
     session.concepts.add("concept:arm_pain")
@@ -204,18 +207,19 @@ def test_p0_03_a_fact_id_never_granted_this_turn_is_refused(corpus) -> None:
 # -- P0-04: the model's resource estimate is not a patient statement ----------
 
 
-@open_finding("P0-04")
 def test_p0_04_the_resource_estimate_never_lands_in_patient_facts(corpus) -> None:
     agent = _stopped_and_confirmed_agent(corpus, resource_estimate=1)
 
     agent.process_turn("counterexample", "thôi, tôi không muốn trả lời nữa")
     second = agent.process_turn("counterexample", "đúng rồi, bạn đánh giá đi")
 
-    assert RESOURCE_COUNT not in agent.sessions["counterexample"].facts
+    session = agent.sessions["counterexample"]
+    assert RESOURCE_COUNT not in session.facts
     assert second["decision"]["matched_esi_levels"] == []
+    # Kept apart for offline checks of the estimator, and decided nothing.
+    assert (session.resource_count_hypothesis, session.resource_count_hypothesis_used) == (1, False)
 
 
-@open_finding("P0-04")
 def test_p0_04_the_sbar_does_not_list_a_clinician_only_value_as_reported(corpus) -> None:
     # A session persisted before the fix may already carry the estimate.
     session = Session(concepts={"concept:arm_pain"}, concept_order=["concept:arm_pain"])
@@ -227,6 +231,56 @@ def test_p0_04_the_sbar_does_not_list_a_clinician_only_value_as_reported(corpus)
     )
 
     assert corpus.fact_by_id[RESOURCE_COUNT]["name"] not in sbar["background"]
+
+
+def test_p0_04_a_clinician_only_value_left_in_facts_proves_nothing(corpus) -> None:
+    # Residue of a session saved before the fix: the estimate sits in facts.
+    session = Session(concepts={"concept:arm_pain"}, concept_order=["concept:arm_pain"])
+    session.facts[RESOURCE_COUNT] = 1
+
+    supported, _missing, _excluded = evaluate_atoms(
+        [corpus.atom_by_id["atom:esi_4_one_resource"]], decision_facts(session, corpus)
+    )
+
+    assert supported == []
+    assert session.facts == {RESOURCE_COUNT: 1}  # stored as it was, never rewritten
+
+
+def test_p0_04_the_simulation_policy_lets_the_estimate_decide_and_labels_it(corpus) -> None:
+    agent = _stopped_and_confirmed_agent(corpus, resource_estimate=1, allow_resource_estimate_for_esi=True)
+
+    agent.process_turn("counterexample", "thôi, tôi không muốn trả lời nữa")
+    second = agent.process_turn("counterexample", "đúng rồi, bạn đánh giá đi")
+
+    session = agent.sessions["counterexample"]
+    assert second["decision"]["matched_esi_levels"] == [4]
+    assert RESOURCE_COUNT not in session.facts and session.resource_count_hypothesis_used is True
+    # The patient's card reads "bạn báo cáo" before each value: never the estimate.
+    patient_lines = [r for atom in second["decision"]["matched_atoms"] for r in atom["satisfied_requirements"]]
+    assert all(line["origin"] != MODEL_ESTIMATE for line in patient_lines)
+    # The nurse's handoff shows it, as the model's estimate.
+    sbar = build_simple_agent_sbar(
+        corpus=corpus, session=session, initial_message="tôi bị đau tay",
+        final_message=second["message"], matched_esi_levels=[4],
+    )
+    staff_lines = [r for citation in sbar["citations"] for r in citation["satisfied_requirements"]]
+    assert {(line["fact_target_id"], line["origin"]) for line in staff_lines} == {(RESOURCE_COUNT, MODEL_ESTIMATE)}
+    assert "do AI ước lượng" in sbar["background"]
+
+
+def test_p0_04_a_failed_estimate_is_no_estimate_not_a_failed_turn(corpus) -> None:
+    agent = _stopped_and_confirmed_agent(corpus, resource_estimate=None)
+
+    def unavailable(*_args):
+        raise TimeoutError("provider timed out")
+
+    agent._resource_estimator = unavailable
+    agent.process_turn("counterexample", "thôi, tôi không muốn trả lời nữa")
+    second = agent.process_turn("counterexample", "đúng rồi, bạn đánh giá đi")
+
+    session = agent.sessions["counterexample"]
+    assert second["decision"]["action"] == "RETURN_INCOMPLETE"
+    assert session.resource_count_estimated is True and session.resource_count_hypothesis is None
 
 
 # -- P0-06: one proposed level, proven criteria only --------------------------

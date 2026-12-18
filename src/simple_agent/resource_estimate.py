@@ -4,22 +4,22 @@ asked and the patient has confirmed there is nothing else to add.
 
 fact_target:resource_count (how many distinct ED resource types -- labs,
 imaging, IV fluids/medication, specialty consult, procedures -- a clinician
-would likely order) drives nearly every ESI 3/4/5 atom (see
-data/siu/MULTI_TURN_PROBE_FINDINGS.md), but its reporting_style is
-CLINICIAN_ONLY: the patient is never asked for it, and nothing else in this
-package ever sets it. protocol_atoms.jsonl now marks resource_count
-non-required on the D_RESOURCE_PREDICTION atoms that need it, so an
-unresolved value no longer blocks a match outright -- but it also can't
-narrow an otherwise-complete case down from several adjacent candidate ESI
-levels to one. This module supplies that narrowing, from the same structured
-facts decision.py already trusts (never from raw patient text), so the
-project's existing guarantee holds: the model supplies one more fact value,
-and decision.py's ordinary matches() check still decides whether any given
-atom is satisfied, contradicted, or missing -- it cannot assert an ESI level
-directly. A low-confidence guess is discarded rather than recorded, so a
-wrong guess at worst leaves an atom's resource_count requirement unresolved
-(same as before this module existed), and never wrongly contradicts a true
-match.
+would likely order) is what every ESI 3/4/5 resource criterion predicts, but
+its reporting_style is CLINICIAN_ONLY: the patient is never asked for it, and
+nobody in the pilot may write it (tools.py refuses the model).
+
+What this module returns is a hypothesis, never a fact (plan P0-04, 17/12/2026).
+agent.py stores it as ``Session.resource_count_hypothesis``, apart from what
+the patient reported, and it reaches no handoff as something they said. Under
+the strict estimate policy (the default) it proves nothing: an ESI 3-5 case
+without an authoritative count goes to the nurse as insufficient evidence, and
+the hypothesis is kept only to check the estimator offline. Only the
+simulation policy (``simple_agent_allow_resource_estimate_for_esi``) lets it
+stand in, recorded on the session and labelled MODEL_ESTIMATE wherever it
+shows. Either way it is computed from the same structured facts decision.py
+reads (never from raw patient text), and decision.py's ordinary condition
+check still decides every criterion -- the model cannot assert an ESI level.
+A low-confidence guess is discarded rather than kept.
 """
 
 from __future__ import annotations

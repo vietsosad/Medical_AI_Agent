@@ -213,6 +213,9 @@ def _record_to_session_dict(record: SimpleAgentSessionRecord) -> dict[str, Any]:
         "stale_question_streak": record.stale_question_streak,
         "confirmation_offered": record.confirmation_offered,
         "resource_count_estimated": record.resource_count_estimated,
+        "resource_count_hypothesis": record.resource_count_hypothesis,
+        # NULL on rows saved before the column existed: no estimate was used.
+        "resource_count_hypothesis_used": bool(record.resource_count_hypothesis_used),
         "history": record.history,
         "tool_log_tail": record.tool_log_tail,
     }
@@ -237,6 +240,8 @@ def _apply_session_dict_to_record(record: SimpleAgentSessionRecord, data: dict[s
     record.stale_question_streak = data["stale_question_streak"]
     record.confirmation_offered = data["confirmation_offered"]
     record.resource_count_estimated = data["resource_count_estimated"]
+    record.resource_count_hypothesis = data.get("resource_count_hypothesis")
+    record.resource_count_hypothesis_used = bool(data.get("resource_count_hypothesis_used"))
     record.history = data["history"]
     record.tool_log_tail = data["tool_log_tail"]
     record.updated_at = get_utc_now()

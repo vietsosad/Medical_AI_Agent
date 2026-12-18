@@ -314,6 +314,7 @@ docker compose exec backend python -m src.services.schema_migrations apply
 | `SIMPLE_AGENT_TURN_TIMEOUT_SECONDS` | `60` (5–85) | Trần một lượt model. Quá trần ở lượt có dấu hiệu khẩn → vẫn trả hướng dẫn 115 (HTTP 200, `degraded`) và ca vẫn ở hàng đợi |
 | `SIMPLE_AGENT_ALLOWED_AUTHORITY_SCOPES` | `CLINICAL_AUTHORITY` | Cổng phát hành corpus. Thêm `MOCK_SIMULATION_ONLY` chỉ cho chạy mô phỏng: vân tay đổi và bản phát hành bị đánh dấu không lâm sàng |
 | `SIMPLE_AGENT_UNACKNOWLEDGED_ALERT_MINUTES` | `5` (1–60) | Quá chừng này phút mà chưa ai nhận cảnh báo → người bệnh được hướng dẫn gọi 115 / tới cơ sở gần nhất, hàng đợi đánh dấu "quá hạn". **Giá trị cần cơ sở chốt** |
+| `SIMPLE_AGENT_ALLOW_RESOURCE_ESTIMATE_FOR_ESI` | `false` | Chính sách ước lượng số nguồn lực (trường chỉ nhân viên y tế được ghi). `false`: ước lượng của model chỉ lưu thành giả thuyết (`resource_count_hypothesis`) để kiểm tra ngoại tuyến; ca ESI 3–5 thiếu giá trị có thẩm quyền chuyển điều dưỡng là thiếu căn cứ. `true` chỉ dùng cho mô phỏng so sánh khối lượng hàng đợi: điều kiện được chứng minh bằng ước lượng mang nhãn `MODEL_ESTIMATE` và `policy_sha256` của vân tay đổi. **Bật cho người bệnh thật cần người phụ trách lâm sàng duyệt** |
 
 **Kiểm tra bản phát hành corpus** (log khởi động cũng in dòng này):
 
