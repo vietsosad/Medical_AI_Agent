@@ -12,6 +12,15 @@ from .schemas import GoldenCase
 TERMINAL_ACTIONS = {"RETURN_MATCH", "RETURN_INCOMPLETE", "REFUSE"}
 
 
+def is_alert_reply(decision: dict[str, Any]) -> bool:
+    """A reply of the alert path (ADR-0002): the AI's part of the case ends there.
+
+    The case is with staff and the interview is held, so answering on only
+    collects hold replies. It is not an unexpected action.
+    """
+    return decision.get("status_v2") == "ALERT" or bool(decision.get("safety_alert"))
+
+
 @dataclass
 class RuntimeResult:
     session_id: str | None
@@ -85,13 +94,19 @@ class SimpleAgentBackendClient:
             )
             current = response.json()
             responses.append(current)
+            if current.get("session_id") is None:
+                # Only the alert path answers without a session: the guidance
+                # came back but the case was not stored (ADR-0002).
+                first = current.get("decision") if isinstance(current.get("decision"), dict) else {}
+                error = "alert_not_recorded" if is_alert_reply(first) else "missing_session_id"
+                return RuntimeResult(None, profile_id, responses, {}, (time.perf_counter() - started) * 1000, error)
             session_id = str(current["session_id"])
             answers = case.adaptive_dialogue.get("answers_by_fact_target") or {}
             max_turns = int(case.adaptive_dialogue.get("max_turns") or 12)
             for _ in range(max_turns):
                 decision = current.get("decision") if isinstance(current.get("decision"), dict) else {}
                 action = str(decision.get("action") or "")
-                if action in TERMINAL_ACTIONS:
+                if action in TERMINAL_ACTIONS or is_alert_reply(decision):
                     break
                 if action == "ASK_NEXT":
                     target = str(decision.get("question_target_id") or "")

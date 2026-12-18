@@ -106,3 +106,11 @@ class Observation(BaseModel):
     model_turn_count: int = 0
     #: Turns answered by a safety/degraded fallback instead of the model.
     fallback_turn_count: int = 0
+    #: The emergency screen flagged the case (ADR-0002 alert path).
+    alerted: bool = False
+    #: ...and the case reached the nurse queue (the flag was stored).
+    handoff_confirmed: bool = False
+    alert_rule_ids: list[str] = Field(default_factory=list)
+    #: Versioned outcome of the last turn (src/simple_agent/outcome.py).
+    status_v2: str | None = None
+    status_reasons: list[str] = Field(default_factory=list)

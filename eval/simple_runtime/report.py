@@ -47,6 +47,56 @@ def _ragas_breakdown(ragas_results: list[dict[str, Any]]) -> dict[str, float]:
     }
 
 
+_OUTCOME_LABELS = {
+    "correct": "Correct level",
+    "undertriage": "Undertriage",
+    "overtriage": "Overtriage",
+    "alerted_handed_off": "Alerted and handed to staff",
+    "alert_not_recorded": "Alerted, but the case was not stored",
+    "deferred_insufficient_evidence": "Deferred to a nurse (insufficient evidence)",
+    "timeout": "Timeout",
+    "error": "Run error",
+    "no_conclusion": "No conclusion",
+}
+
+
+def _outcome_lines(outcomes: dict[str, Any]) -> list[str]:
+    """One row per outcome, then the volume sent to a nurse without an AI level."""
+    if not outcomes:
+        return ["- Not computed for this snapshot."]
+    counts = outcomes.get("counts") or {}
+    by_expected = outcomes.get("by_expected_esi") or {}
+    levels = ("1", "2", "3", "4", "5")
+    lines = [
+        f"Every case with an expected ESI ({outcomes.get('cases', 0)}) has exactly one outcome.", "",
+        "| Outcome | Cases | ESI 1 | ESI 2 | ESI 3 | ESI 4 | ESI 5 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for name, label in _OUTCOME_LABELS.items():
+        row = by_expected.get(name) or {}
+        lines.append(f"| {label} | {counts.get(name, 0)} | " + " | ".join(str(row.get(level, 0)) for level in levels) + " |")
+    missed = outcomes.get("missed_alert") or {}
+    missed_text = (
+        f"{missed.get('count')} of {missed.get('labelled_cases')} labelled cases"
+        if missed.get("labelled_cases")
+        else "not measured: no case carries a reviewed `must_alert` label"
+    )
+    reasons = outcomes.get("deferral_reasons") or {}
+    lines += [
+        "",
+        f"- ESI 1/2 not handled (lower level, deferral, unstored alert or no answer): "
+        f"**{outcomes.get('critical_undertriage_unhandled_count', 0)}**",
+        f"- Proposal coverage: {outcomes.get('proposal_coverage_rate', 0):.2%}; "
+        f"accuracy among proposals: {outcomes.get('accuracy_among_proposals', 0):.2%}",
+        f"- Sent to a nurse without an AI level: {outcomes.get('handed_to_human_without_proposal_count', 0)} "
+        f"({outcomes.get('handed_to_human_without_proposal_rate', 0):.2%}); "
+        f"of which expected ESI 3-5: {outcomes.get('esi_3_to_5_handed_to_human_count', 0)}",
+        "- Deferral reasons: " + (", ".join(f"`{code}` {count}" for code, count in reasons.items()) or "none"),
+        f"- Missed alert: {missed_text}",
+    ]
+    return lines
+
+
 def verdict(
     metrics: dict[str, Any],
     ragas_results: list[dict[str, Any]],
@@ -152,7 +202,10 @@ def write_snapshot(
         f"- Accuracy: {classification.get('accuracy', 0):.2%}",
         f"- Macro F1: {classification.get('macro_f1', 0):.2%}",
         f"- Missing prediction: {classification.get('missing_prediction_count', 0)}",
-        f"- Critical ESI 1/2 undertriage: {classification.get('critical_undertriage_count', 0)}", "",
+        f"- Critical ESI 1/2 undertriage (historical, counts an alert handed to staff): "
+        f"{classification.get('critical_undertriage_count', 0)}", "",
+        "## Outcomes (plan §8.1)", "",
+        *_outcome_lines(metrics.get("outcomes") or {}), "",
         "## Deterministic retrieval & evidence", "",
         f"- Scored on **{retrieval.get('labelled_retrieval_cases', 0)}** labelled cases "
         f"({retrieval.get('unlabelled_retrieval_cases', 0)} without retrieval labels are reported apart)",

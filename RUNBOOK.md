@@ -290,7 +290,8 @@ sàng được.
 
 ## 7b. Luồng `simple_agent` (ca mới)
 
-Quyết định và lý do: [ADR-0001](docs/adr/ADR-0001-simple-agent-main-flow.md).
+Quyết định và lý do: [ADR-0001](docs/adr/ADR-0001-simple-agent-main-flow.md), và
+[ADR-0002](docs/adr/ADR-0002-alert-path-without-the-model.md) cho đường cảnh báo khẩn.
 `simple_agent` là luồng ứng viên cho ca mới; DeepAgent giữ ở chế độ đọc lịch sử.
 
 **Dựng corpus.** Bundle `simple_agent_*` có hướng dẫn riêng ở
@@ -311,9 +312,9 @@ docker compose exec backend python -m src.services.schema_migrations apply
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `SIMPLE_AGENT_ENABLED` | `false` | Bật luồng; `/health/ready` khi đó đòi corpus đã phát hành |
-| `SIMPLE_AGENT_TURN_TIMEOUT_SECONDS` | `60` (5–85) | Trần một lượt model. Quá trần ở lượt có dấu hiệu khẩn → vẫn trả hướng dẫn 115 (HTTP 200, `degraded`) và ca vẫn ở hàng đợi |
+| `SIMPLE_AGENT_TURN_TIMEOUT_SECONDS` | `60` (5–85) | Trần một lượt model. Lượt thường quá trần → 502, không lưu gì, người bệnh gửi lại được. Lượt có dấu hiệu khẩn không gọi model (ADR-0002) nên không phụ thuộc trần này |
 | `SIMPLE_AGENT_ALLOWED_AUTHORITY_SCOPES` | `CLINICAL_AUTHORITY` | Cổng phát hành corpus. Thêm `MOCK_SIMULATION_ONLY` chỉ cho chạy mô phỏng: vân tay đổi và bản phát hành bị đánh dấu không lâm sàng |
-| `SIMPLE_AGENT_UNACKNOWLEDGED_ALERT_MINUTES` | `5` (1–60) | Quá chừng này phút mà chưa ai nhận cảnh báo → người bệnh được hướng dẫn gọi 115 / tới cơ sở gần nhất, hàng đợi đánh dấu "quá hạn". **Giá trị cần cơ sở chốt** |
+| `SIMPLE_AGENT_UNACKNOWLEDGED_ALERT_MINUTES` | `5` (1–60) | Quá chừng này phút mà chưa ai thấy cảnh báo hiện tại (xác nhận đúng id cảnh báo, hoặc nhận ca / chốt sau lúc cảnh báo bật) → người bệnh được hướng dẫn gọi 115 / tới cơ sở gần nhất, hàng đợi đánh dấu "quá hạn". **Giá trị cần cơ sở chốt** |
 | `SIMPLE_AGENT_ALLOW_RESOURCE_ESTIMATE_FOR_ESI` | `false` | Chính sách ước lượng số nguồn lực (trường chỉ nhân viên y tế được ghi). `false`: ước lượng của model chỉ lưu thành giả thuyết (`resource_count_hypothesis`) để kiểm tra ngoại tuyến; ca ESI 3–5 thiếu giá trị có thẩm quyền chuyển điều dưỡng là thiếu căn cứ. `true` chỉ dùng cho mô phỏng so sánh khối lượng hàng đợi: điều kiện được chứng minh bằng ước lượng mang nhãn `MODEL_ESTIMATE` và `policy_sha256` của vân tay đổi. **Bật cho người bệnh thật cần người phụ trách lâm sàng duyệt** |
 
 **Kiểm tra bản phát hành corpus** (log khởi động cũng in dòng này):
@@ -342,6 +343,13 @@ Cổng chặn khi: thiếu tệp chỉ số, số ca đã chấm khác số ca k
 chạy không phải `FULL` (smoke, một ca hay chỉ chấm lại RAGAS), hoặc thiếu
 `agent_fingerprint` hay vân tay đó trỏ sang bản corpus khác.
 
+Báo cáo có mục **Outcomes**: mỗi ca có nhãn ESI rơi vào đúng một kết quả (đúng, hạ mức, nâng mức,
+đã cảnh báo và chuyển cho người, cảnh báo không ghi được, chuyển điều dưỡng vì thiếu căn cứ, quá hạn,
+lỗi chạy, không kết luận), kèm khối lượng chuyển điều dưỡng không có mức AI và phần ESI 3–5 trong đó.
+Cổng `critical_undertriage` đếm ca ESI 1/2 không ai được báo; số "Critical ESI 1/2 undertriage" cũ
+vẫn in để so sánh với các lần chạy trước. "Hụt cảnh báo" báo *chưa đo* cho đến khi bộ ca có nhãn
+`must_alert` được duyệt.
+
 Snapshot `eval/results` hiện tại (2026-09-01) **không qua**, xem
 [eval/results/README.md](eval/results/README.md). Cần chạy lại baseline.
 
@@ -367,6 +375,7 @@ y khoa.
 - [SETUP.md](SETUP.md) — cài đặt chi tiết, restore database backup
 - [ARCHITECTURE.md](ARCHITECTURE.md) — kiến trúc hệ thống
 - [docs/adr/ADR-0001-simple-agent-main-flow.md](docs/adr/ADR-0001-simple-agent-main-flow.md) — luồng ca mới, an toàn lượt mở đầu, corpus, hàng đợi
+- [docs/adr/ADR-0002-alert-path-without-the-model.md](docs/adr/ADR-0002-alert-path-without-the-model.md) — đường cảnh báo khẩn không qua model, dừng phỏng vấn, xác nhận theo id cảnh báo, SBAR Mẫu A
 - [docs/MEDTRIAGE_PRODUCT_ROADMAP.md](docs/MEDTRIAGE_PRODUCT_ROADMAP.md) — lộ trình và trạng thái triển khai
 - [eval/results/report.md](eval/results/report.md) — báo cáo đánh giá
 - `docs/Gate_2/` — hồ sơ demo Gate 2

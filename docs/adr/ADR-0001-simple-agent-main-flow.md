@@ -1,6 +1,6 @@
 # ADR-0001 — `simple_agent` là luồng ứng viên cho ca mới
 
-- **Trạng thái:** Đã duyệt — 05/12/2026
+- **Trạng thái:** Đã duyệt — 05/12/2026. D1 được thay bằng [ADR-0002](ADR-0002-alert-path-without-the-model.md); D8 được sửa đổi ở ADR-0002 A6.
 - **Phạm vi:** luồng tiếp nhận ca mới, hàng đợi điều dưỡng pilot, corpus, đánh giá, vận hành
 - **Nguồn yêu cầu:** [MEDTRIAGE_PRODUCT_ROADMAP.md](../MEDTRIAGE_PRODUCT_ROADMAP.md), §2 (P0/P1), §4 (giai đoạn 0–2), §6 (quyết định)
 
@@ -30,7 +30,7 @@ Hai luồng triage đang chạy song song: DeepAgent (luồng cũ, `/triage`) v�
 
 ### Các quyết định thiết kế đi kèm (người triển khai chọn và duyệt)
 
-**D1 — Cảnh báo khẩn được ghi trước, model chạy sau.**
+**D1 — Cảnh báo khẩn được ghi trước, model chạy sau.** *(Đã thay bằng ADR-0002: lượt bị gắn cờ không gọi model nữa, và cuộc phỏng vấn dừng.)*
 Bộ quét tất định (`screen_patient_message`) chạy trên văn bản thô. Khi trúng, API
 commit trong một giao dịch gồm ca, cờ, tin nhắn mở đầu, dòng review
 `WAITING_REVIEW` và sự kiện `CASE_FLAGGED`. API phát WebSocket cho hàng đợi rồi
@@ -83,7 +83,7 @@ tạm gác hay trả ca.
 *Chưa làm:* broker cho nhiều tiến trình. Event bus vẫn chạy trong tiến trình, và
 phần bền vững nằm ở bảng sự kiện.
 
-**D8 — "Đã nhận cảnh báo" tách khỏi "nhận ca".**
+**D8 — "Đã nhận cảnh báo" tách khỏi "nhận ca".** *(Sửa đổi ở ADR-0002 A6: mỗi dấu hiệu là một cảnh báo có id, và lần xác nhận phải nêu đúng id đó.)*
 `POST /nurse-simple/cases/{id}/acknowledge-alert` là thao tác idempotent. Lần
 nhận đầu tiên được giữ, và thao tác này không tăng `version`, nên không tranh
 chấp với nhận ca hoặc chốt ESI. Nếu quá
