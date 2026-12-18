@@ -4,9 +4,9 @@ Each test pins a way the evaluation could make a change look better than it
 is: a ranking score above its ceiling, an authority rate that counts a case
 with no citation, a gate that publishes without its denominators, a tool
 count that counts messages, and a corpus fingerprint that depends on load
-order. Tests marked ``open_finding`` fail on the baseline and are closed by
-the fix that removes the marker; the rest guard behaviour that must survive
-the fix.
+order. Each finding failed on the baseline under a strict xfail that the fix
+closing it removed; all are closed now. The rest guard behaviour that must
+survive the fixes.
 """
 
 from __future__ import annotations
@@ -38,11 +38,6 @@ COMPLETE_METADATA = {
 }
 CLINICAL = "CLINICAL_AUTHORITY"
 MOCK = "MOCK_SIMULATION_ONLY"
-
-
-def open_finding(finding: str) -> pytest.MarkDecorator:
-    """Strict xfail on the assertion; the fix that closes ``finding`` removes it."""
-    return pytest.mark.xfail(strict=True, raises=AssertionError, reason=f"{finding} is open on the baseline")
 
 
 def _observation(

@@ -2,8 +2,11 @@
 
 Each test reproduces one finding with controlled inputs: the versioned SQL
 corpus bundle, a zero embedding and stub model seams -- no network, no LLM.
-They encode the behaviour the plan requires, so on the surveyed baseline
-(b7778db) each one fails on its assertion, for the reason the plan gives.
+They encode the behaviour the plan requires: on the surveyed baseline
+(b7778db) each one failed on its assertion, for the reason the plan gives,
+under a strict xfail that the fix closing it removed. All are closed now; the
+API-side findings (P0-05 to P0-07) are in
+tests/test_api/test_simple_triage_p0_regressions.py.
 """
 
 from __future__ import annotations
@@ -44,16 +47,6 @@ OPTIONAL_ONLY_ATOMS = (
     "atom:esi_5_no_resources",
     "atom:esi_3_two_or_more_resources",
 )
-
-
-def open_finding(finding: str) -> pytest.MarkDecorator:
-    """Strict xfail on the assertion: the finding is reproduced, not yet closed.
-
-    The fix that closes ``finding`` removes the marker in the same commit; a
-    strict marker left behind turns that commit red (XPASS), so it cannot be
-    forgotten.
-    """
-    return pytest.mark.xfail(strict=True, raises=AssertionError, reason=f"{finding} is open on the baseline")
 
 
 def _zero(_: str) -> np.ndarray:
