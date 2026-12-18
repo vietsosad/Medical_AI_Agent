@@ -89,7 +89,6 @@ def test_p0_01_history_in_one_sentence_does_not_silence_a_current_event_in_anoth
 # -- P0-02: no criterion is satisfied by an empty session ---------------------
 
 
-@open_finding("P0-02")
 def test_p0_02_an_empty_session_supports_no_criterion(corpus) -> None:
     supported, _missing, _excluded = evaluate_atoms(list(corpus.atom_by_id.values()), {})
 
@@ -97,7 +96,6 @@ def test_p0_02_an_empty_session_supports_no_criterion(corpus) -> None:
 
 
 @pytest.mark.parametrize("atom_id", OPTIONAL_ONLY_ATOMS)
-@open_finding("P0-02")
 def test_p0_02_an_optional_only_branch_needs_an_authoritative_value(corpus, atom_id: str) -> None:
     supported, _missing, _excluded = evaluate_atoms([corpus.atom_by_id[atom_id]], {})
 
@@ -124,7 +122,6 @@ def _stopped_and_confirmed_agent(corpus, resource_estimate: int | None) -> Simpl
     return agent
 
 
-@open_finding("P0-02")
 def test_p0_02_the_two_turn_counterexample_proposes_no_level(corpus) -> None:
     agent = _stopped_and_confirmed_agent(corpus, resource_estimate=None)
 

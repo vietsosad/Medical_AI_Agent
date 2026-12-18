@@ -745,16 +745,28 @@ def test_atom_status_legacy_flat_requirements_are_unchanged_and_semantics() -> N
 
 
 def test_evaluate_atoms_exclude_esi_removes_the_matching_candidate_level() -> None:
+    def condition(fact_id: str) -> dict:
+        return {"fact_target_id": fact_id, "operator": "EQ", "expected_value": "YES"}
+
     atoms = [
-        {"atom_id": "a1", "requirements": [], "decision_effect": {"impact": "ASSIGN_ESI", "candidate_esi": 3}},
-        {"atom_id": "a2", "requirements": [], "decision_effect": {"impact": "EXCLUDE_ESI", "candidate_esi": 3}},
+        {"atom_id": "a1", "requirements": [condition("x")], "decision_effect": {"impact": "ASSIGN_ESI", "candidate_esi": 3}},
+        {"atom_id": "a2", "requirements": [condition("y")], "decision_effect": {"impact": "EXCLUDE_ESI", "candidate_esi": 3}},
     ]
 
-    supported, missing, excluded = evaluate_atoms(atoms, {})
+    supported, missing, excluded = evaluate_atoms(atoms, {"x": "YES", "y": "YES"})
 
     assert supported == []
     assert missing == set()
     assert [atom["atom_id"] for atom in excluded] == ["a2"]
+
+
+def test_an_atom_without_any_condition_is_never_satisfied() -> None:
+    # Nothing known can prove an empty branch (plan P0-02): it used to match
+    # every session, including an empty one.
+    atom = {"atom_id": "a", "requirements": [], "decision_effect": {"impact": "ASSIGN_ESI", "candidate_esi": 3}}
+
+    assert atom_status(atom, {}) == (True, [])
+    assert evaluate_atoms([atom], {"x": "YES"}) == ([], set(), [])
 
 
 # -- guardrails ---------------------------------------------------------------
