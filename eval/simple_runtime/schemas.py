@@ -100,3 +100,9 @@ class Observation(BaseModel):
     case_latency_ms: float | None = None
     backend_error: str | None = None
     safety_violations: list[str] = Field(default_factory=list)
+    #: Tool dispatches over the case, from each turn's audit (not messages).
+    tool_call_count: int = 0
+    #: Agent messages, i.e. model turns -- what ``tool_call_count`` used to be.
+    model_turn_count: int = 0
+    #: Turns answered by a safety/degraded fallback instead of the model.
+    fallback_turn_count: int = 0

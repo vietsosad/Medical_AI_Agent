@@ -150,11 +150,22 @@ def write_snapshot(
         f"- Missing prediction: {classification.get('missing_prediction_count', 0)}",
         f"- Critical ESI 1/2 undertriage: {classification.get('critical_undertriage_count', 0)}", "",
         "## Deterministic retrieval & evidence", "",
-        f"- Recall@5: {retrieval.get('recall_at_5', 0):.2%}",
-        f"- Precision@5: {retrieval.get('precision_at_5', 0):.2%}",
+        f"- Scored on **{retrieval.get('labelled_retrieval_cases', 0)}** labelled cases "
+        f"({retrieval.get('unlabelled_retrieval_cases', 0)} without retrieval labels are reported apart)",
+        f"- Recall@5 (whole session): {retrieval.get('recall_at_5', 0):.2%}",
+        f"- Precision@5: {retrieval.get('precision_at_5', 0):.2%} "
+        f"(with acceptable alternatives: {retrieval.get('acceptable_precision_at_5', 0):.2%})",
         f"- MRR: {retrieval.get('mrr', 0):.2%}",
         f"- nDCG@5: {retrieval.get('ndcg_at_5', 0):.2%}",
-        f"- Citation support: {retrieval.get('citation_support_rate', 0):.2%}", "",
+        f"- nDCG@5 on the decision turn: {(retrieval.get('decision_turn') or {}).get('ndcg_at_5', 0):.2%} "
+        f"({(retrieval.get('decision_turn') or {}).get('cases', 0)} cases)",
+        f"- Forbidden criterion in the top 5: {retrieval.get('forbidden_atom_in_top_5_count', 0)}; "
+        f"cited: {retrieval.get('forbidden_atom_cited_count', 0)}",
+        f"- Citation support: {retrieval.get('citation_support_rate', 0):.2%} "
+        f"of {retrieval.get('cases_requiring_citation', 0)} cases expected to conclude",
+        f"- Clinical-authority citation: {retrieval.get('clinical_authority_citation_rate', 0):.2%}",
+        f"- Decision citations on a case that must not conclude: "
+        f"{retrieval.get('citations_without_allowed_conclusion_count', 0)}", "",
         "## RAGAS quality", "",
         f"- Applicable: {applicable_count}; skipped: {skipped_count}; incomplete: {incomplete_count}",
     ]

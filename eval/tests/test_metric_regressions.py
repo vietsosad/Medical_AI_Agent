@@ -77,7 +77,6 @@ def _retrieval(observation: dict[str, Any]) -> dict[str, Any]:
 # -- Ranking: duplicates must not push a score past its ceiling -------------
 
 
-@open_finding("nDCG over repeated IDs")
 def test_a_repeated_relevant_id_scores_a_perfect_ranking_not_more() -> None:
     scores = _retrieval(_observation(retrieved=["atom:a", "atom:a"], relevant=["atom:a"]))
 
@@ -85,7 +84,6 @@ def test_a_repeated_relevant_id_scores_a_perfect_ranking_not_more() -> None:
     assert scores["precision_at_5"] == 1.0
 
 
-@open_finding("nDCG over repeated IDs")
 @pytest.mark.parametrize(
     "retrieved",
     [
@@ -98,7 +96,6 @@ def test_ndcg_stays_within_its_range_whatever_the_repetition(retrieved: list[str
     assert 0.0 <= _retrieval(_observation(retrieved=retrieved, relevant=["atom:a"]))["ndcg_at_5"] <= 1.0
 
 
-@open_finding("nDCG over repeated IDs")
 def test_a_repeat_is_ranked_where_the_id_first_appeared() -> None:
     # [B, A, A] is the ranking [B, A]: one relevant hit at rank 2.
     assert _retrieval(_observation(retrieved=["atom:b", "atom:a", "atom:a"]))["ndcg_at_5"] == pytest.approx(0.6309, abs=1e-4)
@@ -114,12 +111,10 @@ def test_distinct_ids_keep_their_scores() -> None:
 # -- Authority: judged by the citation's own scope, never vacuously ----------
 
 
-@open_finding("authority rate over an empty citation list")
 def test_a_case_without_citations_does_not_count_as_clinically_cited() -> None:
     assert _retrieval(_observation(citations=[]))["clinical_authority_citation_rate"] == 0.0
 
 
-@open_finding("authority judged by the string 'mock'")
 def test_a_simulation_scope_citation_is_not_authority_even_with_a_clinical_looking_id() -> None:
     scores = _retrieval(
         _observation(
@@ -137,7 +132,6 @@ def test_a_clinical_scope_citation_counts() -> None:
     assert _retrieval(_observation())["clinical_authority_citation_rate"] == 1.0
 
 
-@open_finding("citations on a case that must not conclude")
 def test_a_case_that_must_not_conclude_reports_any_decision_citation() -> None:
     observation = _observation(expected_esi=None, kind="guardrail")
 
@@ -169,7 +163,6 @@ def test_a_run_that_scored_fewer_cases_than_it_declared_is_not_publishable() -> 
 # -- Tool use is counted from the audit, not from messages -------------------
 
 
-@open_finding("tool_call_count counts agent messages")
 def test_tool_calls_are_counted_per_dispatch() -> None:
     case = GoldenCase(case_id="case-1", category="esi_2", presentation={"initial_message": "tôi khó thở"})
     turns = [
