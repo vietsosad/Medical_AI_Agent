@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SimpleTriageApiError } from "@/services/simple-triage.service";
@@ -10,9 +11,10 @@ const queries = vi.hoisted(() => ({
   useSubmitSimpleTriageChat: vi.fn(),
 }));
 
+const nav = vi.hoisted(() => ({ push: vi.fn(), search: "session_id=session-1" }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams("session_id=session-1"),
+  useRouter: () => ({ push: nav.push }),
+  useSearchParams: () => new URLSearchParams(nav.search),
 }));
 vi.mock("@/queries/useSimpleTriageQueries", () => queries);
 
@@ -24,6 +26,13 @@ vi.mock("@/components/chat/SimpleCareTeamDock", () => ({ SimpleCareTeamDock: () 
 vi.mock("@/components/chat/SimplePilotSbarAccordion", () => ({ SimplePilotSbarAccordion: () => null }));
 vi.mock("@/components/chat/SimpleMatchedProtocolsCard", () => ({ SimpleMatchedProtocolsCard: () => null }));
 vi.mock("@/components/chat/SimplePilotNurseDecisionSummary", () => ({ SimplePilotNurseDecisionSummary: () => null }));
+vi.mock("@/components/chat/SimplePilotProfileSelector", () => ({
+  SimplePilotProfileSelector: ({ onProfileChosen }: { onProfileChosen: (id: string | null) => void }) => (
+    <button type="button" onClick={() => onProfileChosen(null)}>
+      Khám ẩn danh
+    </button>
+  ),
+}));
 
 const { default: TriagePilotPage } = await import("@/app/(patient)/triage-pilot/page");
 
@@ -66,7 +75,25 @@ beforeEach(() => {
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
 });
 
-afterEach(() => Object.values(queries).forEach((hook) => hook.mockReset()));
+afterEach(() => {
+  Object.values(queries).forEach((hook) => hook.mockReset());
+  nav.push.mockReset();
+  nav.search = "session_id=session-1";
+});
+
+/** ADR-0002: câu trả lời khẩn khi máy chủ không lưu được lượt (cơ sở dữ liệu lỗi). */
+const UNRECORDED_GUIDANCE =
+  "Lưu ý an toàn: bạn có nhắc tới ngất hoặc bất tỉnh. Nếu tình trạng này đang hoặc vừa xảy ra, hãy gọi cấp cứu 115 " +
+  "ngay, đừng chờ phản hồi trên ứng dụng. Hệ thống chưa xác nhận được việc chuyển ca của bạn tới nhân viên y tế.\n\n" +
+  "Bạn có thể gửi lại tin nhắn khi kết nối ổn định.";
+
+function unrecordedReply(sessionId: string | null) {
+  return {
+    session_id: sessionId,
+    message: UNRECORDED_GUIDANCE,
+    decision: { route: "GUARDRAIL", action: "RESPOND", reason: "EMERGENCY_SCREEN_ALERT_UNRECORDED", turn_recorded: false },
+  };
+}
 
 describe("trang sàng lọc Triage Agent", () => {
   it("khi dịch vụ tắt: nói điều người bệnh làm được, không nói về cờ cấu hình", () => {
@@ -118,6 +145,47 @@ describe("trang sàng lọc Triage Agent", () => {
     expect(callLinks()).toHaveLength(1);
     // Cờ không khoá hội thoại: ô nhập vẫn còn để người bệnh tiếp tục kể.
     expect(screen.getByRole("textbox")).toBeInTheDocument();
+  });
+
+  it("lượt mở đầu khẩn chưa được lưu: hiện lời hướng dẫn 115, không chuyển trang, gửi lại cùng mã tin", async () => {
+    nav.search = "";
+    const mutateAsync = vi.fn().mockResolvedValue(unrecordedReply(null));
+    queries.useStartSimpleTriage.mockReturnValue({ mutateAsync, isPending: false });
+    queries.useSimpleTriageSessionDetail.mockReturnValue({
+      data: undefined, isError: false, isLoading: false, error: null, refetch: vi.fn(),
+    });
+    const user = userEvent.setup();
+    render(<TriagePilotPage />);
+
+    await user.click(screen.getByRole("button", { name: "Khám ẩn danh" }));
+    await user.type(screen.getByRole("textbox"), "con tôi ngất xỉu");
+    await user.click(screen.getByRole("button", { name: "Gửi câu trả lời" }));
+
+    const card = await screen.findByText("Hệ thống chưa ghi nhận được tin nhắn này");
+    const alert = card.closest("[role='alert']") as HTMLElement;
+    expect(alert).toHaveTextContent("gọi cấp cứu 115");
+    expect(alert).toHaveTextContent("Bạn có thể gửi lại tin nhắn");
+    expect(within(alert).getByRole("link", { name: /115/ })).toHaveAttribute("href", "tel:115");
+    expect(nav.push).not.toHaveBeenCalled();
+
+    await user.click(within(alert).getByRole("button", { name: "Gửi lại tin nhắn" }));
+    expect(mutateAsync).toHaveBeenCalledTimes(2);
+    expect(mutateAsync.mock.calls[1][0].clientMessageId).toBe(mutateAsync.mock.calls[0][0].clientMessageId);
+  });
+
+  it("lượt sau khẩn chưa được lưu: thẻ đỏ đọc thẳng câu trả lời của máy chủ thay vì thẻ lỗi thường", async () => {
+    queries.useSimpleTriageSessionDetail.mockReturnValue(activeSession(undefined));
+    const mutateAsync = vi.fn().mockResolvedValue(unrecordedReply("session-1"));
+    queries.useSubmitSimpleTriageChat.mockReturnValue({ mutateAsync, isPending: false });
+    const user = userEvent.setup();
+    render(<TriagePilotPage />);
+
+    await user.type(screen.getByRole("textbox"), "mẹ tôi vừa ngất");
+    await user.click(screen.getByRole("button", { name: "Gửi câu trả lời" }));
+
+    const card = await screen.findByText("Hệ thống chưa ghi nhận được tin nhắn này");
+    expect(card.closest("[role='alert']")).toHaveTextContent("gọi cấp cứu 115");
+    expect(screen.queryByText("Chưa gửi được tin nhắn")).not.toBeInTheDocument();
   });
 
   it("phiên đang chạy không có cờ: không đẩy nút 115 lên", () => {

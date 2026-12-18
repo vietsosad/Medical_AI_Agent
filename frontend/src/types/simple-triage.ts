@@ -76,9 +76,18 @@ export interface SimpleTriageDecisionDTO {
   // turn whose message named a danger sign: a reason to keep the 115 action
   // in view, never an ESI.
   safety_alert?: SimpleSafetyAlertDTO;
-  // True on the fixed safety reply served when the model failed or timed out
-  // on a flagged turn: the case was already in the nurse queue.
+  // ADR-0002: true on the fixed alert reply served while the database could
+  // not store the turn (then `turn_recorded` is false).
   degraded?: boolean;
+  // Versioned outcome of the turn (src/simple_agent/outcome.py): what the case
+  // is waiting on -- PROPOSED, INSUFFICIENT_EVIDENCE, ALERT...
+  status_v2?: string;
+  status_reasons?: string[];
+  // ADR-0002 alert path. `handoff_confirmed`: the case is in the nurse queue.
+  // `turn_recorded: false`: this reply is not in the stored transcript, so
+  // the page shows it itself and offers to resend.
+  handoff_confirmed?: boolean;
+  turn_recorded?: boolean;
   // Released corpus snapshot this turn was decided against (provenance).
   corpus_release?: { release_id: string; checksum: string };
   // Display-only hints (src/simple_agent/answer_hints.py). A quick reply sends
@@ -119,7 +128,8 @@ export interface SimpleSafetyAlertDTO {
 /** The `{"session_id", "message", "decision"}` shape returned by both
  * `POST /simple-triage/start` and `POST /simple-triage/chat/{id}`. */
 export interface SimpleTriageTurnResponseDTO {
-  session_id: string;
+  /** Null only on an opening whose alert reply could not be stored (ADR-0002). */
+  session_id: string | null;
   message: string;
   decision: SimpleTriageDecisionDTO;
 }
