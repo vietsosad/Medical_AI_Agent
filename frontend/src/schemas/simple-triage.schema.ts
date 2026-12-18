@@ -20,6 +20,12 @@ export const simpleSafetyAlertSchema = z.object({
   trigger: z.string(),
 });
 
+/**
+ * The patient's view of a turn (src/simple_agent/patient_view.py). The engine's
+ * reason note, tool calls, retrieval query, reason codes and corpus versions
+ * stay in the stored audit snapshot and never reach this client (plan §7.1).
+ * Unknown keys are stripped, so a backend that still sends them parses too.
+ */
 export const simpleTriageDecisionSchema = z.object({
   route: z.enum(["TRIAGE", "CLARIFY", "NON_CLINICAL", "GUARDRAIL"]),
   action: z.enum([
@@ -31,17 +37,13 @@ export const simpleTriageDecisionSchema = z.object({
     "RETURN_MATCH",
     "RETURN_INCOMPLETE",
   ]),
-  reason: z.string(),
   subject_type: z.enum(["SELF", "OTHER_PERSON"]),
   subject_label: z.string().nullable(),
   concepts: z.array(z.string()),
-  retrieved_protocol_atoms: z.number(),
   accepted_fact_ids: z.array(z.string()),
   qualitative_observation_ids: z.array(z.string()),
   asserted_concept_ids: z.array(z.string()),
   negated_concept_ids: z.array(z.string()),
-  supported_protocol_atoms: z.number(),
-  unresolved_protocol_requirements: z.number(),
   question_target_id: z.string().nullable(),
   matched_esi_levels: z.array(esiNumberSchema),
   matched_atoms: z
@@ -52,17 +54,6 @@ export const simpleTriageDecisionSchema = z.object({
       satisfied_requirements: z.array(simpleSatisfiedRequirementSchema).optional(),
     }))
     .optional(),
-  // Dữ liệu chẩn đoán nội bộ, không hiển thị -- optional vì PATIENT
-  // rows' decision_snapshot is `{}` and older AGENT rows predate these two
-  // fields; both parse via .partial() on the message-row schema regardless,
-  // this only matters for the turn-response schema below.
-  tool_calls: z
-    .array(z.object({ tool: z.string(), arguments: z.record(z.string(), z.unknown()), result: z.record(z.string(), z.unknown()) }))
-    .optional(),
-  retrieved_atoms_this_turn: z
-    .array(z.object({ atom_id: z.string(), score: z.number(), confident_enough_to_ask: z.boolean() }))
-    .optional(),
-  retrieval_query: z.string().nullable().optional(),
   // Gợi ý hiển thị cho người bệnh (src/simple_agent/answer_hints.py): chỉ để
   // vẽ nút trả lời nhanh và khung "Mình đã ghi nhận". `kind` và `value` cố ý
   // để lỏng -- một giá trị mới từ máy chủ không được làm hỏng cả lượt chat,
@@ -77,11 +68,9 @@ export const simpleTriageDecisionSchema = z.object({
   // Versioned outcome of the turn (src/simple_agent/outcome.py); a new value
   // must not break a turn, so the strings stay open.
   status_v2: z.string().optional(),
-  status_reasons: z.array(z.string()).optional(),
   // ADR-0002 alert path: did the case reach the nurse queue, was this turn stored.
   handoff_confirmed: z.boolean().optional(),
   turn_recorded: z.boolean().optional(),
-  corpus_release: z.object({ release_id: z.string(), checksum: z.string() }).optional(),
 });
 
 export const simpleTriageTurnResponseSchema = z.object({

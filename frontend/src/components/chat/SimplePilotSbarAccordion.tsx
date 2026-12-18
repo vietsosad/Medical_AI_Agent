@@ -179,7 +179,6 @@ export function SimplePilotSbarAccordion({
                                   {citation.decision_point}
                                 </span>
                               )}
-                              <span className="font-mono text-xs opacity-70">{citation.atom_id}</span>
                             </div>
                             {citation.criteria_text && (
                               <p className="mt-2 text-sm leading-6">{citation.criteria_text}</p>

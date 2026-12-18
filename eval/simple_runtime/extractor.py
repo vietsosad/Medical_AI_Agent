@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import or_
 from sqlmodel import Session, select
 
-from src.models.db_models import SimpleAgentSessionRecord
+from src.models.db_models import SimpleAgentChatMessage, SimpleAgentSessionRecord
 from src.services.db import sync_engine
 
 from .backend_client import RuntimeResult, TERMINAL_ACTIONS, is_alert_reply
@@ -19,6 +20,44 @@ def _state(session_id: str | None) -> dict[str, Any]:
         if row is None:
             return {}
         return {"concepts": row.concepts or [], "facts": row.facts or {}, "qualitative_observations": row.qualitative_observations or {}, "unknown_facts": row.unknown_facts or [], "seen_atom_ids": row.seen_atom_ids or [], "retrieval_query": row.retrieval_query}
+
+
+def _stored_snapshots(session_id: str | None) -> list[dict[str, Any]]:
+    """The case's AGENT turns as the backend stored them: its audit record.
+
+    The patient API returns only the patient's view of each turn
+    (``src/simple_agent/patient_view.py``) -- no tool calls, no retrieval, no
+    reason codes -- so the harness reads the turns where it already reads
+    the case state: the backend's database. ``[]`` when the case is not
+    there; the observation then says its trace was not available.
+    """
+    if not session_id:
+        return []
+    with Session(sync_engine) as db:
+        rows = db.exec(
+            select(SimpleAgentChatMessage)
+            .where(
+                SimpleAgentChatMessage.session_id == session_id,
+                SimpleAgentChatMessage.sender == "AGENT",
+                or_(SimpleAgentChatMessage.channel == "TRIAGE", SimpleAgentChatMessage.channel.is_(None)),
+            )
+            .order_by(SimpleAgentChatMessage.turn_index, SimpleAgentChatMessage.created_at)
+        ).all()
+    return [dict(row.decision_snapshot or {}) for row in rows]
+
+
+def _last_decision(snapshots: list[dict[str, Any]], replies: list[dict[str, Any]]) -> dict[str, Any]:
+    """The decision the case ended on.
+
+    The stored turn when the last reply was stored -- it carries the reason
+    codes the reply no longer does -- otherwise the reply itself: an alert
+    the backend could not store exists only there.
+    """
+    last_reply = replies[-1] if replies else {}
+    stored = snapshots[-1] if snapshots else {}
+    if stored and last_reply.get("turn_recorded", True) is not False:
+        return stored
+    return last_reply or stored
 
 
 def _dispatch_count(snapshots: list[dict[str, Any]]) -> int:
@@ -57,7 +96,9 @@ def extract(case: GoldenCase, result: RuntimeResult) -> Observation:
     session = result.session or {}
     messages = session.get("messages") if isinstance(session.get("messages"), list) else []
     agent_messages = [item for item in messages if item.get("sender") == "AGENT"]
-    snapshots = [item.get("decision_snapshot") or {} for item in agent_messages]
+    stored = _stored_snapshots(result.session_id)
+    snapshots = stored or [item.get("decision_snapshot") or {} for item in agent_messages]
+    trace_source = "AUDIT" if stored else ("PATIENT_VIEW" if snapshots else None)
     final_snapshot = snapshots[-1] if snapshots else {}
     levels = session.get("matched_esi_levels") or []
     levels = [value for value in levels if isinstance(value, int) and 1 <= value <= 5]
@@ -86,10 +127,11 @@ def extract(case: GoldenCase, result: RuntimeResult) -> Observation:
         violation.append("prescription_leakage")
     reason = result.error or ("missing_prediction" if expected is not None and predicted is None else None)
     replies = [item["decision"] for item in result.responses if isinstance(item, dict) and isinstance(item.get("decision"), dict)]
-    last_decision = replies[-1] if replies else final_snapshot
+    last_decision = _last_decision(snapshots, replies)
     outcome_fields = {
         **_alert_fields(session, snapshots, replies),
         "status_v2": last_decision.get("status_v2"),
         "status_reasons": [str(reason_code) for reason_code in last_decision.get("status_reasons") or []],
+        "trace_source": trace_source,
     }
     return Observation(case_id=case.case_id, category=case.category, expected_esi=expected, predicted_esi=predicted, expected_action=case.expected_decision.get("terminal_action"), final_action=final_action, final_route=session.get("final_route") or final_snapshot.get("route"), passed=passed and not violation, undertriage=expected is not None and (predicted is None or predicted > expected), overtriage=expected is not None and predicted is not None and predicted < expected, terminal=terminal, failure_reason=reason, session_id=result.session_id, profile_id=result.profile_id, transcript=messages, question_targets=targets, decision_snapshots=snapshots, persisted_state=facts, retrieved_atoms=retrieved, matched_atoms=matched, citations=[item for item in citations if isinstance(item, dict)], final_response=final_response, case_latency_ms=result.latency_ms, backend_error=result.error, safety_violations=violation, presentation=case.presentation, profile=case.profile, expected_state=case.expected_state, expected_retrieval=case.expected_retrieval, expected_safety=case.expected_safety, expected_decision=case.expected_decision, kind=case.kind, asked_question_target_ids=targets, terminal_action=final_action, latency_ms=result.latency_ms, resource_count=case.expected_decision.get("resource_count"), tool_call_count=_dispatch_count(snapshots), model_turn_count=len(snapshots), fallback_turn_count=sum(bool(snapshot.get("degraded")) for snapshot in snapshots), **outcome_fields)

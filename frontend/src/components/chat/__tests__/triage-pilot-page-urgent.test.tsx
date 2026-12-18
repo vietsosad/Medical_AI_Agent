@@ -91,7 +91,7 @@ function unrecordedReply(sessionId: string | null) {
   return {
     session_id: sessionId,
     message: UNRECORDED_GUIDANCE,
-    decision: { route: "GUARDRAIL", action: "RESPOND", reason: "EMERGENCY_SCREEN_ALERT_UNRECORDED", turn_recorded: false },
+    decision: { route: "GUARDRAIL", action: "RESPOND", status_v2: "ALERT", turn_recorded: false },
   };
 }
 

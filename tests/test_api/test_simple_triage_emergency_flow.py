@@ -23,7 +23,7 @@ import src.api.routes_nurse_simple as routes_nurse_simple
 import src.api.routes_simple_triage as routes_simple_triage
 from src.api.dependencies import get_current_nurse, get_current_patient
 from src.main import app
-from src.models.db_models import SimpleAgentChatSession, User
+from src.models.db_models import SimpleAgentChatMessage, SimpleAgentChatSession, User
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
 from src.simple_agent.session import Session
 from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
@@ -150,8 +150,16 @@ async def test_a_flagged_later_turn_is_answered_and_recorded_without_the_model(c
     body = flagged.json()
     assert body["message"].startswith("Lưu ý an toàn") and "115" in body["message"]
     decision = body["decision"]
-    assert (decision["reason"], decision["status_v2"]) == ("EMERGENCY_SCREEN_ALERT", "ALERT")
+    assert decision["status_v2"] == "ALERT" and "reason" not in decision
     assert (decision["handoff_confirmed"], decision["turn_recorded"], decision["degraded"]) == (True, True, False)
+    stored = (
+        await db_session.exec(
+            select(SimpleAgentChatMessage)
+            .where(SimpleAgentChatMessage.session_id == session_id, SimpleAgentChatMessage.sender == "AGENT")
+            .order_by(SimpleAgentChatMessage.turn_index)
+        )
+    ).all()
+    assert stored[-1].decision_snapshot["reason"] == "EMERGENCY_SCREEN_ALERT"
     assert runtime.calls == 1  # the opening; the flagged turn never reached the model
     chat = (await db_session.exec(select(SimpleAgentChatSession).where(SimpleAgentChatSession.session_id == session_id))).first()
     assert chat is not None and chat.attention_required

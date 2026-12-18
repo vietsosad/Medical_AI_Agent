@@ -186,6 +186,19 @@ async def _events(maker: async_sessionmaker[AsyncSession], session_id: str) -> l
     return [row.event_type for row in rows]
 
 
+async def _stored_decisions(maker: async_sessionmaker[AsyncSession], session_id: str) -> list[dict[str, Any]]:
+    """The audit snapshots of the case's AGENT turns, oldest first (patient_view.py)."""
+    async with maker() as session:
+        rows = (
+            await session.exec(
+                select(SimpleAgentChatMessage)
+                .where(SimpleAgentChatMessage.session_id == session_id, SimpleAgentChatMessage.sender == "AGENT")
+                .order_by(SimpleAgentChatMessage.turn_index)
+            )
+        ).all()
+    return [dict(row.decision_snapshot or {}) for row in rows]
+
+
 def _start(message: str, client_message_id: str | None = None) -> dict[str, Any]:
     body: dict[str, Any] = {"message": message}
     if client_message_id:
@@ -289,14 +302,14 @@ async def test_a_hung_model_cannot_delay_a_flagged_opening(client, runtime, make
 
     assert response.status_code == 200
     body = response.json()
-    assert body["decision"]["reason"] == "EMERGENCY_SCREEN_ALERT"
+    assert (await _stored_decisions(maker, body["session_id"]))[0]["reason"] == "EMERGENCY_SCREEN_ALERT"
     assert body["decision"]["safety_alert"]["rule_id"] == "SA_SCREEN_SEIZURE_V1"
     assert await _events(maker, body["session_id"]) == ["CASE_FLAGGED"]
     assert runtime.calls == 0
 
 
 @pytest.mark.asyncio
-async def test_later_messages_on_a_flagged_case_are_recorded_for_staff(client, runtime) -> None:
+async def test_later_messages_on_a_flagged_case_are_recorded_for_staff(client, runtime, maker) -> None:
     opened = await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "open-then-continue"))
     session_id = opened.json()["session_id"]
 
@@ -305,7 +318,7 @@ async def test_later_messages_on_a_flagged_case_are_recorded_for_staff(client, r
     retried = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json=later)
 
     assert held.status_code == retried.status_code == 200
-    assert held.json()["decision"]["reason"] == "INTERVIEW_HELD_FOR_STAFF"
+    assert (await _stored_decisions(maker, session_id))[-1]["reason"] == "INTERVIEW_HELD_FOR_STAFF"
     assert "đã được ghi lại cho nhân viên y tế" in held.json()["message"]
     assert retried.json()["replayed"] is True and retried.json()["message"] == held.json()["message"]
     detail = (await client.get(f"/api/v1/simple-triage/sessions/{session_id}")).json()
@@ -810,7 +823,10 @@ async def test_every_proposal_is_stamped_with_the_corpus_release(
 
     response = await client.post("/api/v1/simple-triage/start", json=_start("tôi đau lưng", "stamp-1-0001"))
 
-    assert response.json()["decision"]["corpus_release"] == {"release_id": release.release_id, "checksum": release.checksum}
+    # The stamp is part of the audit record; the patient's reply does not carry versions.
+    assert "corpus_release" not in response.json()["decision"]
+    stamp = (await _stored_decisions(maker, response.json()["session_id"]))[0]["corpus_release"]
+    assert stamp == {"release_id": release.release_id, "checksum": release.checksum}
     chat = (await _rows(maker, SimpleAgentChatSession))[0]
     assert (chat.corpus_release_id, chat.corpus_checksum, chat.ai_proposed_esi) == (
         release.release_id,

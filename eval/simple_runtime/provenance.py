@@ -86,6 +86,12 @@ def provenance_issues(metadata: dict[str, Any], metrics: dict[str, Any] | None =
     for key in REQUIRED_METRICS:
         if metrics.get(key) in (None, 0):
             issues.append(f"metrics.{key} (denominator) is missing or zero")
+    unaudited = (metrics.get("trace") or {}).get("patient_view_only") or 0
+    if unaudited:
+        issues.append(
+            f"{unaudited} case(s) were read without their stored trace (patient view only): "
+            "retrieval and tool-call measures are incomplete"
+        )
     declared, scored = metadata.get("case_count"), metrics.get("total_cases")
     if isinstance(declared, int) and isinstance(scored, int) and declared != scored:
         issues.append(

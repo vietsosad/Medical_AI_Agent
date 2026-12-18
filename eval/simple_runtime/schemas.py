@@ -114,3 +114,7 @@ class Observation(BaseModel):
     #: Versioned outcome of the last turn (src/simple_agent/outcome.py).
     status_v2: str | None = None
     status_reasons: list[str] = Field(default_factory=list)
+    #: Where the turn trace was read: ``AUDIT`` (the stored snapshots),
+    #: ``PATIENT_VIEW`` (the patient API only: no tool calls, no retrieval),
+    #: or None for a case without an agent turn.
+    trace_source: str | None = None

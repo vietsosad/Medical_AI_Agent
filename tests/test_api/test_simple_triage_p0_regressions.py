@@ -11,6 +11,9 @@ P0-07: a case's SBAR is what was verified when the case concluded; replacing
 the runtime corpus must not rewrite history, and a case with no record is
 shown as unverified, never rebuilt (T16).
 
+G3: the patient's client gets an allowlist of each turn (patient_view.py); the
+trace stays in the stored snapshot that staff and the evaluation read.
+
 The agent runtime is a fake: what is under test is the routes' own contract.
 Each request gets its own database session, as in the reliability suite.
 """
@@ -39,6 +42,7 @@ from src.api.dependencies import get_current_nurse, get_current_patient
 from src.main import app
 from src.models.db_models import (
     SimpleAgentCaseEvent,
+    SimpleAgentChatMessage,
     SimpleAgentChatSession,
     SimpleAgentDecisionRecord,
     SimpleAgentNurseReview,
@@ -170,6 +174,19 @@ async def _event_payloads(maker: async_sessionmaker[AsyncSession], session_id: s
             await session.exec(select(SimpleAgentCaseEvent).where(SimpleAgentCaseEvent.session_id == session_id))
         ).all()
     return {row.event_type: dict(row.payload or {}) for row in rows}
+
+
+async def _stored_decisions(maker: async_sessionmaker[AsyncSession], session_id: str) -> list[dict[str, Any]]:
+    """The audit snapshots of the case's AGENT turns, oldest first (patient_view.py)."""
+    async with maker() as session:
+        rows = (
+            await session.exec(
+                select(SimpleAgentChatMessage)
+                .where(SimpleAgentChatMessage.session_id == session_id, SimpleAgentChatMessage.sender == "AGENT")
+                .order_by(SimpleAgentChatMessage.turn_index)
+            )
+        ).all()
+    return [dict(row.decision_snapshot or {}) for row in rows]
 
 
 async def _case(maker: async_sessionmaker[AsyncSession], session_id: str) -> SimpleAgentChatSession:
@@ -317,7 +334,9 @@ async def test_p0_05_the_interview_of_a_flagged_case_is_held_and_says_where_the_
 
     # Never a model question while the alert stands; each reply says truthfully where the case is.
     assert runtime.calls == 0
-    assert {reply["decision"]["reason"] for reply in (queued, seen, taken)} == {"INTERVIEW_HELD_FOR_STAFF"}
+    assert all("reason" not in reply["decision"] for reply in (queued, seen, taken))
+    held = (await _stored_decisions(maker, session_id))[1:]
+    assert [decision["reason"] for decision in held] == ["INTERVIEW_HELD_FOR_STAFF"] * 3
     assert "đang chờ điều dưỡng trực tiếp nhận" in queued["message"]
     assert "đã thấy cảnh báo" in seen["message"]
     assert "đã nhận ca" in taken["message"]
@@ -425,7 +444,8 @@ async def test_p0_06_a_level_its_proof_does_not_support_is_withheld(client, runt
 
     decision = opened.json()["decision"]
     assert (decision["status_v2"], decision["matched_esi_levels"]) == ("INSUFFICIENT_EVIDENCE", [])
-    assert decision["status_reasons"][-1] == "PROOF_NOT_VERIFIED"
+    assert "status_reasons" not in decision  # reason codes stay in the audit snapshot
+    assert (await _stored_decisions(maker, session_id))[-1]["status_reasons"][-1] == "PROOF_NOT_VERIFIED"
     events = await _event_payloads(maker, session_id)
     assert "AI_PROPOSAL_RECORDED" not in events
     ending = events["INSUFFICIENT_EVIDENCE_RECORDED"]
@@ -514,3 +534,39 @@ async def test_t16_a_case_concluded_without_a_record_is_unverified_not_rebuilt(c
     assert (sbar["record"]["source"], sbar["record"]["verification"]) == ("NO_RECORD", "UNVERIFIED")
     assert sbar["record"]["note"].startswith("Chưa xác minh")
 
+
+
+# -- G3: what the patient's client receives (plan §7.1) ---------------------------
+
+
+@pytest.mark.asyncio
+async def test_g3_the_patient_never_receives_the_trace_but_the_audit_keeps_it(client, runtime, maker) -> None:
+    trace = {
+        "reason": "ASKING_FOR_ONSET",
+        "tool_calls": [{"tool": "search_clinical_concepts", "arguments": {"query": "đau bụng"}, "result": {}}],
+        "retrieved_atoms_this_turn": [{"atom_id": TACHYPNEA_LOW_SPO2, "score": 0.91, "confident_enough_to_ask": True}],
+        "retrieval_query": "đau bụng dữ dội từ sáng",
+        "rejected_candidates": [{"esi_level": 3, "reason": "NOT_THE_MOST_URGENT"}],
+    }
+    asking = _turn()
+    runtime.next_result = {"message": asking["message"], "decision": {**asking["decision"], **trace}}
+    hidden = set(trace) | {"corpus_release", "status_reasons"}
+
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau bụng"})
+    session_id = opened.json()["session_id"]
+    answered = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "từ sáng nay"})
+    history = (await client.get(f"/api/v1/simple-triage/sessions/{session_id}")).json()["messages"]
+
+    shown = [opened.json()["decision"], answered.json()["decision"], *(row["decision_snapshot"] for row in history)]
+    assert all(not set(decision) & hidden for decision in shown)
+    # What the conversation runs on is still there.
+    assert opened.json()["decision"]["action"] == "ASK_NEXT"
+    assert [row["sender"] for row in history] == ["PATIENT", "AGENT", "PATIENT", "AGENT"]
+    assert history[0]["decision_snapshot"] == {}
+
+    # The audit record is whole: staff and the evaluation read it there.
+    stored = await _stored_decisions(maker, session_id)
+    assert len(stored) == 2
+    assert all(decision["tool_calls"] == trace["tool_calls"] for decision in stored)
+    assert all(decision["retrieval_query"] == trace["retrieval_query"] for decision in stored)
+    assert stored[0]["corpus_release"]["release_id"] == runtime.corpus.release.release_id

@@ -196,8 +196,8 @@ phiên mới để tiếp tục test.
 ## 5. Kiểm thử
 
 ```bash
-.venv312/Scripts/python.exe -m pytest tests/ -q          # 1392 passed, 10 skipped, 16 xfailed (05/12/2026)
-.venv312/Scripts/python.exe -m pytest eval/tests -q      # 28 passed
+.venv312/Scripts/python.exe -m pytest tests/ -q          # 1585 passed, 10 skipped, 0 xfailed (18/12/2026)
+.venv312/Scripts/python.exe -m pytest eval/tests -q      # 74 passed
 .venv312/Scripts/python.exe -m ruff check src/ tests/    # All checks passed
 ```
 
@@ -305,6 +305,21 @@ chí nào. Một mức AI không qua kiểm chứng căn cứ bị giữ lại; 
 SELECT version, recorded_at, release_id, verification_status, verification_problems
 FROM simple_agent_decision_records WHERE session_id = '<session_id>' ORDER BY version;
 ```
+
+**Người bệnh chỉ nhận bản người bệnh của mỗi lượt**
+([`patient_view.py`](src/simple_agent/patient_view.py)). `/start`, `/chat` và
+`GET /sessions/{id}` không còn trả `reason`, `status_reasons`, `tool_calls`,
+`retrieval_query`, `retrieved_atoms_this_turn`, `rejected_candidates`,
+`corpus_release` hay các bộ đếm truy hồi. Các trường này vẫn nằm nguyên trong
+`simple_agent_chat_messages.decision_snapshot` để audit. Muốn xem trace của một lượt:
+
+```sql
+SELECT turn_index, decision_snapshot->>'reason', decision_snapshot->'tool_calls'
+FROM simple_agent_chat_messages
+WHERE session_id = '<session_id>' AND sender = 'AGENT' ORDER BY turn_index;
+```
+
+Màn người bệnh cũng không in mã tiêu chí: thẻ tiêu chí và phiếu chỉ ghi nội dung tiêu chí.
 `simple_agent` là luồng ứng viên cho ca mới; DeepAgent giữ ở chế độ đọc lịch sử.
 
 **Dựng corpus.** Bundle `simple_agent_*` có hướng dẫn riêng ở
@@ -353,8 +368,18 @@ python -m eval.simple_runtime.provenance          # exit 0 = công bố được
 ```
 
 Cổng chặn khi: thiếu tệp chỉ số, số ca đã chấm khác số ca khai báo, phạm vi
-chạy không phải `FULL` (smoke, một ca hay chỉ chấm lại RAGAS), hoặc thiếu
-`agent_fingerprint` hay vân tay đó trỏ sang bản corpus khác.
+chạy không phải `FULL` (smoke, một ca hay chỉ chấm lại RAGAS), thiếu
+`agent_fingerprint` hay vân tay đó trỏ sang bản corpus khác, hoặc có ca đọc
+không được trace đã lưu.
+
+Bộ đánh giá đọc trace của từng lượt (lệnh gọi công cụ, truy hồi, mã lý do) từ
+`simple_agent_chat_messages` trong DB của backend, cùng chỗ nó đã đọc trạng thái
+ca. API người bệnh không còn trả các trường đó. Vì vậy phải chạy eval với
+`DATABASE_URL` trỏ đúng DB của backend đang chấm. Chỉ cần quyền `SELECT` trên
+`simple_agent_chat_messages` và `simple_agent_session_records`; nên dùng một
+role chỉ đọc riêng cho eval. Ca không tìm thấy trong DB được ghi
+`trace_source = PATIENT_VIEW`; khi đó `metrics.trace.patient_view_only > 0` và
+snapshot không được công bố.
 
 Báo cáo có mục **Outcomes**: mỗi ca có nhãn ESI rơi vào đúng một kết quả (đúng, hạ mức, nâng mức,
 đã cảnh báo và chuyển cho người, cảnh báo không ghi được, chuyển điều dưỡng vì thiếu căn cứ, quá hạn,
@@ -372,7 +397,7 @@ Snapshot `eval/results` hiện tại (2026-09-01) **không qua**, xem
 
 | | |
 |---|---|
-| Test (05/12/2026) | backend 1392 passed / 10 skipped / 16 xfailed · eval 28 · frontend 490 |
+| Test (18/12/2026) | backend 1585 passed / 10 skipped / 0 xfailed · eval 74 · frontend 551 |
 | Lint | ruff sạch |
 | Corpus phác đồ | **rỗng** — chờ bác sĩ duyệt |
 | Artifact chờ duyệt lâm sàng | **9** (`PENDING_CLINICAL_REVIEW`) |

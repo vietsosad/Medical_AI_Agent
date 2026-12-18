@@ -25,19 +25,13 @@ export interface SimpleTriageDecisionDTO {
     | "REFUSE"
     | "RETURN_MATCH"
     | "RETURN_INCOMPLETE";
-  reason: string;
   subject_type: "SELF" | "OTHER_PERSON";
   subject_label: string | null;
   concepts: string[];
-  retrieved_protocol_atoms: number;
   accepted_fact_ids: string[];
   qualitative_observation_ids: string[];
   asserted_concept_ids: string[];
   negated_concept_ids: string[];
-  // Counts, not arrays -- src/simple_agent/agent.py's _result() sends
-  // len(supported)/len(atom_missing), never the atom lists themselves.
-  supported_protocol_atoms: number;
-  unresolved_protocol_requirements: number;
   question_target_id: string | null;
   matched_esi_levels: number[];
   // Patient-facing (NOT debug-only): the specific protocol atom(s) that
@@ -58,20 +52,6 @@ export interface SimpleTriageDecisionDTO {
     // existed.
     satisfied_requirements?: SimpleSatisfiedRequirementDTO[];
   }>;
-  // Debug-only, never used to drive any UI behavior -- see
-  // chẩn đoán nội bộ. `tool_calls`: this turn's Phase A tool-call
-  // trace (search_clinical_concepts/record_concept/record_fact/...), mirrors
-  // `scripts/run_agent.py --debug`'s "TOOL x(...) -> {...}" lines.
-  // `retrieved_atoms_this_turn`: this turn's Phase B semantic-retrieval
-  // results with their raw cosine scores, so a borderline/noisy match is
-  // visible without a one-off probe script against the corpus.
-  tool_calls?: Array<{ tool: string; arguments: Record<string, unknown>; result: Record<string, unknown> }>;
-  retrieved_atoms_this_turn?: Array<{ atom_id: string; score: number; confident_enough_to_ask: boolean }>;
-  // The English clinical-register text Phase A produced (via finish_turn's
-  // retrieval_query) and used as this turn's atom-retrieval search query --
-  // replaces the old "concept labels + raw Vietnamese message" join. Null
-  // before any concept is recorded, or on a stub understanding_fn (tests).
-  retrieval_query?: string | null;
   // Set by the backend's pre-LLM emergency screen (emergency_screen.py) on a
   // turn whose message named a danger sign: a reason to keep the 115 action
   // in view, never an ESI.
@@ -82,14 +62,11 @@ export interface SimpleTriageDecisionDTO {
   // Versioned outcome of the turn (src/simple_agent/outcome.py): what the case
   // is waiting on -- PROPOSED, INSUFFICIENT_EVIDENCE, ALERT...
   status_v2?: string;
-  status_reasons?: string[];
   // ADR-0002 alert path. `handoff_confirmed`: the case is in the nurse queue.
   // `turn_recorded: false`: this reply is not in the stored transcript, so
   // the page shows it itself and offers to resend.
   handoff_confirmed?: boolean;
   turn_recorded?: boolean;
-  // Released corpus snapshot this turn was decided against (provenance).
-  corpus_release?: { release_id: string; checksum: string };
   // Display-only hints (src/simple_agent/answer_hints.py). A quick reply sends
   // the same text the patient could have typed; nothing here drives a
   // decision. Absent on rows persisted before these fields existed.

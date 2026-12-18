@@ -101,6 +101,7 @@ from src.simple_agent.follow_ups import (
 )
 from src.simple_agent.keyed_locks import KeyedLocks
 from src.simple_agent.outcome import ALERT
+from src.simple_agent.patient_view import patient_decision, patient_reply
 from src.simple_agent.persistence import deserialize_session, serialize_session
 from src.simple_agent.realtime import (
     EVENT_MESSAGE_CREATED,
@@ -926,8 +927,10 @@ async def start_simple_triage(
     # Screened before anything can fail: a database outage must not stand
     # between a flagged message and its guidance (plan P0-05).
     signal = screen_patient_message(payload.message)
+    # Every reply leaves through patient_reply: the stored snapshot keeps the
+    # trace, the patient's client gets the allowlist (plan §7.1).
     try:
-        return await _start_idempotent(payload, current_user, session, signal)
+        return patient_reply(await _start_idempotent(payload, current_user, session, signal))
     except HTTPException:
         raise
     except Exception:
@@ -936,7 +939,7 @@ async def start_simple_triage(
         logger.exception("simple_agent /start: a flagged opening could not be recorded")
         await _rollback_quietly(session)
         # No case exists, so there is no session to open.
-        return {"session_id": None, **_unrecorded_alert(signal)}
+        return patient_reply({"session_id": None, **_unrecorded_alert(signal)})
 
 
 async def _start_idempotent(
@@ -1081,7 +1084,7 @@ async def continue_simple_triage(
         # One turn at a time per case in this process: turn_index stays unique
         # and a retried client_message_id waits, then replays.
         async with _turn_locks.hold(("chat", session_id)):
-            return await _continue_once(session_id, payload, current_user, session, signal)
+            return patient_reply(await _continue_once(session_id, payload, current_user, session, signal))
     except HTTPException:
         raise
     except Exception:
@@ -1089,7 +1092,7 @@ async def continue_simple_triage(
             raise
         logger.exception("simple_agent /chat: a flagged message could not be recorded | session=%s", session_id)
         await _rollback_quietly(session)
-        return {"session_id": session_id, **_unrecorded_alert(signal)}
+        return patient_reply({"session_id": session_id, **_unrecorded_alert(signal)})
 
 
 @router.get("/sessions/{session_id}/events", status_code=status.HTTP_200_OK)
@@ -1216,13 +1219,12 @@ async def get_simple_triage_session(
                 "route": m.route,
                 "action": m.action,
                 "question_target_id": m.question_target_id,
-                # Full Phase B decision snapshot, already durably stored per
-                # AGENT turn (see the write side in start/chat above) but
-                # never surfaced until now -- exposing it lets the pilot UI
-                # show *why* a given question was asked (matched concepts,
-                # which protocol atom drove it, etc.) without re-running the
-                # engine. `{}` for PATIENT rows (nothing snapshotted there).
-                "decision_snapshot": m.decision_snapshot,
+                # The patient's view of the stored decision (patient_view.py):
+                # what the pilot UI draws -- the question, what was recorded,
+                # the proposal in words -- without the tool calls, retrieval
+                # query or reason notes the stored snapshot keeps for audit.
+                # `{}` for PATIENT rows (nothing snapshotted there).
+                "decision_snapshot": patient_decision(m.decision_snapshot),
                 "created_at": m.created_at.isoformat(),
             }
             for m in messages
