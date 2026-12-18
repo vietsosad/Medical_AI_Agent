@@ -196,7 +196,7 @@ phiên mới để tiếp tục test.
 ## 5. Kiểm thử
 
 ```bash
-.venv312/Scripts/python.exe -m pytest tests/ -q          # 1585 passed, 10 skipped, 0 xfailed (18/12/2026)
+.venv312/Scripts/python.exe -m pytest tests/ -q          # 1587 passed, 10 skipped, 0 xfailed (18/12/2026)
 .venv312/Scripts/python.exe -m pytest eval/tests -q      # 74 passed
 .venv312/Scripts/python.exe -m ruff check src/ tests/    # All checks passed
 ```
@@ -320,6 +320,13 @@ WHERE session_id = '<session_id>' AND sender = 'AGENT' ORDER BY turn_index;
 ```
 
 Màn người bệnh cũng không in mã tiêu chí: thẻ tiêu chí và phiếu chỉ ghi nội dung tiêu chí.
+
+**Điều dưỡng chốt ca trong lúc model đang trả lời (T15).** Khi chạy nhiều worker, worker khác
+có thể nhận một tin có dấu hiệu nguy hiểm, và điều dưỡng có thể nhận rồi đóng ca trước khi model
+trả lời xong. Khi model trả lời, route đọc lại ca và review (Postgres khóa hai hàng đến lúc commit).
+Nếu ca đã đóng hoặc đã có cờ, câu trả lời, trạng thái và kết luận của model bị bỏ. Lượt được ghi với
+câu giữ ca và `reason = CASE_CHANGED_DURING_TURN`. Mức cuối là mức điều dưỡng chốt. Ca đã đóng
+không bao giờ gọi model nữa.
 `simple_agent` là luồng ứng viên cho ca mới; DeepAgent giữ ở chế độ đọc lịch sử.
 
 **Dựng corpus.** Bundle `simple_agent_*` có hướng dẫn riêng ở
@@ -397,7 +404,7 @@ Snapshot `eval/results` hiện tại (2026-09-01) **không qua**, xem
 
 | | |
 |---|---|
-| Test (18/12/2026) | backend 1585 passed / 10 skipped / 0 xfailed · eval 74 · frontend 551 |
+| Test (18/12/2026) | backend 1587 passed / 10 skipped / 0 xfailed · eval 74 · frontend 551 |
 | Lint | ruff sạch |
 | Corpus phác đồ | **rỗng** — chờ bác sĩ duyệt |
 | Artifact chờ duyệt lâm sàng | **9** (`PENDING_CLINICAL_REVIEW`) |

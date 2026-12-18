@@ -11,6 +11,8 @@ P0-07: a case's SBAR is what was verified when the case concluded; replacing
 the runtime corpus must not rewrite history, and a case with no record is
 shown as unverified, never rebuilt (T16).
 
+T15: a nurse who closes a case while the model answers has the last word.
+
 G3: the patient's client gets an allowlist of each turn (patient_view.py); the
 trace stays in the stored snapshot that staff and the evaluation read.
 
@@ -20,9 +22,10 @@ Each request gets its own database session, as in the reliability suite.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -91,6 +94,8 @@ class FakeRuntime:
         self.next_result: dict[str, Any] = _turn()
         self.exported = Session()
         self.calls = 0
+        # Run once while the model "answers": what staff do meanwhile (T15).
+        self.during_turn: Callable[[], Awaitable[None]] | None = None
 
     @property
     def corpus_release(self) -> Any:
@@ -98,6 +103,9 @@ class FakeRuntime:
 
     async def process_turn(self, session_id: str, message: str, restore: Session | None = None) -> dict[str, Any]:
         self.calls += 1
+        if self.during_turn is not None:
+            meanwhile, self.during_turn = self.during_turn, None
+            await meanwhile()
         return {"message": self.next_result["message"], "decision": dict(self.next_result["decision"])}
 
     def export_session(self, session_id: str) -> Session:
@@ -570,3 +578,92 @@ async def test_g3_the_patient_never_receives_the_trace_but_the_audit_keeps_it(cl
     assert all(decision["tool_calls"] == trace["tool_calls"] for decision in stored)
     assert all(decision["retrieval_query"] == trace["retrieval_query"] for decision in stored)
     assert stored[0]["corpus_release"]["release_id"] == runtime.corpus.release.release_id
+
+
+# -- T15: the nurse's decision during a model turn ---------------------------------
+
+
+class _AnotherWorker:
+    """Turn locks are per process: a second worker does not wait on this one's."""
+
+    @contextlib.asynccontextmanager
+    async def hold(self, key: Any) -> AsyncIterator[None]:
+        yield
+
+
+async def _nurse_closes(client: AsyncClient, session_id: str, final_esi: int) -> None:
+    version = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["case_version"]
+    claimed = await client.post(
+        f"/api/v1/nurse-simple/cases/{session_id}/claim", json={"version": version, "action": "CLAIM"}
+    )
+    assert claimed.status_code == 200
+    decided = await client.post(
+        f"/api/v1/nurse-simple/cases/{session_id}/decision",
+        json={
+            "version": claimed.json()["case_version"],
+            "decision_type": "ADJUST_ESI",
+            "final_esi": final_esi,
+            "reason_code": "ADDITIONAL_CLINICAL_JUDGMENT",
+            "note": "Khám trực tiếp tại quầy tiếp đón.",
+        },
+    )
+    assert decided.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_t15_a_nurse_decision_made_while_the_model_answers_has_the_last_word(
+    client, runtime, maker, monkeypatch
+) -> None:
+    """Worker A waits on the model. Worker B records a flagged message; a nurse takes the case and closes it."""
+    monkeypatch.setattr(routes_simple_triage, "_turn_locks", _AnotherWorker())
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi thấy khó thở"})
+    session_id = opened.json()["session_id"]
+
+    async def meanwhile() -> None:
+        flagged = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "tôi vừa ngất xỉu"})
+        assert flagged.json()["decision"]["status_v2"] == "ALERT"
+        await _nurse_closes(client, session_id, final_esi=3)
+
+    runtime.during_turn = meanwhile
+    runtime.exported = _breathless_session()  # the model would have proven ESI 2
+    runtime.next_result = _turn("RETURN_MATCH", [2])
+    answered = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "thở 26 lần, SpO2 92"})
+
+    assert answered.status_code == 200
+    assert "đã được điều dưỡng xử lý và đóng lại" in answered.json()["message"]
+    assert answered.json()["decision"]["action"] == "RESPOND"
+    # The model's conclusion is dropped: no AI level, no proposal event, no record.
+    case = await _case(maker, session_id)
+    assert (case.ai_proposed_esi, case.matched_esi_levels, case.status) == (None, [], "ACTIVE")
+    events = await _events(maker, session_id)
+    assert "AI_PROPOSAL_RECORDED" not in events and events[-1] == "DECISION_RECORDED"
+    async with maker() as db:
+        assert (await db.exec(select(SimpleAgentDecisionRecord))).all() == []
+    # Every turn keeps its own index, the dropped one included, and says why.
+    history = (await client.get(f"/api/v1/simple-triage/sessions/{session_id}")).json()
+    assert [row["turn_index"] for row in history["messages"]] == [0, 0, 1, 1, 2, 2]
+    assert (await _stored_decisions(maker, session_id))[-1]["reason"] == "CASE_CHANGED_DURING_TURN"
+    # The level that stands is the nurse's, and it says so.
+    assert (history["final_esi"], history["review_display_status"], history["decision_type"]) == (
+        3,
+        "OVERRIDDEN",
+        "ADJUST_ESI",
+    )
+
+
+@pytest.mark.asyncio
+async def test_t15_a_case_unchanged_during_the_turn_concludes_as_usual(client, runtime, maker) -> None:
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi thấy khó thở"})
+    session_id = opened.json()["session_id"]
+
+    async def nothing_happens() -> None:
+        return None
+
+    runtime.during_turn = nothing_happens
+    runtime.exported = _breathless_session()
+    runtime.next_result = _turn("RETURN_MATCH", [2])
+    answered = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "thở 26 lần, SpO2 92"})
+
+    assert answered.json()["decision"]["matched_esi_levels"] == [2]
+    assert (await _case(maker, session_id)).ai_proposed_esi == 2
+    assert "AI_PROPOSAL_RECORDED" in await _events(maker, session_id)

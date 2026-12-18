@@ -143,6 +143,8 @@ _ALERT_UNRECORDED_REASON = "EMERGENCY_SCREEN_ALERT_UNRECORDED"
 _HOLD_REASON = "INTERVIEW_HELD_FOR_STAFF"
 _CLOSED_CASE_REASON = "CASE_CLOSED_SAFETY_NOTICE"
 _PENDING_REASON = "TURN_IN_PROGRESS_SAFETY_NOTICE"
+# The model answered a case that staff closed, or a flag reached, meanwhile (T15).
+_SUPERSEDED_REASON = "CASE_CHANGED_DURING_TURN"
 
 # The only two decision.py actions that end a conversation -- everything else
 # (ASK_NEXT, ASK_CONFIRMATION, ASK_CLARIFICATION, RESPOND, REFUSE) keeps the
@@ -568,6 +570,43 @@ async def _record_turn_without_model(
     events = [await _stage_flag(session, chat_session, flag, review, turn_index=turn_index)] if flag else []
     await session.commit()
     return events
+
+
+async def _reply_if_case_changed(
+    session: SessionDep, chat_session: SimpleAgentChatSession, record: SimpleAgentSessionRecord
+) -> tuple[dict[str, Any], SimpleAgentNurseReview | None] | None:
+    """The reply a case now calls for, if it changed while the model answered (T15).
+
+    A model turn runs without holding the case. A nurse who closed it
+    meanwhile has the last word, and a case flagged meanwhile is held for
+    staff: the model's answer is then not this case's to give. The case is
+    read again under a row lock (Postgres; SQLite has none), so a decision
+    either commits before this check and wins, or waits for this turn's
+    commit. None when the case is as the turn found it.
+    """
+    await session.refresh(chat_session, with_for_update=True)
+    review = (
+        await session.execute(
+            select(SimpleAgentNurseReview)
+            .where(SimpleAgentNurseReview.session_id == chat_session.session_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().first()
+    engine = deserialize_session(_record_to_session_dict(record))
+    if review is not None and review.review_status == _REVIEW_HANDED_OFF:
+        reply = _fixed_reply(
+            engine, _CLOSED_HOLD_MESSAGE, reason=_SUPERSEDED_REASON, signal=None,
+            handoff_confirmed=False, turn_recorded=True,
+        )
+        return reply, review
+    if chat_session.attention_required:
+        reply = _fixed_reply(
+            engine, _hold_message(chat_session, review), reason=_SUPERSEDED_REASON, signal=None,
+            handoff_confirmed=True, turn_recorded=True,
+        )
+        return reply, review
+    return None
 
 
 async def _announce_quietly(events: list[SimpleAgentCaseEvent], *, patient_id: str) -> None:
@@ -1007,10 +1046,11 @@ async def _continue_once(
         client_message_id=payload.client_message_id,
     )
 
-    if signal is not None or chat_session.attention_required or completed:
+    if signal is not None or chat_session.attention_required or completed or closed:
         # The alert path (ADR-0002): a flagged message, or any message on a
         # flagged case, is answered and recorded without the model. A closed
-        # case keeps its transcript but routes nothing to staff. A hot copy
+        # case -- also one a nurse closed before the interview ended -- keeps
+        # its transcript but routes nothing to staff. A hot copy
         # predating this turn must not answer a later one; dropped first, so
         # nothing after the commit can fail.
         runtime.discard_session(session_id)
@@ -1058,6 +1098,29 @@ async def _continue_once(
     except Exception:
         logger.exception("simple_agent /chat turn failed | session=%s", session_id)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
+
+    changed = await _reply_if_case_changed(session, chat_session, record)
+    if changed is not None:
+        # The model's answer, its state and any conclusion are dropped; the
+        # stored state stays as the turn found it, plus this exchange. The
+        # turn takes the next index as the case now stands: the change may
+        # have come with turns of its own (another worker's flagged message).
+        runtime.discard_session(session_id)
+        reply, review = changed
+        patient_row.turn_index = chat_session.turn_count
+        events = await _record_turn_without_model(
+            session,
+            chat_session=chat_session,
+            record=record,
+            engine_before=deserialize_session(_record_to_session_dict(record)),
+            patient_row=patient_row,
+            turn_index=chat_session.turn_count,
+            reply=reply,
+            flag=None,
+            review=review,
+        )
+        await _announce_quietly(events, patient_id=current_user.id)
+        return {"session_id": session_id, **reply}
 
     _apply_session_dict_to_record(record, serialize_session(runtime.export_session(session_id)))
     _stamp_result(result, stamp)
