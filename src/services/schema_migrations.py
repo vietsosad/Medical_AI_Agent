@@ -198,12 +198,49 @@ async def _m0005_alert_ids(conn: AsyncConnection, dialect: str) -> None:
     await add_columns(conn, dialect, "simple_agent_nurse_reviews", _ALERT_ID_REVIEW_COLUMNS)
 
 
+_DECISION_RECORDS = "simple_agent_decision_records"
+
+
+async def _m0006_decision_records(conn: AsyncConnection, dialect: str) -> None:
+    """Keep each case's verified conclusion, and refuse to rewrite it (plan P0-07).
+
+    The table itself is created by ``create_all``. This step makes it
+    append-only at the database, on both backends: an ``UPDATE`` is refused,
+    so neither a bug nor a hand-run statement can change what a case
+    concluded. Deleting a case's data stays possible. Cases concluded before
+    this have no record; none is invented for them (plan T16).
+    """
+    message = "simple_agent_decision_records is append-only"
+    if dialect == "postgresql":
+        await conn.execute(
+            text(
+                "CREATE OR REPLACE FUNCTION simple_decision_records_refuse_update() RETURNS trigger "
+                f"AS $$ BEGIN RAISE EXCEPTION '{message}'; END; $$ LANGUAGE plpgsql"
+            )
+        )
+        await conn.execute(text(f"DROP TRIGGER IF EXISTS simple_decision_records_append_only ON {_DECISION_RECORDS}"))
+        await conn.execute(
+            text(
+                f"CREATE TRIGGER simple_decision_records_append_only BEFORE UPDATE ON {_DECISION_RECORDS} "
+                "FOR EACH ROW EXECUTE FUNCTION simple_decision_records_refuse_update()"
+            )
+        )
+        return
+    await conn.execute(
+        text(
+            "CREATE TRIGGER IF NOT EXISTS simple_decision_records_append_only "
+            f"BEFORE UPDATE ON {_DECISION_RECORDS} BEGIN SELECT RAISE(ABORT, '{message}'); END"
+        )
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration("0001", "baseline additive columns (pre-versioning boot ALTERs)", _m0001_baseline_additive_columns),
     Migration("0002", "pilot reliability: idempotency, corpus provenance, alert ack", _m0002_pilot_reliability),
     Migration("0003", "backfill pilot queue: ai_proposed_esi + review rows", _m0003_backfill_pilot_queue),
     Migration("0004", "resource count hypothesis kept apart from patient facts", _m0004_resource_count_hypothesis),
     Migration("0005", "an id per emergency alert, named by its acknowledgement", _m0005_alert_ids),
+    Migration("0006", "append-only record of each verified conclusion", _m0006_decision_records),
 )
 SCHEMA_HEAD: str = MIGRATIONS[-1].version
 

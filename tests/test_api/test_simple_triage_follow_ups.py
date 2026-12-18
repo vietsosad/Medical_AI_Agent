@@ -99,9 +99,11 @@ def runtime(monkeypatch: pytest.MonkeyPatch) -> FakeRuntime:
     monkeypatch.setattr(routes_nurse_simple, "get_simple_agent_runtime", lambda: fake)
     monkeypatch.setattr(routes_simple_triage, "get_settings", lambda: settings)
     monkeypatch.setattr(routes_nurse_simple, "get_settings", lambda: settings)
-    # The SBAR needs a real corpus; these tests are about follow-ups only.
-    monkeypatch.setattr(routes_simple_triage, "build_simple_agent_sbar", lambda **_: None)
-    monkeypatch.setattr(routes_nurse_simple, "build_simple_agent_sbar", lambda **_: None)
+    # The decision record and the SBAR need a real corpus; these tests are
+    # about follow-ups only, so the ESI 3 conclusion is taken as given.
+    monkeypatch.setattr(routes_simple_triage, "_conclude", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(routes_simple_triage, "render_handoff", lambda **_: None)
+    monkeypatch.setattr(routes_nurse_simple, "render_handoff", lambda **_: None)
     return fake
 
 

@@ -44,6 +44,8 @@ PATIENT_STOPPED = "PATIENT_STOPPED"
 """The patient asked to stop answering before the evidence was complete."""
 QUESTION_BUDGET_REACHED = "QUESTION_BUDGET_REACHED"
 """The per-session question budget ran out before the evidence was complete."""
+PROOF_NOT_VERIFIED = "PROOF_NOT_VERIFIED"
+"""A level was proposed, but its proof failed the independent check; it is withheld (proof.py)."""
 
 
 def status_for(route: str, action: str, proposed_esi: int | None) -> str:

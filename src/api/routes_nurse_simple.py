@@ -48,6 +48,7 @@ from src.models.db_models import (
     get_utc_now,
 )
 from src.services.simple_alert_lifecycle import acknowledged_at, case_alert, is_overdue, unseen_alert_clauses
+from src.services.simple_decision_record import latest_decision_record, render_handoff
 from src.services.simple_nurse_dashboard import (
     DEFAULT_WINDOW_DAYS,
     REVIEWABLE_CLAUSE,
@@ -77,7 +78,6 @@ from src.simple_agent.realtime import (
     simple_case_topic,
     simple_patient_topic,
 )
-from src.simple_agent.sbar import build_simple_agent_sbar
 
 router = APIRouter(prefix="/nurse-simple", tags=["Nurse Simple-Agent Review"])
 
@@ -668,14 +668,15 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
         )
     ).scalars().all()
 
+    # Read from the case's decision record, never rebuilt from the loaded
+    # corpus once the case concluded (plan P0-07).
     sbar: dict[str, Any] | None = None
     if record is not None:
-        runtime = get_simple_agent_runtime()
-        engine_session = deserialize_session(_record_to_session_dict(record))
-        sbar = build_simple_agent_sbar(
-            corpus=runtime.corpus,
-            session=engine_session,
-            matched_esi_levels=chat.matched_esi_levels,
+        sbar = render_handoff(
+            chat=chat,
+            record=await latest_decision_record(session, session_id),
+            engine_session=deserialize_session(_record_to_session_dict(record)),
+            corpus=get_simple_agent_runtime().corpus,
             alert=case_alert(chat, review),
         )
 

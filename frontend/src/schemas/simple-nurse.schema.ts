@@ -236,12 +236,28 @@ export const simpleAgentCitationSchema = z.object({
   authority_scope: z.string().nullable().optional(),
 });
 
+/**
+ * Nguồn của phiếu (plan P0-07): bản ghi lúc AI kết luận, ca cũ chưa có bản ghi
+ * (chưa xác minh), hay phiếu tạm khi ca chưa kết thúc. `note` là một câu backend
+ * viết sẵn, giống hệt dòng in trên PDF.
+ */
+export const simpleAgentSbarRecordSchema = z.object({
+  source: z.string(),
+  version: z.number().nullable(),
+  recorded_at: z.string().nullable(),
+  release_id: z.string().nullable(),
+  verification: z.string().nullable(),
+  note: z.string(),
+});
+
 export const simpleAgentSbarSchema = z.object({
   situation: z.string(),
   background: z.string(),
   assessment: z.string(),
   recommendation: z.string(),
   citations: z.array(simpleAgentCitationSchema),
+  // Absent on backends from before decision records.
+  record: simpleAgentSbarRecordSchema.nullable().optional(),
 });
 
 export const simpleNurseTranscriptRowSchema = z.object({

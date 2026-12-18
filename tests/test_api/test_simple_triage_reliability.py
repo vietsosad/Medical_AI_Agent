@@ -128,6 +128,17 @@ async def maker(db_path: Path) -> AsyncIterator[async_sessionmaker[AsyncSession]
 
 
 @pytest.fixture
+def levels_taken_as_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the proof check, for tests about the queue's SQL and the release stamp.
+
+    The fake runtime proposes levels its empty case cannot prove; the check
+    would withhold them (see test_simple_triage_p0_regressions and
+    tests/test_simple_agent_proof.py, where it is under test).
+    """
+    monkeypatch.setattr(routes_simple_triage, "_conclude", lambda *_args, **_kwargs: None)
+
+
+@pytest.fixture
 def runtime(monkeypatch: pytest.MonkeyPatch) -> FakeRuntime:
     fake = FakeRuntime()
     settings = SimpleNamespace(simple_agent_enabled=True, simple_agent_unacknowledged_alert_minutes=5)
@@ -415,7 +426,7 @@ async def test_a_legacy_case_without_a_review_row_reads_as_waiting(client, runti
 
 
 @pytest.mark.asyncio
-async def test_the_queue_sorts_filters_and_pages_in_sql(client, runtime) -> None:
+async def test_the_queue_sorts_filters_and_pages_in_sql(client, runtime, levels_taken_as_given) -> None:
     runtime.results = [_turn("RETURN_MATCH", [5]), _turn("RETURN_MATCH", [2, 4]), _turn("RETURN_MATCH", [3])]
     esi5 = (await client.post("/api/v1/simple-triage/start", json=_start("tôi bị ngứa", "q-esi5-0001"))).json()["session_id"]
     esi2 = (await client.post("/api/v1/simple-triage/start", json=_start("tôi khó thở", "q-esi2-0001"))).json()["session_id"]
@@ -791,7 +802,9 @@ async def test_the_patient_timeline_hides_staff_internal_moves(client, runtime) 
 
 
 @pytest.mark.asyncio
-async def test_every_proposal_is_stamped_with_the_corpus_release(client, runtime, maker) -> None:
+async def test_every_proposal_is_stamped_with_the_corpus_release(
+    client, runtime, maker, levels_taken_as_given
+) -> None:
     runtime.next_result = _turn("RETURN_MATCH", [3])
     release = runtime.corpus.release
 

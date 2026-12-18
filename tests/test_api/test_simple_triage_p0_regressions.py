@@ -8,7 +8,8 @@ P0-06: an ending without a proven criterion is recorded as what it is, not
 as a proposal.
 
 P0-07: a case's SBAR is what was verified when the case concluded; replacing
-the runtime corpus must not rewrite history.
+the runtime corpus must not rewrite history, and a case with no record is
+shown as unverified, never rebuilt (T16).
 
 The agent runtime is a fake: what is under test is the routes' own contract.
 Each request gets its own database session, as in the reliability suite.
@@ -26,7 +27,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
+from sqlalchemy import delete, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel, select
@@ -36,7 +37,13 @@ import src.api.routes_nurse_simple as routes_nurse_simple
 import src.api.routes_simple_triage as routes_simple_triage
 from src.api.dependencies import get_current_nurse, get_current_patient
 from src.main import app
-from src.models.db_models import SimpleAgentCaseEvent, SimpleAgentChatSession, SimpleAgentNurseReview, User
+from src.models.db_models import (
+    SimpleAgentCaseEvent,
+    SimpleAgentChatSession,
+    SimpleAgentDecisionRecord,
+    SimpleAgentNurseReview,
+    User,
+)
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
 from src.simple_agent.outcome import status_for
 from src.simple_agent.session import Session
@@ -45,11 +52,6 @@ from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
 PATIENT = User(id="patient-1", email="patient@test.local", full_name="Người bệnh", role="PATIENT")
 NURSE = User(id="nurse-1", email="nurse1@test.local", full_name="Điều dưỡng Một", role="CLINICAL_NURSE")
 TACHYPNEA_LOW_SPO2 = "atom:esi_2_danger_zone_tachypnea_low_spo2"
-
-
-def open_finding(finding: str) -> pytest.MarkDecorator:
-    """Strict xfail on the assertion; the fix that closes ``finding`` removes it."""
-    return pytest.mark.xfail(strict=True, raises=AssertionError, reason=f"{finding} is open on the baseline")
 
 
 def _turn(action: str = "ASK_NEXT", levels: list[int] | None = None, reasons: list[str] | None = None) -> dict[str, Any]:
@@ -402,6 +404,7 @@ async def test_p0_05_a_closed_case_gives_the_guidance_without_claiming_a_handoff
 
 @pytest.mark.asyncio
 async def test_p0_06_a_proven_level_is_recorded_as_the_proposal(client, runtime, maker) -> None:
+    runtime.exported = _breathless_session()
     runtime.next_result = _turn("RETURN_MATCH", [2])
     opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi thấy khó thở"})
     session_id = opened.json()["session_id"]
@@ -410,6 +413,32 @@ async def test_p0_06_a_proven_level_is_recorded_as_the_proposal(client, runtime,
     assert "INSUFFICIENT_EVIDENCE_RECORDED" not in events
     proposal = events["AI_PROPOSAL_RECORDED"]
     assert (proposal["ai_proposed_esi"], proposal["status_v2"], proposal["status_reasons"]) == (2, "PROPOSED", [])
+    assert (proposal["verification"], proposal["decision_record_version"]) == ("VERIFIED", 1)
+
+
+@pytest.mark.asyncio
+async def test_p0_06_a_level_its_proof_does_not_support_is_withheld(client, runtime, maker) -> None:
+    """Defence in depth: whatever the agent returns, an unproven level never reaches the nurse."""
+    runtime.next_result = _turn("RETURN_MATCH", [2])  # the case's facts prove nothing
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi thấy khó thở"})
+    session_id = opened.json()["session_id"]
+
+    decision = opened.json()["decision"]
+    assert (decision["status_v2"], decision["matched_esi_levels"]) == ("INSUFFICIENT_EVIDENCE", [])
+    assert decision["status_reasons"][-1] == "PROOF_NOT_VERIFIED"
+    events = await _event_payloads(maker, session_id)
+    assert "AI_PROPOSAL_RECORDED" not in events
+    ending = events["INSUFFICIENT_EVIDENCE_RECORDED"]
+    assert (ending["ai_proposed_esi"], ending["withheld_esi"], ending["verification"]) == (
+        None,
+        2,
+        "PROPOSAL_WITHHELD",
+    )
+    assert "NO_EVIDENCE" in ending["verification_problems"]
+    assert (await _case(maker, session_id)).ai_proposed_esi is None
+    sbar = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["sbar"]
+    assert (sbar["kind"], sbar["proposed_esi"], sbar["citations"]) == ("INTAKE", None, [])
+    assert "không qua bước kiểm chứng" in sbar["record"]["note"]
 
 
 @pytest.mark.asyncio
@@ -446,7 +475,6 @@ def _replace_corpus_release(runtime: FakeRuntime) -> None:
 
 
 @pytest.mark.asyncio
-@open_finding("P0-07")
 async def test_p0_07_a_new_corpus_release_does_not_rewrite_a_concluded_sbar(client, runtime) -> None:
     runtime.exported = _breathless_session()
     runtime.next_result = _turn("RETURN_MATCH", [2])
@@ -462,3 +490,27 @@ async def test_p0_07_a_new_corpus_release_does_not_rewrite_a_concluded_sbar(clie
     patient_after = (await client.get(f"/api/v1/simple-triage/sessions/{session_id}")).json()["sbar"]
     assert nurse_after == nurse_before
     assert patient_after == patient_before
+    assert nurse_after["kind"] == "PROPOSAL" and nurse_after["citations"][0]["atom_id"] == TACHYPNEA_LOW_SPO2
+    assert nurse_after["record"]["source"] == "DECISION_RECORD"
+    assert nurse_after["record"]["release_id"] != runtime.corpus.release.release_id
+
+
+@pytest.mark.asyncio
+async def test_t16_a_case_concluded_without_a_record_is_unverified_not_rebuilt(client, runtime, maker) -> None:
+    """Plan T16: no record, no grounds -- never criteria cited from today's corpus."""
+    runtime.exported = _breathless_session()
+    runtime.next_result = _turn("RETURN_MATCH", [2])
+    session_id = (await client.post("/api/v1/simple-triage/start", json={"message": "tôi thấy khó thở"})).json()[
+        "session_id"
+    ]
+    async with maker() as session:  # as a case concluded before records existed
+        await session.execute(delete(SimpleAgentDecisionRecord).where(SimpleAgentDecisionRecord.session_id == session_id))
+        await session.commit()
+
+    sbar = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["sbar"]
+
+    assert (sbar["kind"], sbar["proposed_esi"], sbar["citations"]) == ("UNVERIFIED_PROPOSAL", None, [])
+    assert "không được dựng lại bằng kho tiêu chí hiện tại" in sbar["assessment"]
+    assert (sbar["record"]["source"], sbar["record"]["verification"]) == ("NO_RECORD", "UNVERIFIED")
+    assert sbar["record"]["note"].startswith("Chưa xác minh")
+

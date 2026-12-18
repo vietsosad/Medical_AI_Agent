@@ -10,6 +10,7 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -144,6 +145,31 @@ async def test_the_alert_id_columns_reach_tables_created_before_them(engine) -> 
 
     # Additive only: no id is invented for the flag or its acknowledgement.
     assert (chat, review) == ((None,), (None,))
+
+
+@pytest.mark.asyncio
+async def test_a_decision_record_is_never_rewritten_but_can_be_deleted(engine) -> None:
+    """Plan P0-07: what a case concluded is append-only at the database itself."""
+    await _create_tables(engine)
+    async with engine.begin() as conn:
+        await apply_migrations(conn, "sqlite")
+        step = next(migration.step for migration in MIGRATIONS if migration.version == "0006")
+        await step(conn, "sqlite")  # idempotent
+        await conn.execute(
+            text(
+                "INSERT INTO simple_agent_decision_records (session_id, version, recorded_at, proof_version, "
+                "proposed_esi, verification_status, verification_problems, proof, sbar, content_sha256) "
+                "VALUES ('s-1', 1, '2026-12-18 08:00:00', 'decision-proof/v1', 2, 'VERIFIED', '[]', '{}', '{}', 'x')"
+            )
+        )
+
+    with pytest.raises(DBAPIError, match="append-only"):
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE simple_agent_decision_records SET proposed_esi = 5"))
+    async with engine.begin() as conn:
+        assert (await conn.execute(text("SELECT proposed_esi FROM simple_agent_decision_records"))).scalar() == 2
+        await conn.execute(text("DELETE FROM simple_agent_decision_records"))
+        assert (await conn.execute(text("SELECT COUNT(*) FROM simple_agent_decision_records"))).scalar() == 0
 
 
 # -- readiness -------------------------------------------------------------------

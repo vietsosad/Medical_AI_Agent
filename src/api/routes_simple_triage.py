@@ -69,6 +69,13 @@ from src.models.db_models import (
 )
 from src.services.sbar_pdf import SbarPdfData, build_sbar_pdf
 from src.services.simple_alert_lifecycle import RecordedSignal, case_alert, record_signal, seen_at
+from src.services.simple_decision_record import (
+    Conclusion,
+    conclude,
+    latest_decision_record,
+    render_handoff,
+    stage_decision_record,
+)
 from src.services.simple_nurse_dashboard import esi_from_matched_levels
 from src.simple_agent.case_events import (
     AI_PROPOSAL_RECORDED,
@@ -101,7 +108,6 @@ from src.simple_agent.realtime import (
     get_event_bus,
     simple_case_topic,
 )
-from src.simple_agent.sbar import build_simple_agent_sbar
 from src.simple_agent.session import Session
 
 logger = logging.getLogger(__name__)
@@ -410,6 +416,19 @@ def _hold_message(chat_session: SimpleAgentChatSession, review: SimpleAgentNurse
     )
 
 
+async def _case_handoff(
+    session: SessionDep, chat_session: SimpleAgentChatSession, record: SimpleAgentSessionRecord
+) -> dict[str, Any]:
+    """The case's handoff from its decision record, with the live alert (plan P0-07)."""
+    return render_handoff(
+        chat=chat_session,
+        record=await latest_decision_record(session, chat_session.session_id),
+        engine_session=deserialize_session(_record_to_session_dict(record)),
+        corpus=get_simple_agent_runtime().corpus,
+        alert=case_alert(chat_session, await _review_row(chat_session.session_id, session)),
+    )
+
+
 def _apply_turn_outcome_to_chat_session(chat_session: SimpleAgentChatSession, result: dict[str, Any]) -> None:
     decision = result["decision"]
     now = get_utc_now()
@@ -472,14 +491,32 @@ async def _stage_flag(
     )
 
 
+def _conclude(result: dict[str, Any], record: SimpleAgentSessionRecord, corpus: Any, session_id: str) -> Conclusion | None:
+    """Verify a concluding turn against the release it ran on, before anything stores it."""
+    engine_session = deserialize_session(_record_to_session_dict(record))
+    return conclude(result=result, engine_session=engine_session, corpus=corpus, session_id=session_id)
+
+
 async def _stage_outcome(
-    session: SessionDep, chat_session: SimpleAgentChatSession, result: dict[str, Any]
+    session: SessionDep,
+    chat_session: SimpleAgentChatSession,
+    result: dict[str, Any],
+    conclusion: Conclusion | None,
 ) -> list[SimpleAgentCaseEvent]:
     decision = result["decision"]
     if decision.get("action") not in _TERMINAL_ACTIONS:
         return []
     await session.flush()
     await _ensure_review_row(session, chat_session.session_id)
+    verification: dict[str, Any] = {}
+    if conclusion is not None:
+        stored = await stage_decision_record(session, chat_session.session_id, conclusion)
+        verification = {
+            "decision_record_version": stored.version,
+            "verification": conclusion.verification_status,
+        }
+        if conclusion.withheld_esi is not None:
+            verification.update(withheld_esi=conclusion.withheld_esi, verification_problems=list(conclusion.problems))
     # A proposal and an ending without enough evidence are different events
     # (plan P0-06): only the first is something a nurse confirms or overrides.
     proposed = chat_session.ai_proposed_esi is not None
@@ -496,6 +533,7 @@ async def _stage_outcome(
                 "status_v2": decision.get("status_v2"),
                 "status_reasons": list(decision.get("status_reasons") or []),
                 "corpus_release_id": chat_session.corpus_release_id,
+                **verification,
             },
         )
     ]
@@ -864,10 +902,11 @@ async def _start_once(
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
     _apply_session_dict_to_record(record, serialize_session(runtime.export_session(session_id)))
     _stamp_result(result, stamp)
+    conclusion = _conclude(result, record, runtime.corpus, session_id)
     _apply_turn_outcome_to_chat_session(chat_session, result)
     session.add_all([record, chat_session, patient_row])
     session.add(_agent_row(session_id=session_id, turn_index=0, result=result))
-    events = await _stage_outcome(session, chat_session, result)
+    events = await _stage_outcome(session, chat_session, result, conclusion)
     try:
         await session.commit()
     except IntegrityError:
@@ -1019,10 +1058,11 @@ async def _continue_once(
 
     _apply_session_dict_to_record(record, serialize_session(runtime.export_session(session_id)))
     _stamp_result(result, stamp)
+    conclusion = _conclude(result, record, runtime.corpus, session_id)
     _apply_turn_outcome_to_chat_session(chat_session, result)
     session.add_all([record, chat_session, patient_row])
     session.add(_agent_row(session_id=session_id, turn_index=turn_index, result=result))
-    events = await _stage_outcome(session, chat_session, result)
+    events = await _stage_outcome(session, chat_session, result, conclusion)
     await session.commit()
     await announce_case_events(events, patient_id=current_user.id)
     return {"session_id": session_id, **result}
@@ -1148,10 +1188,10 @@ async def get_simple_triage_session(
         )
     ).scalars().all()
 
-    # Patient-facing SBAR, mirroring routes_nurse_simple.py's own build --
-    # only once the session is actually finalised (never a mid-conversation
-    # guess), computed at read-time only from already-persisted state, same
-    # as the nurse route. None while still ACTIVE/ABANDONED.
+    # Patient-facing SBAR, the same handoff as the nurse's -- only once the
+    # session is actually finalised (never a mid-conversation guess), read
+    # from the case's decision record (plan P0-07). None while still
+    # ACTIVE/ABANDONED.
     sbar: dict[str, Any] | None = None
     if chat_session.status == "COMPLETED":
         record = (
@@ -1160,14 +1200,7 @@ async def get_simple_triage_session(
             )
         ).scalars().first()
         if record is not None:
-            runtime = get_simple_agent_runtime()
-            engine_session = deserialize_session(_record_to_session_dict(record))
-            sbar = build_simple_agent_sbar(
-                corpus=runtime.corpus,
-                session=engine_session,
-                matched_esi_levels=chat_session.matched_esi_levels,
-                alert=case_alert(chat_session, await _review_row(session_id, session)),
-            )
+            sbar = await _case_handoff(session, chat_session, record)
 
     review_info = (await _review_info_by_session(session, [session_id])).get(session_id)
     unread_map = await _unread_from_staff_by_session(session, [session_id])
@@ -1267,14 +1300,7 @@ async def export_simple_triage_pdf(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Thiếu bản ghi trạng thái engine cho phiên này -- dữ liệu không nhất quán.",
         )
-    runtime = get_simple_agent_runtime()
-    engine_session = deserialize_session(_record_to_session_dict(record))
-    sbar = build_simple_agent_sbar(
-        corpus=runtime.corpus,
-        session=engine_session,
-        matched_esi_levels=chat_session.matched_esi_levels,
-        alert=case_alert(chat_session, await _review_row(session_id, session)),
-    )
+    sbar = await _case_handoff(session, chat_session, record)
 
     profile = None
     if chat_session.profile_id:
@@ -1315,6 +1341,7 @@ async def export_simple_triage_pdf(
         decision_type=review_info["decision_type"] if review_info else None,
         decision_reason_code=review_info["decision_reason_code"] if review_info else None,
         decision_note=review_info["decision_note"] if review_info else None,
+        record_note=(sbar.get("record") or {}).get("note"),
     )
 
     try:

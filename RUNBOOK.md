@@ -291,7 +291,20 @@ sàng được.
 ## 7b. Luồng `simple_agent` (ca mới)
 
 Quyết định và lý do: [ADR-0001](docs/adr/ADR-0001-simple-agent-main-flow.md), và
-[ADR-0002](docs/adr/ADR-0002-alert-path-without-the-model.md) cho đường cảnh báo khẩn.
+[ADR-0002](docs/adr/ADR-0002-alert-path-without-the-model.md) cho đường cảnh báo khẩn,
+[ADR-0003](docs/adr/ADR-0003-decision-records.md) cho bản ghi kết luận có kiểm chứng.
+
+**Phiếu SBAR của ca đã kết thúc** đọc từ `simple_agent_decision_records`
+(migration `0006`, chỉ thêm, không sửa). Đổi bản phát hành corpus không làm đổi
+phiếu cũ. Ca kết thúc trước `0006` hiện dòng "Chưa xác minh" và không trích tiêu
+chí nào. Một mức AI không qua kiểm chứng căn cứ bị giữ lại; sự kiện
+`INSUFFICIENT_EVIDENCE_RECORDED` khi đó có `withheld_esi` và
+`verification_problems`. Tra một ca:
+
+```sql
+SELECT version, recorded_at, release_id, verification_status, verification_problems
+FROM simple_agent_decision_records WHERE session_id = '<session_id>' ORDER BY version;
+```
 `simple_agent` là luồng ứng viên cho ca mới; DeepAgent giữ ở chế độ đọc lịch sử.
 
 **Dựng corpus.** Bundle `simple_agent_*` có hướng dẫn riêng ở
@@ -376,6 +389,7 @@ y khoa.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — kiến trúc hệ thống
 - [docs/adr/ADR-0001-simple-agent-main-flow.md](docs/adr/ADR-0001-simple-agent-main-flow.md) — luồng ca mới, an toàn lượt mở đầu, corpus, hàng đợi
 - [docs/adr/ADR-0002-alert-path-without-the-model.md](docs/adr/ADR-0002-alert-path-without-the-model.md) — đường cảnh báo khẩn không qua model, dừng phỏng vấn, xác nhận theo id cảnh báo, SBAR Mẫu A
+- [docs/adr/ADR-0003-decision-records.md](docs/adr/ADR-0003-decision-records.md) — DecisionProof, kiểm chứng độc lập, bản ghi kết luận chỉ thêm, phiếu cũ chưa xác minh
 - [docs/MEDTRIAGE_PRODUCT_ROADMAP.md](docs/MEDTRIAGE_PRODUCT_ROADMAP.md) — lộ trình và trạng thái triển khai
 - [eval/results/report.md](eval/results/report.md) — báo cáo đánh giá
 - `docs/Gate_2/` — hồ sơ demo Gate 2
