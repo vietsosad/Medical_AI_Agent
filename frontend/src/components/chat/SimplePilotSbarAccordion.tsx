@@ -80,6 +80,23 @@ const SBAR_SECTIONS = [
   accent: string;
 }>;
 
+/**
+ * Người bệnh không cần mã bộ tiêu chí hay số phiên bản: chỉ cần biết phiếu là
+ * bản lưu nguyên từ lúc kết thúc, hay là phiếu cũ chưa được xác minh lại.
+ */
+function recordFooter(sbar: SimpleAgentSbarDTO): { text: string; verified: boolean } {
+  if (sbar.record?.source === "DECISION_RECORD") {
+    return { text: "Phiếu được lưu nguyên từ lúc kết thúc sàng lọc, không tự thay đổi về sau", verified: true };
+  }
+  if (sbar.record?.source === "NO_RECORD") {
+    return {
+      text: "Phiếu lập trước khi hệ thống lưu bản ghi căn cứ, nên phần căn cứ chưa được xác minh lại",
+      verified: false,
+    };
+  }
+  return { text: "Dữ liệu được tải từ hồ sơ của phiên khám này", verified: true };
+}
+
 export function SimplePilotSbarAccordion({
   sbar,
   sessionId,
@@ -88,6 +105,7 @@ export function SimplePilotSbarAccordion({
   sessionId: string;
 }) {
   const [isDownloading, setIsDownloading] = useState(false);
+  const footer = recordFooter(sbar);
 
   const handleLocateHospital = () => {
     window.open(
@@ -161,7 +179,6 @@ export function SimplePilotSbarAccordion({
                                   {citation.decision_point}
                                 </span>
                               )}
-                              <span className="font-mono text-xs opacity-70">{citation.atom_id}</span>
                             </div>
                             {citation.criteria_text && (
                               <p className="mt-2 text-sm leading-6">{citation.criteria_text}</p>
@@ -185,8 +202,12 @@ export function SimplePilotSbarAccordion({
                 )}
 
                 <div className="flex items-center justify-end gap-2 border-t border-border pt-4 text-sm font-semibold text-slate-600 dark:text-slate-300">
-                  <ShieldCheck className="size-5 text-emerald-600" aria-hidden="true" />
-                  <span>Dữ liệu được tải từ hồ sơ của phiên khám này</span>
+                  {footer.verified ? (
+                    <ShieldCheck className="size-5 shrink-0 text-emerald-600" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle className="size-5 shrink-0 text-amber-600" aria-hidden="true" />
+                  )}
+                  <span>{footer.text}</span>
                 </div>
               </div>
             </AccordionContent>

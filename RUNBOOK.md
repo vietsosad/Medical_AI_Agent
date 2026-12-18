@@ -196,8 +196,8 @@ phiên mới để tiếp tục test.
 ## 5. Kiểm thử
 
 ```bash
-.venv312/Scripts/python.exe -m pytest tests/ -q          # 1392 passed, 10 skipped, 16 xfailed (05/12/2026)
-.venv312/Scripts/python.exe -m pytest eval/tests -q      # 28 passed
+.venv312/Scripts/python.exe -m pytest tests/ -q          # 1587 passed, 10 skipped, 0 xfailed (18/12/2026)
+.venv312/Scripts/python.exe -m pytest eval/tests -q      # 74 passed
 .venv312/Scripts/python.exe -m ruff check src/ tests/    # All checks passed
 ```
 
@@ -290,7 +290,43 @@ sàng được.
 
 ## 7b. Luồng `simple_agent` (ca mới)
 
-Quyết định và lý do: [ADR-0001](docs/adr/ADR-0001-simple-agent-main-flow.md).
+Quyết định và lý do: [ADR-0001](docs/adr/ADR-0001-simple-agent-main-flow.md), và
+[ADR-0002](docs/adr/ADR-0002-alert-path-without-the-model.md) cho đường cảnh báo khẩn,
+[ADR-0003](docs/adr/ADR-0003-decision-records.md) cho bản ghi kết luận có kiểm chứng.
+
+**Phiếu SBAR của ca đã kết thúc** đọc từ `simple_agent_decision_records`
+(migration `0006`, chỉ thêm, không sửa). Đổi bản phát hành corpus không làm đổi
+phiếu cũ. Ca kết thúc trước `0006` hiện dòng "Chưa xác minh" và không trích tiêu
+chí nào. Một mức AI không qua kiểm chứng căn cứ bị giữ lại; sự kiện
+`INSUFFICIENT_EVIDENCE_RECORDED` khi đó có `withheld_esi` và
+`verification_problems`. Tra một ca:
+
+```sql
+SELECT version, recorded_at, release_id, verification_status, verification_problems
+FROM simple_agent_decision_records WHERE session_id = '<session_id>' ORDER BY version;
+```
+
+**Người bệnh chỉ nhận bản người bệnh của mỗi lượt**
+([`patient_view.py`](src/simple_agent/patient_view.py)). `/start`, `/chat` và
+`GET /sessions/{id}` không còn trả `reason`, `status_reasons`, `tool_calls`,
+`retrieval_query`, `retrieved_atoms_this_turn`, `rejected_candidates`,
+`corpus_release` hay các bộ đếm truy hồi. Các trường này vẫn nằm nguyên trong
+`simple_agent_chat_messages.decision_snapshot` để audit. Muốn xem trace của một lượt:
+
+```sql
+SELECT turn_index, decision_snapshot->>'reason', decision_snapshot->'tool_calls'
+FROM simple_agent_chat_messages
+WHERE session_id = '<session_id>' AND sender = 'AGENT' ORDER BY turn_index;
+```
+
+Màn người bệnh cũng không in mã tiêu chí: thẻ tiêu chí và phiếu chỉ ghi nội dung tiêu chí.
+
+**Điều dưỡng chốt ca trong lúc model đang trả lời (T15).** Khi chạy nhiều worker, worker khác
+có thể nhận một tin có dấu hiệu nguy hiểm, và điều dưỡng có thể nhận rồi đóng ca trước khi model
+trả lời xong. Khi model trả lời, route đọc lại ca và review (Postgres khóa hai hàng đến lúc commit).
+Nếu ca đã đóng hoặc đã có cờ, câu trả lời, trạng thái và kết luận của model bị bỏ. Lượt được ghi với
+câu giữ ca và `reason = CASE_CHANGED_DURING_TURN`. Mức cuối là mức điều dưỡng chốt. Ca đã đóng
+không bao giờ gọi model nữa.
 `simple_agent` là luồng ứng viên cho ca mới; DeepAgent giữ ở chế độ đọc lịch sử.
 
 **Dựng corpus.** Bundle `simple_agent_*` có hướng dẫn riêng ở
@@ -311,23 +347,53 @@ docker compose exec backend python -m src.services.schema_migrations apply
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `SIMPLE_AGENT_ENABLED` | `false` | Bật luồng; `/health/ready` khi đó đòi corpus đã phát hành |
-| `SIMPLE_AGENT_TURN_TIMEOUT_SECONDS` | `60` (5–85) | Trần một lượt model. Quá trần ở lượt có dấu hiệu khẩn → vẫn trả hướng dẫn 115 (HTTP 200, `degraded`) và ca vẫn ở hàng đợi |
+| `SIMPLE_AGENT_TURN_TIMEOUT_SECONDS` | `60` (5–85) | Trần một lượt model. Lượt thường quá trần → 502, không lưu gì, người bệnh gửi lại được. Lượt có dấu hiệu khẩn không gọi model (ADR-0002) nên không phụ thuộc trần này |
 | `SIMPLE_AGENT_ALLOWED_AUTHORITY_SCOPES` | `CLINICAL_AUTHORITY` | Cổng phát hành corpus. Thêm `MOCK_SIMULATION_ONLY` chỉ cho chạy mô phỏng: vân tay đổi và bản phát hành bị đánh dấu không lâm sàng |
-| `SIMPLE_AGENT_UNACKNOWLEDGED_ALERT_MINUTES` | `5` (1–60) | Quá chừng này phút mà chưa ai nhận cảnh báo → người bệnh được hướng dẫn gọi 115 / tới cơ sở gần nhất, hàng đợi đánh dấu "quá hạn". **Giá trị cần cơ sở chốt** |
+| `SIMPLE_AGENT_UNACKNOWLEDGED_ALERT_MINUTES` | `5` (1–60) | Quá chừng này phút mà chưa ai thấy cảnh báo hiện tại (xác nhận đúng id cảnh báo, hoặc nhận ca / chốt sau lúc cảnh báo bật) → người bệnh được hướng dẫn gọi 115 / tới cơ sở gần nhất, hàng đợi đánh dấu "quá hạn". **Giá trị cần cơ sở chốt** |
+| `SIMPLE_AGENT_ALLOW_RESOURCE_ESTIMATE_FOR_ESI` | `false` | Chính sách ước lượng số nguồn lực (trường chỉ nhân viên y tế được ghi). `false`: ước lượng của model chỉ lưu thành giả thuyết (`resource_count_hypothesis`) để kiểm tra ngoại tuyến; ca ESI 3–5 thiếu giá trị có thẩm quyền chuyển điều dưỡng là thiếu căn cứ. `true` chỉ dùng cho mô phỏng so sánh khối lượng hàng đợi: điều kiện được chứng minh bằng ước lượng mang nhãn `MODEL_ESTIMATE` và `policy_sha256` của vân tay đổi. **Bật cho người bệnh thật cần người phụ trách lâm sàng duyệt** |
 
 **Kiểm tra bản phát hành corpus** (log khởi động cũng in dòng này):
 
 ```bash
 curl -s http://127.0.0.1:8000/health/ready | python -m json.tool
-# "corpus_release": {"release_id": "simple-corpus-73db27645967", ...}
+# "corpus_release": {"release_id": "simple-corpus-81fab0d75ee0",
+#                    "checksum_algorithm": "simple-corpus-checksum/v2",
+#                    "legacy_release_id": "simple-corpus-73db27645967", ...}
+# "agent_fingerprint": {"policy_version": ..., "prompt_sha256": ..., "index": ...}
 # bundle hiện tại: 1711 tiêu chí CLINICAL_AUTHORITY, loại 57 MOCK_SIMULATION_ONLY
 ```
+
+Từ 17/12/2026 checksum dùng thuật toán v2: băm từng cặp `(id, vector)` theo
+thứ tự ID nên cùng một bản dữ liệu đọc ra theo thứ tự dòng khác vẫn cùng vân
+tay. `legacy_release_id` là vân tay v1 của chính bản đó: ca cũ đóng dấu
+`simple-corpus-73db27645967` vẫn được nhận là cùng bản phát hành.
 
 **Số đánh giá** chỉ được trích khi qua cổng provenance:
 
 ```bash
 python -m eval.simple_runtime.provenance          # exit 0 = công bố được kèm mẫu số
 ```
+
+Cổng chặn khi: thiếu tệp chỉ số, số ca đã chấm khác số ca khai báo, phạm vi
+chạy không phải `FULL` (smoke, một ca hay chỉ chấm lại RAGAS), thiếu
+`agent_fingerprint` hay vân tay đó trỏ sang bản corpus khác, hoặc có ca đọc
+không được trace đã lưu.
+
+Bộ đánh giá đọc trace của từng lượt (lệnh gọi công cụ, truy hồi, mã lý do) từ
+`simple_agent_chat_messages` trong DB của backend, cùng chỗ nó đã đọc trạng thái
+ca. API người bệnh không còn trả các trường đó. Vì vậy phải chạy eval với
+`DATABASE_URL` trỏ đúng DB của backend đang chấm. Chỉ cần quyền `SELECT` trên
+`simple_agent_chat_messages` và `simple_agent_session_records`; nên dùng một
+role chỉ đọc riêng cho eval. Ca không tìm thấy trong DB được ghi
+`trace_source = PATIENT_VIEW`; khi đó `metrics.trace.patient_view_only > 0` và
+snapshot không được công bố.
+
+Báo cáo có mục **Outcomes**: mỗi ca có nhãn ESI rơi vào đúng một kết quả (đúng, hạ mức, nâng mức,
+đã cảnh báo và chuyển cho người, cảnh báo không ghi được, chuyển điều dưỡng vì thiếu căn cứ, quá hạn,
+lỗi chạy, không kết luận), kèm khối lượng chuyển điều dưỡng không có mức AI và phần ESI 3–5 trong đó.
+Cổng `critical_undertriage` đếm ca ESI 1/2 không ai được báo; số "Critical ESI 1/2 undertriage" cũ
+vẫn in để so sánh với các lần chạy trước. "Hụt cảnh báo" báo *chưa đo* cho đến khi bộ ca có nhãn
+`must_alert` được duyệt.
 
 Snapshot `eval/results` hiện tại (2026-09-01) **không qua**, xem
 [eval/results/README.md](eval/results/README.md). Cần chạy lại baseline.
@@ -338,7 +404,7 @@ Snapshot `eval/results` hiện tại (2026-09-01) **không qua**, xem
 
 | | |
 |---|---|
-| Test (05/12/2026) | backend 1392 passed / 10 skipped / 16 xfailed · eval 28 · frontend 490 |
+| Test (18/12/2026) | backend 1587 passed / 10 skipped / 0 xfailed · eval 74 · frontend 551 |
 | Lint | ruff sạch |
 | Corpus phác đồ | **rỗng** — chờ bác sĩ duyệt |
 | Artifact chờ duyệt lâm sàng | **9** (`PENDING_CLINICAL_REVIEW`) |
@@ -354,6 +420,8 @@ y khoa.
 - [SETUP.md](SETUP.md) — cài đặt chi tiết, restore database backup
 - [ARCHITECTURE.md](ARCHITECTURE.md) — kiến trúc hệ thống
 - [docs/adr/ADR-0001-simple-agent-main-flow.md](docs/adr/ADR-0001-simple-agent-main-flow.md) — luồng ca mới, an toàn lượt mở đầu, corpus, hàng đợi
+- [docs/adr/ADR-0002-alert-path-without-the-model.md](docs/adr/ADR-0002-alert-path-without-the-model.md) — đường cảnh báo khẩn không qua model, dừng phỏng vấn, xác nhận theo id cảnh báo, SBAR Mẫu A
+- [docs/adr/ADR-0003-decision-records.md](docs/adr/ADR-0003-decision-records.md) — DecisionProof, kiểm chứng độc lập, bản ghi kết luận chỉ thêm, phiếu cũ chưa xác minh
 - [docs/MEDTRIAGE_PRODUCT_ROADMAP.md](docs/MEDTRIAGE_PRODUCT_ROADMAP.md) — lộ trình và trạng thái triển khai
 - [eval/results/report.md](eval/results/report.md) — báo cáo đánh giá
 - `docs/Gate_2/` — hồ sơ demo Gate 2

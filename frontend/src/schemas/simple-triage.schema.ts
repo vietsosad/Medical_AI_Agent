@@ -12,6 +12,20 @@ const esiNumberSchema = z.number().int().min(1).max(5);
  * `@/types/simple-triage`). No SSE here: both pilot endpoints are plain JSON.
  */
 
+/** Backend pre-LLM emergency screen hit -- see SimpleSafetyAlertDTO. */
+export const simpleSafetyAlertSchema = z.object({
+  rule_id: z.string(),
+  kind: z.enum(["EMERGENCY", "SELF_HARM"]),
+  label: z.string(),
+  trigger: z.string(),
+});
+
+/**
+ * The patient's view of a turn (src/simple_agent/patient_view.py). The engine's
+ * reason note, tool calls, retrieval query, reason codes and corpus versions
+ * stay in the stored audit snapshot and never reach this client (plan §7.1).
+ * Unknown keys are stripped, so a backend that still sends them parses too.
+ */
 export const simpleTriageDecisionSchema = z.object({
   route: z.enum(["TRIAGE", "CLARIFY", "NON_CLINICAL", "GUARDRAIL"]),
   action: z.enum([
@@ -23,17 +37,13 @@ export const simpleTriageDecisionSchema = z.object({
     "RETURN_MATCH",
     "RETURN_INCOMPLETE",
   ]),
-  reason: z.string(),
   subject_type: z.enum(["SELF", "OTHER_PERSON"]),
   subject_label: z.string().nullable(),
   concepts: z.array(z.string()),
-  retrieved_protocol_atoms: z.number(),
   accepted_fact_ids: z.array(z.string()),
   qualitative_observation_ids: z.array(z.string()),
   asserted_concept_ids: z.array(z.string()),
   negated_concept_ids: z.array(z.string()),
-  supported_protocol_atoms: z.number(),
-  unresolved_protocol_requirements: z.number(),
   question_target_id: z.string().nullable(),
   matched_esi_levels: z.array(esiNumberSchema),
   matched_atoms: z
@@ -44,17 +54,6 @@ export const simpleTriageDecisionSchema = z.object({
       satisfied_requirements: z.array(simpleSatisfiedRequirementSchema).optional(),
     }))
     .optional(),
-  // Dữ liệu chẩn đoán nội bộ, không hiển thị -- optional vì PATIENT
-  // rows' decision_snapshot is `{}` and older AGENT rows predate these two
-  // fields; both parse via .partial() on the message-row schema regardless,
-  // this only matters for the turn-response schema below.
-  tool_calls: z
-    .array(z.object({ tool: z.string(), arguments: z.record(z.string(), z.unknown()), result: z.record(z.string(), z.unknown()) }))
-    .optional(),
-  retrieved_atoms_this_turn: z
-    .array(z.object({ atom_id: z.string(), score: z.number(), confident_enough_to_ask: z.boolean() }))
-    .optional(),
-  retrieval_query: z.string().nullable().optional(),
   // Gợi ý hiển thị cho người bệnh (src/simple_agent/answer_hints.py): chỉ để
   // vẽ nút trả lời nhanh và khung "Mình đã ghi nhận". `kind` và `value` cố ý
   // để lỏng -- một giá trị mới từ máy chủ không được làm hỏng cả lượt chat,
@@ -64,21 +63,19 @@ export const simpleTriageDecisionSchema = z.object({
     .array(z.object({ fact_target_id: z.string(), name: z.string(), value: z.unknown() }))
     .optional(),
   recorded_symptoms: z.array(z.object({ concept_id: z.string(), label: z.string() })).optional(),
-  // Backend pre-LLM emergency screen hit -- see SimpleSafetyAlertDTO.
-  safety_alert: z
-    .object({
-      rule_id: z.string(),
-      kind: z.enum(["EMERGENCY", "SELF_HARM"]),
-      label: z.string(),
-      trigger: z.string(),
-    })
-    .optional(),
+  safety_alert: simpleSafetyAlertSchema.optional(),
   degraded: z.boolean().optional(),
-  corpus_release: z.object({ release_id: z.string(), checksum: z.string() }).optional(),
+  // Versioned outcome of the turn (src/simple_agent/outcome.py); a new value
+  // must not break a turn, so the strings stay open.
+  status_v2: z.string().optional(),
+  // ADR-0002 alert path: did the case reach the nurse queue, was this turn stored.
+  handoff_confirmed: z.boolean().optional(),
+  turn_recorded: z.boolean().optional(),
 });
 
 export const simpleTriageTurnResponseSchema = z.object({
-  session_id: z.string(),
+  // Null only on an opening whose alert reply could not be stored (ADR-0002).
+  session_id: z.string().nullable(),
   message: z.string(),
   decision: simpleTriageDecisionSchema,
 });

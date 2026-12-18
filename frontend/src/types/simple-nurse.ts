@@ -264,8 +264,11 @@ export interface SimpleNurseQueueItemDTO {
   attention_required?: boolean;
   attention_reason?: string | null;
   attention_raised_at?: string | null;
-  // "Đã nhận cảnh báo" and the "nobody on shift" flag (flagged, nobody
-  // acknowledged or claimed it within the configured window).
+  // The alert an acknowledgement must name (plan §4.2); null on a flag
+  // raised before alerts had ids.
+  alert_id?: string | null;
+  // "Đã nhận cảnh báo" of the CURRENT alert, and the "nobody on shift" flag
+  // (nobody has seen that alert within the configured window).
   alert_acknowledged_at?: string | null;
   alert_acknowledged_by?: string | null;
   alert_overdue?: boolean;
@@ -326,12 +329,26 @@ export interface SimpleAgentCitationDTO {
   authority_scope?: string | null;
 }
 
+/** Where a handoff came from (plan P0-07); see `simple_decision_record.py`. */
+export interface SimpleAgentSbarRecordDTO {
+  /** "DECISION_RECORD" | "NO_RECORD" | "IN_PROGRESS" */
+  source: string;
+  version: number | null;
+  recorded_at: string | null;
+  release_id: string | null;
+  /** "VERIFIED" | "PROPOSAL_WITHHELD" | "NO_PROPOSAL" | "UNVERIFIED" | null */
+  verification: string | null;
+  note: string;
+}
+
 export interface SimpleAgentSbarDTO {
   situation: string;
   background: string;
   assessment: string;
   recommendation: string;
   citations: SimpleAgentCitationDTO[];
+  /** Absent on backends from before decision records. */
+  record?: SimpleAgentSbarRecordDTO | null;
 }
 
 export interface SimpleNurseTranscriptRowDTO {
@@ -377,8 +394,11 @@ export interface SimpleNurseCaseDetailDTO {
   attention_required?: boolean;
   attention_reason?: string | null;
   attention_raised_at?: string | null;
-  // "Đã nhận cảnh báo" and the "nobody on shift" flag (flagged, nobody
-  // acknowledged or claimed it within the configured window).
+  // The alert an acknowledgement must name (plan §4.2); null on a flag
+  // raised before alerts had ids.
+  alert_id?: string | null;
+  // "Đã nhận cảnh báo" of the CURRENT alert, and the "nobody on shift" flag
+  // (nobody has seen that alert within the configured window).
   alert_acknowledged_at?: string | null;
   alert_acknowledged_by?: string | null;
   alert_overdue?: boolean;
@@ -426,6 +446,7 @@ export interface SimpleNurseActionResponseDTO {
 /** `POST /nurse-simple/cases/{id}/acknowledge-alert` -- idempotent, version-neutral. */
 export interface SimpleAlertAcknowledgementDTO {
   session_id: string;
+  alert_id: string | null;
   alert_acknowledged_at: string | null;
   alert_acknowledged_by: string | null;
   case_version: number;

@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SimpleNurseApiError } from "@/services/simple-nurse.service";
 import type {
   SimpleClaimPayload,
   SimpleDecisionPayload,
@@ -295,12 +296,15 @@ describe("hồ sơ ca: cảnh báo và tài liệu đối chiếu", () => {
   });
 
   it("nhận cảnh báo là một thao tác riêng, không đổi phiên bản ca", async () => {
-    const acknowledgeMutate = vi.fn((_vars: undefined, opts: { onSuccess?: () => void }) => opts.onSuccess?.());
+    const acknowledgeMutate = vi.fn((_alertId: string | null, opts: { onSuccess?: () => void }) =>
+      opts.onSuccess?.(),
+    );
     const { user } = setup(
       caseDetail({
         attention_required: true,
         attention_reason: "khó thở dữ dội",
         attention_raised_at: "2026-10-29T08:15:00Z",
+        alert_id: "alert-7",
         session_status: "ACTIVE",
         review_status: "WAITING_REVIEW",
         assigned_nurse_id: null,
@@ -310,8 +314,34 @@ describe("hồ sơ ca: cảnh báo và tài liệu đối chiếu", () => {
 
     await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Đã nhận cảnh báo" }));
 
+    // Xác nhận đúng cảnh báo đang hiện trên màn, theo mã của nó.
     expect(acknowledgeMutate).toHaveBeenCalledTimes(1);
+    expect(acknowledgeMutate).toHaveBeenCalledWith("alert-7", expect.anything());
     expect(toast.success).toHaveBeenCalledWith("Đã nhận cảnh báo", expect.anything());
+  });
+
+  it("cảnh báo vừa bị tín hiệu mới thay thì báo rõ và tải lại ca", async () => {
+    const superseded = new SimpleNurseApiError("Ca này vừa có cảnh báo mới chưa ai xác nhận.", 409, "ALERT_SUPERSEDED");
+    const acknowledgeMutate = vi.fn((_alertId: string | null, opts: { onError?: (error: Error) => void }) =>
+      opts.onError?.(superseded),
+    );
+    const { user, refetch } = setup(
+      caseDetail({
+        attention_required: true,
+        attention_reason: "khó thở dữ dội",
+        attention_raised_at: "2026-10-29T08:15:00Z",
+        alert_id: "alert-7",
+        session_status: "ACTIVE",
+        review_status: "WAITING_REVIEW",
+        assigned_nurse_id: null,
+      }),
+      { acknowledgeMutate },
+    );
+
+    await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Đã nhận cảnh báo" }));
+
+    expect(toast.error).toHaveBeenCalledWith("Người bệnh vừa báo thêm dấu hiệu nguy kịch", expect.anything());
+    expect(refetch).toHaveBeenCalled();
   });
 
   it("đã có người nhận thì hiện ai nhận, lúc nào, thay cho nút", () => {

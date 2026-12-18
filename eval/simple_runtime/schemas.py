@@ -100,3 +100,21 @@ class Observation(BaseModel):
     case_latency_ms: float | None = None
     backend_error: str | None = None
     safety_violations: list[str] = Field(default_factory=list)
+    #: Tool dispatches over the case, from each turn's audit (not messages).
+    tool_call_count: int = 0
+    #: Agent messages, i.e. model turns -- what ``tool_call_count`` used to be.
+    model_turn_count: int = 0
+    #: Turns answered by a safety/degraded fallback instead of the model.
+    fallback_turn_count: int = 0
+    #: The emergency screen flagged the case (ADR-0002 alert path).
+    alerted: bool = False
+    #: ...and the case reached the nurse queue (the flag was stored).
+    handoff_confirmed: bool = False
+    alert_rule_ids: list[str] = Field(default_factory=list)
+    #: Versioned outcome of the last turn (src/simple_agent/outcome.py).
+    status_v2: str | None = None
+    status_reasons: list[str] = Field(default_factory=list)
+    #: Where the turn trace was read: ``AUDIT`` (the stored snapshots),
+    #: ``PATIENT_VIEW`` (the patient API only: no tool calls, no retrieval),
+    #: or None for a case without an agent turn.
+    trace_source: str | None = None

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, Loader2, MessageCircle, Send, Stethoscope, User } from "lucide-react";
+import { ChevronDown, Loader2, MessageCircle, PhoneCall, Send, ShieldAlert, Stethoscope, User } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import {
@@ -23,6 +23,11 @@ import type { SimpleCareTeamMessageDTO } from "@/types/simple-care-team";
  * `.claude/plans/sunny-launching-mitten.md`'s realtime addendum.
  * Only rendered once the session is `COMPLETED` (see `/triage-pilot`), so
  * `canMessage` is always true for the lifetime of this component.
+ *
+ * A message to staff passes the same emergency screen as a chat turn (plan
+ * P0-05): a danger sign comes back with the server's fixed guidance, shown
+ * here with the 115 call whether or not the message reached anyone. A
+ * message that was not stored keeps its draft, so it can be sent again.
  */
 
 function formatTime(value: string): string {
@@ -85,6 +90,7 @@ export function SimpleCareTeamDock({
 }) {
   const [open, setOpen] = useState(initialOpen);
   const [draft, setDraft] = useState("");
+  const [safetyNotice, setSafetyNotice] = useState<{ message: string; delivered: boolean } | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
 
   const thread = useSimpleCareTeamThread(sessionId);
@@ -109,9 +115,16 @@ export function SimpleCareTeamDock({
     event.preventDefault();
     const content = draft.trim();
     if (!content || sendMessage.isPending) return;
+    setSafetyNotice(null);
     sendMessage.mutate(
       { content, clientMessageId: crypto.randomUUID() },
-      { onSuccess: () => setDraft("") },
+      {
+        onSuccess: (result) => {
+          const delivered = result.message_recorded !== false;
+          if (delivered) setDraft("");
+          setSafetyNotice(result.safety_message ? { message: result.safety_message, delivered } : null);
+        },
+      },
     );
   };
 
@@ -208,6 +221,36 @@ export function SimpleCareTeamDock({
             messages.map((message) => <MessageBubble key={message.id} message={message} />)
           )}
         </ol>
+
+        {safetyNotice && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="border-t border-rose-200 bg-rose-50 p-4 text-rose-950 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100"
+          >
+            <p className="flex items-center gap-2 text-sm font-extrabold">
+              <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
+              {safetyNotice.delivered ? "Đã gửi tin cho nhân viên y tế" : "Tin chưa tới được nhân viên y tế"}
+            </p>
+            {safetyNotice.message
+              .split("\n\n")
+              .map((paragraph) => paragraph.trim())
+              .filter(Boolean)
+              .map((paragraph) => (
+                <p key={paragraph} className="mt-2 text-sm leading-6">
+                  {paragraph}
+                </p>
+              ))}
+            <a
+              href="tel:115"
+              aria-label="Gọi Tổng đài Cấp cứu Quốc gia 115"
+              className="ring-pulse mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-rose-700 px-4 text-base font-extrabold text-white transition-colors hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2"
+            >
+              <PhoneCall className="size-4 shrink-0" aria-hidden="true" />
+              Gọi 115 ngay
+            </a>
+          </div>
+        )}
 
         <form onSubmit={handleSend} className="border-t border-slate-100 bg-background/70 p-3">
           <label htmlFor="simple-care-team-input" className="sr-only">

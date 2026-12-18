@@ -2,11 +2,11 @@
 
 import { memo } from "react";
 import { motion } from "framer-motion";
-import { ClipboardList } from "lucide-react";
+import { ClipboardList, FileClock, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
 
 import { riseIn } from "@/components/clinical/nurse-simple/case/case-motion";
 import { cn } from "@/lib/utils";
-import type { SimpleAgentSbarDTO } from "@/types/simple-nurse";
+import type { SimpleAgentSbarDTO, SimpleAgentSbarRecordDTO } from "@/types/simple-nurse";
 
 /**
  * Tóm tắt SBAR do backend ghép từ dữ kiện đã ghi nhận trong phiên (không phải
@@ -20,6 +20,34 @@ const SBAR_SECTIONS: { key: "situation" | "background" | "assessment" | "recomme
   { key: "assessment", letter: "A", label: "Đánh giá" },
   { key: "recommendation", letter: "R", label: "Khuyến nghị" },
 ];
+
+/**
+ * Phiếu đọc từ bản ghi lúc AI kết luận thì không đổi khi bộ tiêu chí đổi. Ca cũ
+ * chưa có bản ghi, hoặc mức AI bị giữ lại vì không qua kiểm chứng, phải nổi
+ * bật để điều dưỡng không đọc nhầm thành một đề xuất có căn cứ.
+ */
+function recordTone(record: SimpleAgentSbarRecordDTO): { icon: LucideIcon; className: string } {
+  if (record.source === "DECISION_RECORD" && record.verification !== "PROPOSAL_WITHHELD") {
+    return { icon: ShieldCheck, className: "text-muted-foreground" };
+  }
+  if (record.source === "IN_PROGRESS") {
+    return { icon: FileClock, className: "text-muted-foreground" };
+  }
+  return { icon: ShieldAlert, className: "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100" };
+}
+
+function RecordNote({ record }: { record: SimpleAgentSbarRecordDTO }) {
+  const { icon: Icon, className } = recordTone(record);
+  return (
+    <p
+      data-record-source={record.source}
+      className={cn("flex items-start gap-2 border-t border-border px-4 py-2 text-sm leading-6 sm:px-6", className)}
+    >
+      <Icon className="mt-1 size-4 shrink-0" aria-hidden="true" />
+      <span>{record.note}</span>
+    </p>
+  );
+}
 
 function SbarSummaryView({ sbar, delay = 0 }: { sbar: SimpleAgentSbarDTO | null; delay?: number }) {
   return (
@@ -59,6 +87,8 @@ function SbarSummaryView({ sbar, delay = 0 }: { sbar: SimpleAgentSbarDTO | null;
           Ca chưa có tóm tắt SBAR, thường vì người bệnh chưa hoàn tất phần hỏi đáp. Hãy đọc hội thoại gốc bên dưới.
         </p>
       )}
+
+      {sbar?.record ? <RecordNote record={sbar.record} /> : null}
 
       <p className="border-t border-border bg-muted/40 px-4 py-2 text-sm leading-6 text-muted-foreground sm:px-6">
         Tổng hợp từ lời người bệnh khai báo, chưa phải chẩn đoán. Đối chiếu với hội thoại gốc trước khi chốt.

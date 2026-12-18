@@ -34,9 +34,17 @@ ActorType = Literal["PATIENT", "NURSE", "SYSTEM"]
 CASE_FLAGGED = "CASE_FLAGGED"
 """The deterministic emergency screen raised "cần xem ngay" (no ESI implied)."""
 MODEL_FALLBACK_SERVED = "MODEL_FALLBACK_SERVED"
-"""The model failed or timed out on a flagged turn; the fixed safety reply was served."""
+"""The model failed or timed out on a flagged turn; the fixed safety reply was served.
+
+No longer written: since ADR-0002 a flagged turn never calls the model. Kept
+so the timelines of older cases still read."""
 AI_PROPOSAL_RECORDED = "AI_PROPOSAL_RECORDED"
-"""The agent reached a terminal turn (RETURN_MATCH / RETURN_INCOMPLETE)."""
+"""The agent ended the interview with one proven ESI proposal (status PROPOSED)."""
+INSUFFICIENT_EVIDENCE_RECORDED = "INSUFFICIENT_EVIDENCE_RECORDED"
+"""The agent ended the interview without a proven criterion: no level (plan P0-06).
+
+Kept apart from ``AI_PROPOSAL_RECORDED`` so nothing counts it as a proposal --
+not the timeline, not the nurse's override rate. ``status_reasons`` says why."""
 ALERT_ACKNOWLEDGED = "ALERT_ACKNOWLEDGED"
 CASE_CLAIMED = "CASE_CLAIMED"
 CASE_RELEASED = "CASE_RELEASED"
@@ -54,6 +62,7 @@ KNOWN_CASE_EVENTS = frozenset(
         CASE_FLAGGED,
         MODEL_FALLBACK_SERVED,
         AI_PROPOSAL_RECORDED,
+        INSUFFICIENT_EVIDENCE_RECORDED,
         ALERT_ACKNOWLEDGED,
         CASE_CLAIMED,
         CASE_RELEASED,
@@ -67,7 +76,15 @@ KNOWN_CASE_EVENTS = frozenset(
 #: Events a patient may see in their own case timeline. Staff-internal moves
 #: (park/restore/release) stay off the patient side.
 PATIENT_VISIBLE_EVENTS = frozenset(
-    {CASE_FLAGGED, MODEL_FALLBACK_SERVED, AI_PROPOSAL_RECORDED, ALERT_ACKNOWLEDGED, CASE_CLAIMED, DECISION_RECORDED}
+    {
+        CASE_FLAGGED,
+        MODEL_FALLBACK_SERVED,
+        AI_PROPOSAL_RECORDED,
+        INSUFFICIENT_EVIDENCE_RECORDED,
+        ALERT_ACKNOWLEDGED,
+        CASE_CLAIMED,
+        DECISION_RECORDED,
+    }
 )
 
 

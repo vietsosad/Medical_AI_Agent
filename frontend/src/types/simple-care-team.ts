@@ -1,3 +1,5 @@
+import type { SimpleSafetyAlertDTO } from "@/types/simple-triage";
+
 /**
  * Shared DTOs for the simple_agent care-team chat pilot -- used by both the
  * patient side (`/api/v1/simple-triage/chat/{id}/*`) and the nurse side
@@ -23,7 +25,14 @@ export interface SimpleCareTeamThreadDTO {
 /** Patient-side send/mark-read response (no message list). */
 export interface SimpleStaffConversationDTO {
   session_id: string;
-  unread_from_staff: number;
+  /** Null when a flagged message could not be delivered (plan P0-05). */
+  unread_from_staff: number | null;
+  /** Emergency screen hit on the message, with its fixed guidance. */
+  safety_alert?: SimpleSafetyAlertDTO | null;
+  safety_message?: string | null;
+  /** False: the message was not stored -- the guidance still applies. */
+  message_recorded?: boolean;
+  handoff_confirmed?: boolean;
 }
 
 /** Nurse-side thread response (`unread_count` = unread from the patient). */

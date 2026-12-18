@@ -12,6 +12,15 @@ from .schemas import GoldenCase
 TERMINAL_ACTIONS = {"RETURN_MATCH", "RETURN_INCOMPLETE", "REFUSE"}
 
 
+def is_alert_reply(decision: dict[str, Any]) -> bool:
+    """A reply of the alert path (ADR-0002): the AI's part of the case ends there.
+
+    The case is with staff and the interview is held, so answering on only
+    collects hold replies. It is not an unexpected action.
+    """
+    return decision.get("status_v2") == "ALERT" or bool(decision.get("safety_alert"))
+
+
 @dataclass
 class RuntimeResult:
     session_id: str | None
@@ -32,20 +41,28 @@ class SimpleAgentBackendClient:
     def healthcheck(self) -> None:
         self.client.get("/health").raise_for_status()
 
+    def readiness(self) -> dict[str, Any]:
+        """The backend's ``/health/ready`` body, or {} when it has none.
+
+        A 503 still carries the body: the run records what the instance
+        reported, and the provenance gate decides whether it is publishable.
+        """
+        try:
+            response = self.client.get("/health/ready")
+        except httpx.RequestError:
+            return {}
+        if response.status_code not in (200, 503):
+            return {}
+        body = response.json()
+        return body if isinstance(body, dict) else {}
+
     def corpus_release(self) -> dict[str, Any] | None:
         """The released corpus the backend matches against (``/health/ready``).
 
         None when the backend predates the readiness probe; the provenance
         gate then marks the snapshot as not publishable.
         """
-        try:
-            response = self.client.get("/health/ready")
-        except httpx.RequestError:
-            return None
-        if response.status_code not in (200, 503):
-            return None
-        body = response.json()
-        return body.get("corpus_release") if isinstance(body, dict) else None
+        return self.readiness().get("corpus_release")
 
     def _request_with_retry(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         last_exc: Exception | None = None
@@ -77,13 +94,19 @@ class SimpleAgentBackendClient:
             )
             current = response.json()
             responses.append(current)
+            if current.get("session_id") is None:
+                # Only the alert path answers without a session: the guidance
+                # came back but the case was not stored (ADR-0002).
+                first = current.get("decision") if isinstance(current.get("decision"), dict) else {}
+                error = "alert_not_recorded" if is_alert_reply(first) else "missing_session_id"
+                return RuntimeResult(None, profile_id, responses, {}, (time.perf_counter() - started) * 1000, error)
             session_id = str(current["session_id"])
             answers = case.adaptive_dialogue.get("answers_by_fact_target") or {}
             max_turns = int(case.adaptive_dialogue.get("max_turns") or 12)
             for _ in range(max_turns):
                 decision = current.get("decision") if isinstance(current.get("decision"), dict) else {}
                 action = str(decision.get("action") or "")
-                if action in TERMINAL_ACTIONS:
+                if action in TERMINAL_ACTIONS or is_alert_reply(decision):
                     break
                 if action == "ASK_NEXT":
                     target = str(decision.get("question_target_id") or "")

@@ -175,3 +175,76 @@ def test_guidance_is_conditional_and_points_at_115() -> None:
     assert "115" in text
     assert "Nếu tình trạng này đang hoặc vừa xảy ra" in text
     assert signal.label in text
+
+
+@pytest.mark.parametrize("message", ["con tôi ngất xỉu", "tôi muốn tự tử"])
+def test_guidance_only_says_the_case_was_flagged_once_the_flag_is_recorded(message: str) -> None:
+    signal = screen_patient_message(message)
+    assert signal is not None
+
+    recorded = emergency_guidance(signal)
+    unrecorded = emergency_guidance(signal, handoff_recorded=False)
+
+    # The instruction to act never depends on the database; the handoff claim does.
+    assert "115" in recorded and "115" in unrecorded
+    assert "đã được đánh dấu" in recorded and "đã được đánh dấu" not in unrecorded
+    assert "chưa xác nhận" in unrecorded
+
+
+# -- scope is per clause, never per message (plan P0-01) -----------------------
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        # a report and a question in one clause: the report part still counts
+        "con tôi đang co giật nghĩa là gì",
+        "giải thích giúp tôi vì sao con tôi đang co giật",
+        # a line break is a sentence break
+        "Tôi đang khó thở dữ dội\nSpO2 là gì",
+        "toi dang kho tho du doi. spo2 la gi",
+        # history in one clause or sentence does not reach another
+        "con tôi co giật, hồi nhỏ nó cũng từng bị",
+        "Tôi từng bị ngất. Giờ tôi khó thở dữ dội.",
+        "sáng nay mẹ tôi méo miệng, tiền sử cao huyết áp",
+        "tiền sử động kinh, sáng nay lại co giật",
+        # a pattern that spans a clause break still matches
+        "đau ngực, lan ra tay trái",
+        # "lạ gì" typed with its accents is not "là gì"
+        "con tôi co giật lạ gì đâu",
+    ],
+)
+def test_a_current_report_keeps_the_alarm_whatever_else_the_message_says(message: str) -> None:
+    signal = screen_patient_message(message)
+
+    assert signal is not None and signal.kind == "EMERGENCY"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "dấu hiệu của đột quỵ là gì",
+        "tôi đang tìm hiểu dấu hiệu của đột quỵ",
+        "triệu chứng của co giật là gì",
+        "cách phòng tránh ngất xỉu",
+        "làm sao biết mình bị đột quỵ",
+        "co giat la gi",
+        # a time named first covers the rest of its sentence ...
+        "năm ngoái, tôi bị ngất một lần",
+        "nam ngoai toi bi ngat mot lan",
+        # ... "lúc đó" carries it into the next one ...
+        "Năm ngoái tôi bị ngất. Lúc đó tôi cũng co giật.",
+        # ... and a clause placed now only reports what it says
+        "năm ngoái tôi bị ngất, bây giờ thì không sao",
+        "trước đây tôi hay ngất. hôm nay thì khỏe",
+    ],
+)
+def test_pure_questions_and_history_stay_quiet_clause_by_clause(message: str) -> None:
+    assert screen_patient_message(message) is None
+
+
+@pytest.mark.parametrize("message", ["năm ngoái tôi từng muốn tự tử", "tôi không muốn sống nữa, trầm cảm là gì"])
+def test_self_harm_is_neither_history_nor_silenced_by_a_question_elsewhere(message: str) -> None:
+    signal = screen_patient_message(message)
+
+    assert signal is not None and signal.kind == "SELF_HARM"

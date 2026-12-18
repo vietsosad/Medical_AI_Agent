@@ -99,12 +99,16 @@ export function useClaimSimpleCase(sessionId: string) {
   });
 }
 
-/** "Đã nhận cảnh báo" -- tells the patient side a human has seen the flag. */
+/**
+ * "Đã nhận cảnh báo" for the alert on screen -- tells the patient side a human
+ * has seen it. Refreshes on any outcome: a refusal means a newer signal came
+ * in, and the case must show it before anyone acknowledges again.
+ */
 export function useAcknowledgeSimpleAlert(sessionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => simpleNurseService.acknowledgeAlert(sessionId),
-    onSuccess: () => {
+    mutationFn: (alertId: string | null) => simpleNurseService.acknowledgeAlert(sessionId, alertId),
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.case(sessionId) });
       void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.queueAll() });
     },

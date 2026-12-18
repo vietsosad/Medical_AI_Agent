@@ -747,6 +747,11 @@ class SimpleAgentSessionRecord(SQLModel, table=True):
     stale_question_streak: int = Field(default=0)
     confirmation_offered: bool = Field(default=False)
     resource_count_estimated: bool = Field(default=False)
+    # Added by migration 0004 (plan P0-04): the model's resource estimate, kept
+    # apart from the patient's facts, and whether the estimate policy let it
+    # decide this case. Nullable: an older row reads as "no estimate kept".
+    resource_count_hypothesis: int | None = Field(default=None)
+    resource_count_hypothesis_used: bool | None = Field(default=None)
 
     history: list[list[str]] = Field(default_factory=list, sa_column=Column("history", JSON))
     tool_log_tail: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column("tool_log_tail", JSON))
@@ -814,11 +819,18 @@ class SimpleAgentChatSession(SQLModel, table=True):
     # Cờ "cần xem ngay" do bộ sàng lọc cấp cứu trước LLM bật
     # (src/simple_agent/emergency_screen.py): đưa ca lên hàng đợi điều dưỡng
     # ngay cả khi phiên còn ACTIVE. Đây là lý do để người xem sớm, KHÔNG phải
-    # một mức ESI. Giữ lý do và thời điểm của lần bật đầu tiên.
+    # một mức ESI. Lý do, quy tắc và thời điểm là của cảnh báo HIỆN HÀNH: tín
+    # hiệu đến khi cảnh báo chưa ai thấy được nối vào nó (giữ nguyên ba trường
+    # này), tín hiệu đến sau khi đã có người thấy mở cảnh báo mới
+    # (src/services/simple_alert_lifecycle.py, plan §4.2).
     attention_required: bool | None = Field(default=False)
     attention_reason: str | None = Field(default=None)
     attention_rule_id: str | None = Field(default=None)
     attention_raised_at: datetime | None = Field(default=None)
+    # Mã của tín hiệu khẩn mới nhất (migration 0005). Đổi theo từng tin bị gắn
+    # cờ; lời xác nhận "đã thấy" phải nêu đúng mã này. NULL: cờ bật trước khi
+    # có mã, hoặc ca chưa từng bị gắn cờ.
+    attention_alert_id: str | None = Field(default=None, max_length=64)
 
     # Roadmap P0 (05/12/2026), added by migration 0002 -- all nullable, so a
     # pre-existing row reads as "unknown", never as a clinical value.
@@ -943,6 +955,10 @@ class SimpleAgentNurseReview(SQLModel, table=True):
     # ``version``: it is idempotent and cannot conflict with a decision.
     alert_acknowledged_at: datetime | None = Field(default=None)
     alert_acknowledged_by: str | None = Field(default=None, foreign_key="users.id")
+    # Which alert that acknowledgement named (migration 0005): it covers that
+    # signal and the ones before it, never a later one. NULL on an
+    # acknowledgement given before alerts had ids.
+    acknowledged_alert_id: str | None = Field(default=None, max_length=64)
 
     created_at: datetime = Field(default_factory=get_utc_now)
     updated_at: datetime = Field(default_factory=get_utc_now)
@@ -973,6 +989,46 @@ class SimpleAgentCaseEvent(SQLModel, table=True):
     actor_id: str | None = Field(default=None, index=True)
     payload: dict[str, Any] = Field(default_factory=dict, sa_column=Column("payload", JSON))
     created_at: datetime = Field(default_factory=get_utc_now, index=True)
+
+
+class SimpleAgentDecisionRecord(SQLModel, table=True):
+    """What a simple_agent case concluded, as it was verified at that moment (plan P0-07, §6.3).
+
+    Written once, in the same transaction as the conclusion, against the
+    corpus release the case concluded on: the ``DecisionProof`` (criteria by
+    id and content hash, the facts that proved them, the policy) and the
+    handoff built from it. The nurse detail, the patient detail and the PDF
+    read the handoff from here, so a later release never rewrites what an old
+    case said; a case with no record is shown as unverified, never rebuilt.
+
+    Append-only: migration ``0006`` installs a trigger refusing ``UPDATE``. A
+    later version of the same case (``version`` + 1) is a new row.
+    ``content_sha256`` covers ``proof`` and ``sbar`` and is re-checked on read.
+    """
+
+    __tablename__ = "simple_agent_decision_records"
+
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: str = Field(index=True, description="simple_agent_chat_sessions.session_id")
+    version: int = Field(default=1, description="1 for the AI's conclusion; later versions are new rows")
+    recorded_at: datetime = Field(default_factory=get_utc_now)
+    proof_version: str = Field(max_length=64)
+    release_id: str | None = Field(default=None, max_length=64)
+    corpus_checksum: str | None = Field(default=None, max_length=128)
+    policy_version: str | None = Field(default=None, max_length=64)
+    status_v2: str | None = Field(default=None, max_length=32)
+    proposed_esi: int | None = Field(default=None, description="Mức AI đề xuất sau kiểm chứng; null = không có")
+    verification_status: str = Field(max_length=32, description="VERIFIED | PROPOSAL_WITHHELD | NO_PROPOSAL")
+    verification_problems: list[str] = Field(
+        default_factory=list, sa_column=Column("verification_problems", JSON)
+    )
+    proof: dict[str, Any] = Field(default_factory=dict, sa_column=Column("proof", JSON))
+    sbar: dict[str, Any] = Field(default_factory=dict, sa_column=Column("sbar", JSON))
+    content_sha256: str = Field(max_length=64)
+
+    __table_args__ = (
+        Index("uq_simple_decision_records_session_version", "session_id", "version", unique=True),
+    )
 
 
 class SimpleAgentFollowUp(SQLModel, table=True):

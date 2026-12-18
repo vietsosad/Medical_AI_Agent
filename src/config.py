@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     # CLINICAL_AUTHORITY is approved; adding MOCK_SIMULATION_ONLY is a
     # simulation-only switch and is stamped on every resulting proposal.
     simple_agent_allowed_authority_scopes: str = "CLINICAL_AUTHORITY"
+    # Estimate policy for fact_target:resource_count, a clinician-only field
+    # (plan P0-04). Off: the model's estimate is kept as a hypothesis for
+    # offline checks and proves nothing, so an ESI 3-5 case without an
+    # authoritative count goes to the nurse as insufficient evidence. On is a
+    # simulation-only switch for comparing queue volume; every condition it
+    # proves is labelled MODEL_ESTIMATE, and it enters the agent fingerprint.
+    simple_agent_allow_resource_estimate_for_esi: bool = False
     # A flagged case nobody acknowledged within this many minutes escalates the
     # patient-facing guidance (call 115 / go to the nearest facility) and marks
     # the case overdue in the nurse queue -- the "no one on shift" path.

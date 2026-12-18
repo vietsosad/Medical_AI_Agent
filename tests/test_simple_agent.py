@@ -34,6 +34,15 @@ def _agent(**kwargs) -> SimpleTriageAgent:
     return SimpleTriageAgent(corpus=_corpus(), **kwargs)
 
 
+def _nothing_left_to_ask(agent: SimpleTriageAgent, session: Session) -> None:
+    """Mark every patient-reportable fact as one the patient could not answer."""
+    session.unknown_facts.update(
+        fact_id
+        for fact_id, fact in agent.corpus.fact_by_id.items()
+        if fact.get("reporting_style") != "CLINICIAN_ONLY" and fact_id not in session.facts
+    )
+
+
 # -- end-to-end agent behaviour, via a fake understanding_fn / phraser -------
 
 
@@ -86,7 +95,6 @@ def test_nonclinical_turn_does_not_enter_triage() -> None:
     assert result["decision"]["route"] == "NON_CLINICAL"
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_unknown_answer_skips_unavailable_fact_and_asks_next_reportable_one() -> None:
     def understanding(toolbox: AgentToolbox, _message: str) -> None:
         toolbox.finish_turn(intent="TRIAGE")
@@ -95,35 +103,43 @@ def test_unknown_answer_skips_unavailable_fact_and_asks_next_reportable_one() ->
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:arm_pain_after_injury")
-    session.last_question = "fact_target:circulation_status"
+    session.concepts.add("concept:chest_pain")
+    session.concept_order.append("concept:chest_pain")
+    session.last_question = "fact_target:chest_pain_location"
 
     result = agent.process_turn("test", "tôi không rõ")
 
+    assert "fact_target:chest_pain_location" in session.unknown_facts
     assert result["decision"]["action"] == "ASK_NEXT"
-    assert result["decision"]["question_target_id"] == "fact_target:pain_severity"
-    assert "fact_target:circulation_status" in session.unknown_facts
-    assert session.last_question == "fact_target:pain_severity"
+    target = result["decision"]["question_target_id"]
+    assert target not in {None, "fact_target:chest_pain_location"}
+    assert agent.corpus.fact_by_id[target]["reporting_style"] != "CLINICIAN_ONLY"
+    assert session.last_question == target
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_clinician_only_facts_are_never_offered_as_askable() -> None:
-    def understanding(toolbox: AgentToolbox, message: str) -> None:
-        toolbox.search_clinical_concepts(message)
-        toolbox.record_concept(concept_id="concept:arm_pain_after_injury", subject="SELF", status="ASSERTED")
+    # concept:cold_limb's own targets are circulation_status and
+    # high_risk_situation (both CLINICIAN_ONLY) and limb_function_status: only
+    # the last may be asked of the patient.
+    def understanding(toolbox: AgentToolbox, _message: str) -> None:
         toolbox.finish_turn(intent="TRIAGE")
 
     agent = _agent(
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
     )
-    result = agent.process_turn("test", "đau cánh tay sau khi ngã")
+    assert agent.corpus.fact_by_id["fact_target:circulation_status"]["reporting_style"] == "CLINICIAN_ONLY"
+    session = agent.sessions["test"]
+    session.concepts.add("concept:cold_limb")
+    session.concept_order.append("concept:cold_limb")
+
+    result = agent.process_turn("test", "chân tôi lạnh ngắt")
 
     assert result["decision"]["action"] == "ASK_NEXT"
-    assert result["decision"]["question_target_id"] == "fact_target:pain_severity"
-    assert agent.corpus.fact_by_id["fact_target:circulation_status"]["reporting_style"] == "CLINICIAN_ONLY"
+    target = result["decision"]["question_target_id"]
+    assert agent.corpus.fact_by_id[target]["reporting_style"] != "CLINICIAN_ONLY"
+    assert target not in {"fact_target:circulation_status", "fact_target:high_risk_situation"}
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_qualitative_pain_answer_without_number_is_reasked_for_precision() -> None:
     # DESCRIPTIVE_SEVERITY (pain_severity) behaves like EXACT_MEASUREMENT here: a
     # qualitative-only answer (no matching record_fact) must not silently drop out
@@ -137,7 +153,8 @@ def test_qualitative_pain_answer_without_number_is_reasked_for_precision() -> No
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:leg_pain_after_injury")
+    session.concepts.add("concept:abdominal_pain")
+    session.concept_order.append("concept:abdominal_pain")
     session.last_question = "fact_target:pain_severity"
 
     result = agent.process_turn("test", "tôi rất đau")
@@ -176,14 +193,13 @@ def test_third_party_mention_enters_real_triage_for_that_person() -> None:
     assert result["decision"]["subject_label"] == "bạn của bạn"
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_repeating_the_same_active_other_person_without_a_label_does_not_reset_progress() -> None:
     def understanding(toolbox: AgentToolbox, message: str) -> None:
         # No subject_label this call -- should stay on whichever OTHER_PERSON
         # is already active rather than treating this as switching to a new,
         # unlabeled person and wiping what was already recorded.
         toolbox.search_clinical_concepts(message)
-        toolbox.record_concept(concept_id="concept:leg_pain_after_injury", subject="OTHER_PERSON", status="ASSERTED")
+        toolbox.record_concept(concept_id="concept:limb_pain", subject="OTHER_PERSON", status="ASSERTED")
         toolbox.finish_turn(intent="TRIAGE")
 
     agent = _agent(
@@ -200,7 +216,7 @@ def test_repeating_the_same_active_other_person_without_a_label_does_not_reset_p
 
     assert session.subject_type == "OTHER_PERSON"
     assert session.subject_label == "con của bạn"
-    assert session.concepts == {"concept:chest_pain", "concept:leg_pain_after_injury"}
+    assert session.concepts == {"concept:chest_pain", "concept:limb_pain"}
     assert session.facts["fact_target:pain_severity"] == 4
     assert session.parked_subjects == {}
 
@@ -279,7 +295,6 @@ def test_negation_retracts_a_previously_asserted_concept() -> None:
     assert result["decision"]["negated_concept_ids"] == ["concept:chest_pain"]
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_correction_overwrites_a_previously_recorded_fact() -> None:
     def understanding(toolbox: AgentToolbox, _message: str) -> None:
         # record_fact for a DESCRIPTIVE_SEVERITY target requires a same-turn
@@ -294,33 +309,34 @@ def test_correction_overwrites_a_previously_recorded_fact() -> None:
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:leg_pain_after_injury")
+    session.concepts.add("concept:abdominal_pain")
+    session.concept_order.append("concept:abdominal_pain")
     session.facts["fact_target:pain_severity"] = 8
+    session.last_question = "fact_target:pain_severity"
 
     agent.process_turn("test", "thực ra chỉ đau nhẹ thôi")
 
     assert session.facts["fact_target:pain_severity"] == 3
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_vague_measurement_answer_needs_precision_and_is_asked_again() -> None:
     def understanding(toolbox: AgentToolbox, message: str) -> None:
         toolbox.search_clinical_concepts(message)
-        toolbox.record_concept(concept_id="concept:severe_cough", subject="SELF", status="ASSERTED")
+        toolbox.record_concept(concept_id="concept:fever", subject="SELF", status="ASSERTED")
         toolbox.record_qualitative_observation(fact_target_id="fact_target:temperature", observation="gần 39 độ")
         toolbox.finish_turn(intent="TRIAGE")
 
     agent = _agent(
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
     )
-    result = agent.process_turn("test", "tôi ho nhiều và sốt gần 39 độ")
+    result = agent.process_turn("test", "tôi bị sốt gần 39 độ")
 
     session = agent.sessions["test"]
     assert "fact_target:temperature" in session.needs_precision
+    assert "fact_target:temperature" not in session.facts
     assert result["decision"]["question_target_id"] == "fact_target:temperature"
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_exact_measurement_answer_clears_the_precision_flag() -> None:
     def understanding(toolbox: AgentToolbox, _message: str) -> None:
         toolbox.record_fact(fact_target_id="fact_target:temperature", value=39.1)
@@ -330,8 +346,10 @@ def test_exact_measurement_answer_clears_the_precision_flag() -> None:
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:severe_cough")
+    session.concepts.add("concept:fever")
+    session.concept_order.append("concept:fever")
     session.needs_precision.add("fact_target:temperature")
+    session.last_question = "fact_target:temperature"
 
     agent.process_turn("test", "chính xác là 39.1 độ")
 
@@ -512,6 +530,9 @@ def test_prime_proactive_candidates_excludes_already_asserted_concepts() -> None
 def test_record_facts_batch_records_each_item_independently() -> None:
     corpus = _corpus()
     toolbox = AgentToolbox(corpus, Session(), embed=_embed)
+    # What a real turn does first: the burn fields are offered by a search,
+    # which is what grants the model the right to write them (plan P0-03).
+    toolbox.dispatch("search_fact_targets_for_concepts", {"concept_ids": ["concept:burn_injury"]})
 
     result = toolbox.dispatch(
         "record_facts",
@@ -745,16 +766,28 @@ def test_atom_status_legacy_flat_requirements_are_unchanged_and_semantics() -> N
 
 
 def test_evaluate_atoms_exclude_esi_removes_the_matching_candidate_level() -> None:
+    def condition(fact_id: str) -> dict:
+        return {"fact_target_id": fact_id, "operator": "EQ", "expected_value": "YES"}
+
     atoms = [
-        {"atom_id": "a1", "requirements": [], "decision_effect": {"impact": "ASSIGN_ESI", "candidate_esi": 3}},
-        {"atom_id": "a2", "requirements": [], "decision_effect": {"impact": "EXCLUDE_ESI", "candidate_esi": 3}},
+        {"atom_id": "a1", "requirements": [condition("x")], "decision_effect": {"impact": "ASSIGN_ESI", "candidate_esi": 3}},
+        {"atom_id": "a2", "requirements": [condition("y")], "decision_effect": {"impact": "EXCLUDE_ESI", "candidate_esi": 3}},
     ]
 
-    supported, missing, excluded = evaluate_atoms(atoms, {})
+    supported, missing, excluded = evaluate_atoms(atoms, {"x": "YES", "y": "YES"})
 
     assert supported == []
     assert missing == set()
     assert [atom["atom_id"] for atom in excluded] == ["a2"]
+
+
+def test_an_atom_without_any_condition_is_never_satisfied() -> None:
+    # Nothing known can prove an empty branch (plan P0-02): it used to match
+    # every session, including an empty one.
+    atom = {"atom_id": "a", "requirements": [], "decision_effect": {"impact": "ASSIGN_ESI", "candidate_esi": 3}}
+
+    assert atom_status(atom, {}) == (True, [])
+    assert evaluate_atoms([atom], {"x": "YES"}) == ([], set(), [])
 
 
 # -- guardrails ---------------------------------------------------------------
@@ -820,17 +853,18 @@ def test_asserting_a_concept_alone_asks_the_next_question_not_confirmation() -> 
 # -- confirmation-before-result step -----------------------------------------
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_confirmation_is_offered_before_finalising_when_nothing_left_to_ask() -> None:
     def understanding(toolbox: AgentToolbox, _message: str) -> None:
         toolbox.finish_turn(intent="TRIAGE")
 
     agent = _agent(
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
+        confirmation_classifier=lambda _message: False,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:leg_pain_after_injury")
-    session.facts["fact_target:pain_severity"] = 5
+    session.concepts.add("concept:abdominal_pain")
+    session.concept_order.append("concept:abdominal_pain")
+    _nothing_left_to_ask(agent, session)
 
     result = agent.process_turn("test", "vậy thôi ạ")
 
@@ -838,7 +872,6 @@ def test_confirmation_is_offered_before_finalising_when_nothing_left_to_ask() ->
     assert session.confirmation_offered is True
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_patient_wants_to_stop_skips_straight_to_confirmation() -> None:
     # Real failure observed live: the patient said "kệ đi mà, hỏi gì nhiều
     # vậy" (a general refusal to keep answering, not "I don't know" about one
@@ -850,9 +883,11 @@ def test_patient_wants_to_stop_skips_straight_to_confirmation() -> None:
 
     agent = _agent(
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
+        confirmation_classifier=lambda _message: False,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:leg_pain_after_injury")
+    session.concepts.add("concept:abdominal_pain")
+    session.concept_order.append("concept:abdominal_pain")
 
     result = agent.process_turn("test", "kệ đi mà, hỏi gì nhiều vậy")
 
@@ -861,17 +896,19 @@ def test_patient_wants_to_stop_skips_straight_to_confirmation() -> None:
     assert "fact_target:pain_severity" not in session.facts
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_confirming_finalises_the_turn() -> None:
     def understanding(toolbox: AgentToolbox, _message: str) -> None:
         toolbox.finish_turn(intent="TRIAGE", confirmed_ready=True)
 
     agent = _agent(
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
+        confirmation_classifier=lambda _message: True,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:leg_pain_after_injury")
+    session.concepts.add("concept:abdominal_pain")
+    session.concept_order.append("concept:abdominal_pain")
     session.facts["fact_target:pain_severity"] = 5
+    _nothing_left_to_ask(agent, session)
     session.confirmation_offered = True
 
     result = agent.process_turn("test", "không còn gì thêm, bạn cứ đánh giá đi")
@@ -880,7 +917,6 @@ def test_confirming_finalises_the_turn() -> None:
     assert session.confirmation_offered is False
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_new_info_during_confirmation_reopens_ask_next() -> None:
     def understanding(toolbox: AgentToolbox, message: str) -> None:
         toolbox.search_clinical_concepts(message)
@@ -889,9 +925,11 @@ def test_new_info_during_confirmation_reopens_ask_next() -> None:
 
     agent = _agent(
         embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
+        confirmation_classifier=lambda _message: False,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:leg_pain_after_injury")
+    session.concepts.add("concept:abdominal_pain")
+    session.concept_order.append("concept:abdominal_pain")
     session.facts["fact_target:pain_severity"] = 5
     session.confirmation_offered = True
 
@@ -904,7 +942,6 @@ def test_new_info_during_confirmation_reopens_ask_next() -> None:
 # -- atom retrieval accumulates across turns ----------------------------------
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_atom_retrieved_in_an_earlier_turn_still_matches_after_a_weak_closing_query() -> None:
     # Real failure observed live: retrieve_atoms() is keyed on that turn's raw
     # message alone. By the closing confirmation turn the patient's reply is
@@ -913,8 +950,9 @@ def test_atom_retrieved_in_an_earlier_turn_still_matches_after_a_weak_closing_qu
     # though every fact it needs was already recorded earlier -- producing
     # RETURN_INCOMPLETE despite the rules actually being satisfied. Session
     # must accumulate every atom_id ever retrieved so a match found earlier
-    # isn't lost to a later turn's weak query.
-    target_id = "atom:esi_1_abdominal_pain_lifesaving"
+    # isn't lost to a later turn's weak query. The criterion is proven by two
+    # reported vital signs, both patient-reportable (plan P0-04).
+    target_id = "atom:esi_2_danger_zone_tachypnea_low_spo2"
 
     def understanding(toolbox: AgentToolbox, _message: str) -> None:
         toolbox.finish_turn(intent="TRIAGE", confirmed_ready=True)
@@ -929,15 +967,19 @@ def test_atom_retrieved_in_an_earlier_turn_still_matches_after_a_weak_closing_qu
 
     agent = _agent(
         embedder=embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
+        confirmation_classifier=lambda _message: True,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:leg_pain_after_injury")
+    session.concepts.add("concept:shortness_of_breath")
+    session.concept_order.append("concept:shortness_of_breath")
 
-    first = agent.process_turn("test", "đau bụng dữ dội cần cấp cứu ngay")
+    first = agent.process_turn("test", "tôi thở rất nhanh và hụt hơi")
     assert target_id in session.seen_atom_ids
-    assert first["decision"]["action"] != "RETURN_MATCH"  # fact not recorded yet
+    assert first["decision"]["action"] != "RETURN_MATCH"  # the vitals are not recorded yet
 
-    session.facts["fact_target:life_saving_intervention_required"] = "YES"
+    session.facts["fact_target:respiratory_rate"] = 26
+    session.facts["fact_target:spo2"] = 92
+    _nothing_left_to_ask(agent, session)
     session.confirmation_offered = True
     phase["turn"] = 2  # embed() now returns a zero (no-signal) vector, as if the query matched nothing
 
@@ -945,105 +987,95 @@ def test_atom_retrieved_in_an_earlier_turn_still_matches_after_a_weak_closing_qu
 
     assert target_id in session.seen_atom_ids
     assert result["decision"]["action"] == "RETURN_MATCH"
+    assert result["decision"]["matched_esi_levels"] == [2]
 
 
 # -- resource_count estimation at finalisation --------------------------------
 #
-# fact_target:resource_count is CLINICIAN_ONLY (never asked of the patient) and
-# drives nearly every ESI 3/4/5 atom; agent.py estimates it once, only at the
-# point every patient-askable fact is already resolved and confirmed. These
-# tests target atom:esi_3_non_high_risk_chest_pain_multi_resource in
-# data/mock_corpus, whose other five requirements are also CLINICIAN_ONLY, so
-# only resource_count is left for the estimator to supply.
+# fact_target:resource_count is CLINICIAN_ONLY (never asked of the patient)
+# and every ESI 3-5 resource criterion needs it. agent.py estimates it once,
+# only once every patient-askable fact is resolved and confirmed, and keeps
+# the estimate as a hypothesis apart from the patient's facts (plan P0-04).
+# atom:esi_3_left_chest_pain_multiple_resources needs left chest pain (a
+# patient answer) and resource_count >= 2.
+
+LEFT_CHEST_MULTI_RESOURCE = "atom:esi_3_left_chest_pain_multiple_resources"
 
 
-def _chest_pain_multi_resource_session(session: Session) -> None:
-    session.concepts.add("concept:chest_pain")
-    session.seen_atom_ids.append("atom:esi_3_non_high_risk_chest_pain_multi_resource")
-    session.facts.update(
-        {
-            "fact_target:heart_rate": 90,
-            "fact_target:respiratory_rate": 18,
-            "fact_target:spo2": 98,
-            "fact_target:systolic_bp": 120,
-            "fact_target:diastolic_bp": 80,
-            "fact_target:pain_severity": 5,
-            "fact_target:life_saving_intervention_required": "NO",
-            "fact_target:high_risk_situation": "NO",
-            "fact_target:mental_status": "NORMAL",
-            "fact_target:airway_status": "PATENT",
-            "fact_target:circulation_status": "STABLE",
-        }
-    )
-    session.confirmation_offered = True
+def _finalising_understanding(toolbox: AgentToolbox, _message: str) -> None:
+    toolbox.finish_turn(intent="TRIAGE", patient_wants_to_stop=True, confirmed_ready=True)
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
-def test_confident_resource_count_estimate_completes_an_otherwise_resolved_match() -> None:
-    def understanding(toolbox: AgentToolbox, _message: str) -> None:
-        toolbox.finish_turn(intent="TRIAGE", confirmed_ready=True)
-
-    calls: list[tuple] = []
-
-    def resource_estimator(concepts, recorded_facts, qualitative_observations):
-        calls.append((concepts, recorded_facts, qualitative_observations))
-        return 3
+def _left_chest_pain_agent(estimate, calls: list[tuple] | None = None, **kwargs) -> SimpleTriageAgent:
+    def resource_estimator(*args):
+        if calls is not None:
+            calls.append(args)
+        return estimate
 
     agent = _agent(
-        embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
-        resource_estimator=resource_estimator,
+        embedder=_embed, understanding_fn=_finalising_understanding, phraser=lambda kind, ctx: kind,
+        resource_estimator=resource_estimator, confirmation_classifier=lambda _message: True, **kwargs,
     )
     session = agent.sessions["test"]
-    _chest_pain_multi_resource_session(session)
+    session.concepts.add("concept:chest_pain")
+    session.concept_order.append("concept:chest_pain")
+    session.seen_atom_ids.append(LEFT_CHEST_MULTI_RESOURCE)
+    session.facts["fact_target:chest_pain_location"] = "LEFT_CHEST"
+    session.confirmation_offered = True
+    return agent
+
+
+def test_a_confident_resource_estimate_is_a_hypothesis_that_proves_nothing_by_default() -> None:
+    calls: list[tuple] = []
+    agent = _left_chest_pain_agent(3, calls)
+    session = agent.sessions["test"]
+
+    result = agent.process_turn("test", "không còn gì thêm, bạn cứ đánh giá đi")
+
+    # Without an authoritative count the ESI 3 criterion stays unproven: the
+    # case goes to the nurse with no level, instead of on the model's guess.
+    assert result["decision"]["action"] == "RETURN_INCOMPLETE"
+    assert result["decision"]["matched_esi_levels"] == []
+    assert "fact_target:resource_count" not in session.facts
+    assert session.resource_count_hypothesis == 3 and session.resource_count_hypothesis_used is False
+    assert session.resource_count_estimated is True
+    assert len(calls) == 1
+    # The estimator sees what the patient reported, nothing else.
+    _concepts, recorded, _observations = calls[0]
+    assert [fact["value"] for fact in recorded] == ["LEFT_CHEST"]
+
+
+def test_the_simulation_estimate_policy_lets_the_estimate_complete_a_match() -> None:
+    agent = _left_chest_pain_agent(3, allow_resource_estimate_for_esi=True)
+    session = agent.sessions["test"]
 
     result = agent.process_turn("test", "không còn gì thêm, bạn cứ đánh giá đi")
 
     assert result["decision"]["action"] == "RETURN_MATCH"
-    assert session.facts["fact_target:resource_count"] == 3
-    assert session.resource_count_estimated is True
-    assert len(calls) == 1
+    assert result["decision"]["matched_esi_levels"] == [3]
+    assert LEFT_CHEST_MULTI_RESOURCE in {atom["atom_id"] for atom in result["decision"]["matched_atoms"]}
+    assert "fact_target:resource_count" not in session.facts
+    assert session.resource_count_hypothesis_used is True
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_low_confidence_resource_count_estimate_is_discarded_not_recorded() -> None:
-    def understanding(toolbox: AgentToolbox, _message: str) -> None:
-        toolbox.finish_turn(intent="TRIAGE", confirmed_ready=True)
-
-    agent = _agent(
-        embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
-        resource_estimator=lambda *_args: None,
-    )
+    agent = _left_chest_pain_agent(None, allow_resource_estimate_for_esi=True)
     session = agent.sessions["test"]
-    _chest_pain_multi_resource_session(session)
 
     result = agent.process_turn("test", "không còn gì thêm, bạn cứ đánh giá đi")
 
-    # A discarded (low-confidence) estimate must never be written as a fact --
-    # writing a wrong guess would make decision.py's matches() check actively
-    # contradict a level the true facts might actually support, which is worse
-    # than just leaving resource_count unresolved.
+    # A discarded (low-confidence) estimate is kept nowhere: even the
+    # simulation policy has nothing to decide with, so the case goes to the
+    # nurse without a level rather than on a guess.
     assert "fact_target:resource_count" not in session.facts
+    assert session.resource_count_hypothesis is None and session.resource_count_hypothesis_used is False
     assert result["decision"]["action"] == "RETURN_INCOMPLETE"
     assert session.resource_count_estimated is True
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
 def test_resource_count_estimator_is_not_called_again_on_a_later_turn() -> None:
-    def understanding(toolbox: AgentToolbox, _message: str) -> None:
-        toolbox.finish_turn(intent="TRIAGE", confirmed_ready=True)
-
     calls: list[tuple] = []
-
-    def resource_estimator(concepts, recorded_facts, qualitative_observations):
-        calls.append((concepts, recorded_facts, qualitative_observations))
-        return None
-
-    agent = _agent(
-        embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
-        resource_estimator=resource_estimator,
-    )
-    session = agent.sessions["test"]
-    _chest_pain_multi_resource_session(session)
+    agent = _left_chest_pain_agent(None, calls)
 
     agent.process_turn("test", "không còn gì thêm, bạn cứ đánh giá đi")
     agent.process_turn("test", "vẫn chưa có gì thêm cả")
@@ -1051,36 +1083,25 @@ def test_resource_count_estimator_is_not_called_again_on_a_later_turn() -> None:
     assert len(calls) == 1
 
 
-@pytest.mark.xfail(reason="data/mock_corpus fixture retired in favour of data/siu (2026-08-26); this test's placeholder concept/fact IDs have no real data/siu equivalent yet -- needs a rewrite against real IDs, tracked separately from the simple_agent/deepagents integration.", strict=False)
-def test_resource_count_estimator_is_not_called_for_a_purely_esi_1_2_decisive_match() -> None:
-    # decisive_match (ESI 1/2) short-circuits askable to [] without ever
-    # depending on resource_count -- the estimator must stay silent (and
-    # uncharged) for these, not just for the ESI 3/4/5 path it exists for.
-    target_id = "atom:esi_1_abdominal_pain_lifesaving"
-
-    def understanding(toolbox: AgentToolbox, _message: str) -> None:
-        toolbox.finish_turn(intent="TRIAGE", confirmed_ready=True)
-
+def test_resource_count_estimator_is_not_called_for_a_confirmed_esi_2_decisive_match() -> None:
+    # A decisive ESI 1/2 match never depends on resource_count: the estimator
+    # stays silent (and uncharged) even when the patient has also confirmed.
     calls: list[tuple] = []
-
-    def resource_estimator(*args):
-        calls.append(args)
-        return None
-
     agent = _agent(
-        embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind,
-        resource_estimator=resource_estimator,
+        embedder=_embed, understanding_fn=_finalising_understanding, phraser=lambda kind, ctx: kind,
+        resource_estimator=lambda *args: calls.append(args), confirmation_classifier=lambda _message: True,
     )
     session = agent.sessions["test"]
-    session.concepts.add("concept:leg_pain_after_injury")
-    session.seen_atom_ids.append(target_id)
-    session.facts["fact_target:life_saving_intervention_required"] = "YES"
+    session.concepts.add("concept:abdominal_pain")
+    session.seen_atom_ids.append("atom:esi_2_severe_abdominal_pain")
+    session.facts["fact_target:pain_severity"] = 9
     session.confirmation_offered = True
 
     result = agent.process_turn("test", "không còn gì thêm, bạn cứ đánh giá đi")
 
     assert result["decision"]["action"] == "RETURN_MATCH"
-    assert len(calls) == 0
+    assert result["decision"]["matched_esi_levels"][0] == 2
+    assert calls == []
 
 
 # -- decisive ESI 1/2 matches finalise at once, with a fixed message ----------
@@ -1158,7 +1179,6 @@ def test_a_non_decisive_match_still_confirms_before_finalising() -> None:
     session.facts.update({
         "fact_target:pain_present": "YES",
         "fact_target:pain_severity": 0,
-        "fact_target:resource_count": 1,
         "fact_target:symptom_onset": "UNKNOWN",
     })
 
@@ -1308,13 +1328,17 @@ def test_generic_fallback_atom_completes_a_match_the_retrieval_query_never_surfa
         # switched from the deterministic _is_confirmation_affirmation
         # whitelist to an LLM classifier on 2026-08-29). Stub it ready.
         confirmation_classifier=lambda _message: True,
+        # The count is clinician-only, so no fact can carry it (plan P0-04):
+        # it reaches the fallback atom as the model's estimate, under the
+        # simulation estimate policy -- the only way it can decide anything.
+        resource_estimator=lambda *_args: 1,
+        allow_resource_estimate_for_esi=True,
     )
     session = agent.sessions["test"]
     session.concepts.add("concept:arm_pain")
     session.facts.update({
         "fact_target:pain_present": "YES",
         "fact_target:pain_severity": 0,
-        "fact_target:resource_count": 1,
         # concept:arm_pain's only other direct target -- must be resolved too
         # (mirrors the real incident: recorded as UNKNOWN) or askable stays
         # non-empty and the turn asks this instead of reaching confirmation.

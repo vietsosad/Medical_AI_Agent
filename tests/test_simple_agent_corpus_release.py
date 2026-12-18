@@ -10,13 +10,21 @@ import pytest
 
 from src.agents.simple_agent_runtime import SimpleAgentRuntime, SimpleAgentTurnTimeoutError
 from src.simple_agent.corpus_release import (
+    CHECKSUM_ALGORITHM,
     CLINICAL_AUTHORITY,
     CorpusReleaseError,
+    compute_release,
     filter_atom_rows,
     parse_allowed_scopes,
 )
+from src.simple_agent.pg_corpus import corpus_from_rows
 from src.simple_agent.session import Session
-from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
+from src.simple_agent.sql_bundle_corpus import DEFAULT_SQL_BUNDLE, _bundle_rows, load_corpus_from_sql_bundle
+
+#: The v1 fingerprint the optimisation plan measured (§3.2) -- every stamp
+#: written before the v2 algorithm names this snapshot by it.
+V1_RELEASE_ID = "simple-corpus-73db27645967"
+V1_CHECKSUM = "73db2764596778f0e59260086be8deea99997d7947f56be8e45d70b21a2ccb07"
 
 
 @pytest.fixture(scope="module")
@@ -52,6 +60,42 @@ def test_the_release_fingerprint_is_reproducible(released) -> None:
     assert again.release.checksum == released.release.checksum
     assert again.release.release_id == f"simple-corpus-{released.release.checksum[:12]}"
     assert released.release.stamp() == {"release_id": released.release.release_id, "checksum": released.release.checksum}
+
+
+def test_the_snapshot_keeps_its_v1_name_for_stamps_written_before_v2(released) -> None:
+    release = released.release
+
+    assert release.checksum_algorithm == CHECKSUM_ALGORITHM
+    assert (release.legacy_release_id, release.legacy_checksum) == (V1_RELEASE_ID, V1_CHECKSUM)
+    assert release.release_id != V1_RELEASE_ID
+    assert release.names(release.release_id) and release.names(V1_RELEASE_ID)
+    assert not release.names("simple-corpus-000000000000") and not release.names(None)
+
+
+def test_the_fingerprint_does_not_depend_on_the_order_rows_are_read_in(released) -> None:
+    # What a Postgres SELECT without ORDER BY may return after a VACUUM or a
+    # restore: the same rows, another order.
+    reread = corpus_from_rows(*(list(reversed(rows)) for rows in _bundle_rows(DEFAULT_SQL_BUNDLE.resolve())))
+
+    assert reread.release.checksum == released.release.checksum
+    assert reread.release.legacy_checksum != released.release.legacy_checksum
+
+
+def test_embeddings_that_do_not_line_up_with_their_records_are_refused(released) -> None:
+    with pytest.raises(CorpusReleaseError, match="protocol_atoms"):
+        compute_release(
+            concepts=released.concepts,
+            relations=released.relations,
+            protocol_atoms=released.protocol_atoms,
+            fact_targets=released.fact_targets,
+            embeddings=(
+                released.concept_embeddings,
+                released.protocol_embeddings[:-1],
+                released.fact_target_embeddings,
+            ),
+            allowed_scopes=(CLINICAL_AUTHORITY,),
+            excluded_atoms_by_scope={},
+        )
 
 
 def test_a_policy_that_admits_nothing_refuses_to_start() -> None:

@@ -4,14 +4,18 @@ Without it the live path only noticed "con tôi ngất xỉu" or "nôn ra máu" 
 Phase A happened to extract the right fact -- and noticed nothing at all
 while OpenAI was down, because then no turn ran.
 
-What a hit does, and does not do (decided 27/10/2026, plan Q3):
-- it DOES put a fixed, conditional "call 115" instruction in front of the
-  patient and flag the case so it reaches the nurse queue at once, still
-  ACTIVE, ahead of everything else;
-- it does NOT assign an ESI, lock the chat, or end the interview. A phrase is
-  a reason for a human to look now, not a triage level -- the engineering
-  contract forbids ``keyword -> ESI``, and an alarm that ends the
-  conversation on two words is one patients learn to ignore.
+What a hit does, and does not do (ADR-0002, 17/12/2026, which replaces the
+27/10/2026 decision to keep the interview going):
+- it DOES answer at once with a fixed, conditional "call 115" instruction --
+  no model call, so a slow or failed model cannot delay it -- and flag the
+  case so it reaches the nurse queue ahead of everything else;
+- it DOES hold the AI interview for that case: no further model questions,
+  which could keep a patient typing instead of calling. The patient can still
+  write; each message is screened, recorded for staff and acknowledged with a
+  fixed reply;
+- it does NOT assign an ESI or lock the chat. A phrase is a reason for a
+  human to look now, not a triage level -- the engineering contract forbids
+  ``keyword -> ESI``.
 
 Matching is built to stay quiet on look-alikes: accented patterns run on the
 text as typed; folded (diacritic-free) patterns run too, for patients who type
@@ -19,13 +23,30 @@ without accents, with explicit exclusions where folding collides ("ngạt mũi"
 vs "ngất", "một xíu" vs "xỉu", "từ từ" vs "tự tử", "đã tìm" vs "da tím").
 Denied mentions, questions about a term, and events placed long ago are
 skipped. The vocabulary is engineering config, PENDING_CLINICAL_REVIEW.
+
+Scope is decided per clause, never per message (plan P0-01, 17/12/2026). A
+whole message used to go quiet as soon as any part of it asked about a term,
+so "Tôi đang khó thở dữ dội. Chỉ số SpO2 là gì?" raised nothing, and one
+"năm ngoái" anywhere silenced a current event in another sentence. Now:
+
+- a question about a term masks only its own span -- from a marker such as
+  "dấu hiệu của" to the end of the clause, or the whole clause before "là gì"
+  -- unless the masked part itself reports something happening now;
+- a clause is history when it, or an earlier clause of its sentence, is placed
+  long ago and nothing in it is placed now; "lúc đó" carries the time of the
+  sentence before. A new sentence starts with no time of its own;
+- the rules then run on the whole message with only those spans blanked, so a
+  pattern that legitimately spans clauses ("đau ngực, lan ra tay") still
+  matches. Self-harm is never discounted as history.
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 
 from src.agents.guardrails import screen_red_flag_candidate
 
@@ -192,10 +213,11 @@ _ACCENTED_NEGATORS = frozenset({"không", "chưa", "chẳng", "chả", "ko", "h�
 _FOLDED_NEGATORS = frozenset({"khong", "chua", "ko", "hong"})
 _NEGATION_WINDOW = 3
 
-_EDUCATIONAL = (
-    "là gì", "nghĩa là gì", "có nghĩa gì", "giải thích", "tìm hiểu", "dấu hiệu của",
-    "triệu chứng của", "làm sao biết", "phòng tránh", "phòng ngừa",
+# A question about a term, by where the term sits: after "dấu hiệu của", before "là gì".
+_ABOUT_WHAT_FOLLOWS = (
+    "giải thích", "tìm hiểu", "dấu hiệu của", "triệu chứng của", "làm sao biết", "phòng tránh", "phòng ngừa",
 )
+_ABOUT_WHAT_PRECEDES = ("nghĩa là gì", "có nghĩa gì", "là gì")
 _LONG_AGO = (
     "năm ngoái", "năm trước", "mấy năm", "hồi nhỏ", "từ nhỏ", "ngày xưa", "tiền sử",
     "hồi trước", "trước đây", "đã từng", "từng bị",
@@ -204,18 +226,140 @@ _RECENT = (
     "vừa", "lúc nãy", "hồi nãy", "ban nãy", "hôm nay", "đang", "bây giờ", "mới", "sáng nay",
     "trưa nay", "chiều nay", "tối nay", "đêm nay", "giờ",
 )
+# Points back at a time already named ("năm ngoái tôi ngất. Lúc đó ...").
+_SAME_TIME_AS_BEFORE = ("lúc đó", "khi đó", "hồi đó", "lần đó", "lúc ấy", "khi ấy", "hồi ấy", "lần ấy")
+_SENTENCE_BREAK = re.compile(r"[.!?\n](?!\d)")  # decimal points are not breaks: "37.8"
+_CLAUSE_BREAK = re.compile(r"[;:]|,(?!\d)")  # nor decimal commas: "38,6"
+_NOW, _PAST, _SAME_AS_BEFORE = "NOW", "PAST", "SAME_AS_BEFORE"
 
 
 def _lower(text: str) -> str:
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text).lower()).strip()
+    """NFC, lowercase, single spaces -- a line break is kept as a sentence break."""
+    text = re.sub(r"[^\S\n]+", " ", unicodedata.normalize("NFC", text).lower())
+    return re.sub(r" ?\n\s*", "\n", text).strip()
 
 
-def _has_any(markers: tuple[str, ...], accented_text: str, folded_text: str) -> bool:
-    return any(
-        re.search(rf"\b{re.escape(marker)}\b", accented_text)
-        or re.search(rf"\b{re.escape(fold(marker))}\b", folded_text)
+@lru_cache(maxsize=4096)
+def _fold_char(char: str) -> str:
+    folded = fold(char)
+    return folded if len(folded) == 1 else char
+
+
+def _fold_aligned(text: str) -> str:
+    """``fold`` one character at a time: offsets line up with ``text``.
+
+    ``fold`` itself collapses whitespace, which would misalign a text whose
+    masked spans were blanked with spaces.
+    """
+    return "".join(_fold_char(char) for char in text)
+
+
+def _marker_patterns(markers: tuple[str, ...]) -> tuple[tuple[re.Pattern[str], re.Pattern[str]], ...]:
+    return tuple(
+        (re.compile(rf"(?<!\w){re.escape(marker)}(?!\w)"), re.compile(rf"(?<!\w){re.escape(fold(marker))}(?!\w)"))
         for marker in markers
     )
+
+
+_FOLLOWS_RE = _marker_patterns(_ABOUT_WHAT_FOLLOWS)
+_PRECEDES_RE = _marker_patterns(_ABOUT_WHAT_PRECEDES)
+_LONG_AGO_RE = _marker_patterns(_LONG_AGO)
+_RECENT_RE = _marker_patterns(_RECENT)
+_SAME_TIME_RE = _marker_patterns(_SAME_TIME_AS_BEFORE)
+
+
+def _find_marker(
+    patterns: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...],
+    accented: str,
+    folded: str,
+    start: int,
+    end: int,
+    *,
+    typed_as_folded: bool,
+) -> tuple[int, int] | None:
+    """Earliest marker in ``[start, end)``, as typed or typed without accents.
+
+    ``typed_as_folded`` keeps a folded match only where the patient really
+    typed without accents ("lạ gì" is not "là gì"). It is on for every marker
+    that can only silence the screen, and off for the "now" markers, which can
+    only keep it firing: an ambiguous word errs toward an alarm.
+    """
+    best: tuple[int, int] | None = None
+    for accented_re, folded_re in patterns:
+        for text, pattern, is_folded in ((accented, accented_re, False), (folded, folded_re, True)):
+            match = pattern.search(text, start, end)
+            if match is None:
+                continue
+            if is_folded and typed_as_folded and accented[match.start():match.end()] != match.group(0):
+                continue
+            if best is None or match.start() < best[0]:
+                best = (match.start(), match.end())
+    return best
+
+
+def _clauses(text: str) -> Iterator[list[tuple[int, int]]]:
+    """Each sentence of ``text`` as its clauses' ``(start, end)`` offsets."""
+    sentence_start = 0
+    for sentence_end in [match.start() for match in _SENTENCE_BREAK.finditer(text)] + [len(text)]:
+        spans: list[tuple[int, int]] = []
+        clause_start = sentence_start
+        for brk in _CLAUSE_BREAK.finditer(text, sentence_start, sentence_end):
+            spans.append((clause_start, brk.start()))
+            clause_start = brk.end()
+        spans.append((clause_start, sentence_end))
+        yield spans
+        sentence_start = sentence_end + 1
+
+
+def _question_start(accented: str, folded: str, start: int, end: int) -> int | None:
+    """Where a clause starts asking about a term instead of reporting, if it does."""
+    cut: int | None = None
+    follows = _find_marker(_FOLLOWS_RE, accented, folded, start, end, typed_as_folded=True)
+    if follows and not _find_marker(_RECENT_RE, accented, folded, follows[1], end, typed_as_folded=False):
+        cut = follows[0]  # "dấu hiệu của đột quỵ ..." -- unless "... con tôi đang ..." follows
+    precedes = _find_marker(_PRECEDES_RE, accented, folded, start, end, typed_as_folded=True)
+    if precedes:
+        # "co giật là gì" asks about the whole clause; "con tôi đang co giật
+        # nghĩa là gì" (no comma) still reports the part before the marker.
+        reported_now = _find_marker(_RECENT_RE, accented, folded, start, precedes[0], typed_as_folded=False)
+        question = precedes[0] if reported_now else start
+        cut = question if cut is None else min(cut, question)
+    return cut
+
+
+def _clause_time(accented: str, folded: str, start: int, end: int) -> str | None:
+    if _find_marker(_RECENT_RE, accented, folded, start, end, typed_as_folded=False):
+        return _NOW
+    if _find_marker(_LONG_AGO_RE, accented, folded, start, end, typed_as_folded=True):
+        return _PAST
+    if _find_marker(_SAME_TIME_RE, accented, folded, start, end, typed_as_folded=True):
+        return _SAME_AS_BEFORE
+    return None
+
+
+def _scoped_views(accented: str) -> tuple[str, str]:
+    """``accented`` with out-of-scope spans blanked: (for events, for self-harm).
+
+    Spans are replaced by spaces of the same length, so every offset -- and the
+    accented/folded alignment ``_match_rules`` relies on -- is preserved.
+    """
+    folded = _fold_aligned(accented)
+    questions = list(accented)
+    events = list(accented)
+    time_before: str | None = None  # the last time any clause was placed at
+    for sentence in _clauses(accented):
+        sentence_time: str | None = None
+        for start, end in sentence:
+            cut = _question_start(accented, folded, start, end)
+            if cut is not None:
+                questions[cut:end] = events[cut:end] = " " * (end - cut)
+            own = _clause_time(accented, folded, start, end)
+            time = (time_before if own == _SAME_AS_BEFORE else own) or sentence_time
+            if time is not None:
+                sentence_time = time_before = time
+            if time == _PAST:
+                events[start:end] = " " * (end - start)
+    return "".join(events), "".join(questions)
 
 
 def _is_negated(text: str, start: int, negators: frozenset[str]) -> bool:
@@ -240,17 +384,19 @@ def _span_negated(matched: str, negators: frozenset[str]) -> bool:
     return any(word in negators for word in re.findall(r"\w+", matched))
 
 
-def _match_rules(accented_text: str, folded_text: str, skip_events: bool) -> EmergencySignal | None:
-    # fold() keeps one character per character of the lowercased NFC text, so
-    # the two strings align. A folded match then only counts where the patient
-    # actually typed without accents: "xìu", "nhỏ xíu" and "lạnh ngắt" fold to
-    # "xiu"/"ngat" but were typed with their own accents, so they are not
-    # "xỉu"/"ngất". If the strings ever fail to align, fall back to trusting
-    # every folded match (the pre-06/11 behaviour).
-    aligned = len(accented_text) == len(folded_text)
+def _match_rules(views: dict[str, str]) -> EmergencySignal | None:
+    """First rule, in priority order, that matches its own view of the text.
+
+    ``views`` maps a rule kind to the message as that kind may read it (see
+    ``_scoped_views``). Each view's folded twin is built character by
+    character, so a folded match only counts where the patient actually typed
+    without accents: "xìu", "nhỏ xíu" and "lạnh ngắt" fold to "xiu"/"ngat" but
+    were typed with their own accents, so they are not "xỉu"/"ngất".
+    """
+    folded_views = {kind: _fold_aligned(text) for kind, text in views.items()}
     for rule, accented_re, folded_re in _COMPILED:
-        if skip_events and rule.kind != "SELF_HARM":
-            continue
+        accented_text = views[rule.kind]
+        folded_text = folded_views[rule.kind]
         for text, pattern, negators, is_folded in (
             (accented_text, accented_re, _ACCENTED_NEGATORS, False),
             (folded_text, folded_re, _FOLDED_NEGATORS, True),
@@ -260,7 +406,7 @@ def _match_rules(accented_text: str, folded_text: str, skip_events: bool) -> Eme
                     continue
                 if rule.span_negation and _span_negated(match.group(0), negators):
                     continue
-                if is_folded and aligned and accented_text[match.start():match.end()] != match.group(0):
+                if is_folded and accented_text[match.start():match.end()] != match.group(0):
                     continue
                 return EmergencySignal(rule.rule_id, rule.kind, rule.label, match.group(0))
     return None
@@ -289,10 +435,9 @@ def _without_denied_clauses(accented_text: str) -> str:
     airway burn; "quên uống thuốc ... không khó thở" as anaphylaxis.
     """
     sentences: list[str] = []
-    # Decimal commas and points ("38,6", "37.8") are not breaks.
-    for sentence in re.split(r"[.!?\n](?!\d)", accented_text):
+    for sentence in _SENTENCE_BREAK.split(accented_text):
         clauses: list[str] = []
-        for clause in re.split(r"[;:]|,(?!\d)", sentence):
+        for clause in _CLAUSE_BREAK.split(sentence):
             clause = clause.strip()
             for negator in _NEGATOR_WORD.finditer(clause):
                 if not _DANGER_AFTER_NEGATOR.match(clause[negator.end():].lstrip()):
@@ -307,26 +452,20 @@ def _without_denied_clauses(accented_text: str) -> str:
 
 def screen_patient_message(message: str) -> EmergencySignal | None:
     """The first emergency signal in ``message``, or ``None``."""
-    accented_text = _lower(message)
-    if not accented_text:
+    lowered = _lower(message)
+    if not lowered:
         return None
-    folded_text = fold(accented_text)
-    if _has_any(_EDUCATIONAL, accented_text, folded_text):
-        return None
-    # "năm ngoái tôi bị ngất một lần" is history, not an emergency now --
-    # unless the same message also places something in the present.
-    long_ago_only = _has_any(_LONG_AGO, accented_text, folded_text) and not _has_any(
-        _RECENT, accented_text, folded_text
-    )
-
-    signal = _match_rules(accented_text, folded_text, skip_events=long_ago_only)
-    if signal or long_ago_only:
+    events, questions = _scoped_views(lowered)
+    # Line breaks were kept for scoping; patterns read the text as one line.
+    signal = _match_rules({"EMERGENCY": events.replace("\n", " "), "SELF_HARM": questions.replace("\n", " ")})
+    if signal:
         return signal
 
     # The legacy reflex adds its own vocabulary and patient-reported vitals
-    # ("spo2 78, thở 42"); only its match is used, never its ESI. It ignores
-    # negation, so it only sees the clauses that do not deny something.
-    legacy_input = _without_denied_clauses(accented_text)
+    # ("spo2 78, thở 42"); only its match is used, never its ESI. It reads the
+    # same scoped text, and it ignores negation, so it only sees the clauses
+    # that do not deny something.
+    legacy_input = _without_denied_clauses(events)
     legacy = screen_red_flag_candidate(legacy_input) if legacy_input else None
     if legacy:
         rule_id = str(legacy.get("safety_rule_id") or "LEGACY_REFLEX")
@@ -339,16 +478,24 @@ def screen_patient_message(message: str) -> EmergencySignal | None:
     return None
 
 
-def emergency_guidance(signal: EmergencySignal) -> str:
-    """Fixed patient-facing text for a screen hit -- never sent to a model."""
+def emergency_guidance(signal: EmergencySignal, *, handoff_recorded: bool = True) -> str:
+    """Fixed patient-facing text for a screen hit -- never sent to a model.
+
+    The instruction to act comes first and never depends on the database. The
+    sentence saying the case was flagged for staff is only true once the flag
+    is committed (plan §7.2, Mẫu A): with ``handoff_recorded=False`` the text
+    says instead that the handoff is not confirmed, so nobody waits on it.
+    """
     if signal.kind == "SELF_HARM":
-        return (
+        instruction = (
             "Mình rất tiếc vì bạn đang phải trải qua điều này. Nếu bạn đang nghĩ tới việc làm hại bản thân, "
-            "hãy gọi 115 ngay hoặc nói với một người đang ở gần bạn. "
-            "Ca của bạn đã được đánh dấu để nhân viên y tế xem trước."
+            "hãy gọi 115 ngay hoặc nói với một người đang ở gần bạn."
         )
-    return (
-        f"Lưu ý an toàn: bạn có nhắc tới {signal.label}. Nếu tình trạng này đang hoặc vừa xảy ra, "
-        "hãy gọi cấp cứu 115 ngay, đừng chờ trả lời hết các câu hỏi. "
-        "Ca của bạn đã được đánh dấu để nhân viên y tế xem trước."
-    )
+    else:
+        instruction = (
+            f"Lưu ý an toàn: bạn có nhắc tới {signal.label}. Nếu tình trạng này đang hoặc vừa xảy ra, "
+            "hãy gọi cấp cứu 115 ngay, đừng chờ phản hồi trên ứng dụng."
+        )
+    if handoff_recorded:
+        return f"{instruction} Ca của bạn đã được đánh dấu để nhân viên y tế xem trước."
+    return f"{instruction} Hệ thống chưa xác nhận được việc chuyển ca của bạn tới nhân viên y tế."

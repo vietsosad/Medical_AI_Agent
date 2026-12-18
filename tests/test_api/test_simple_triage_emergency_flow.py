@@ -1,8 +1,9 @@
 """HTTP contract of the pre-LLM emergency screen, patient side to nurse queue.
 
 The agent runtime is replaced by a fake: what is under test is the route's
-own behaviour -- the screen runs before any model, its flag survives a turn
-that fails, and a flagged case reaches the nurse queue while still ACTIVE.
+own behaviour -- the screen runs before any model, a flagged message is
+answered without one (ADR-0002), and a flagged case reaches the nurse queue
+while still ACTIVE.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import src.api.routes_nurse_simple as routes_nurse_simple
 import src.api.routes_simple_triage as routes_simple_triage
 from src.api.dependencies import get_current_nurse, get_current_patient
 from src.main import app
-from src.models.db_models import SimpleAgentChatSession, User
+from src.models.db_models import SimpleAgentChatMessage, SimpleAgentChatSession, User
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
 from src.simple_agent.session import Session
 from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
@@ -57,6 +58,9 @@ class FakeRuntime:
 
     def has_hot_session(self, session_id: str) -> bool:
         return True
+
+    def discard_session(self, session_id: str) -> None:
+        return None
 
 
 @pytest_asyncio.fixture
@@ -130,23 +134,33 @@ async def test_an_emergency_phrase_puts_115_first_and_the_case_at_the_top_of_the
 
 
 @pytest.mark.asyncio
-async def test_the_flag_survives_a_turn_the_model_fails(client, runtime, db_session) -> None:
-    """Contract since 05/12/2026: a flagged turn whose model fails still answers.
+async def test_a_flagged_later_turn_is_answered_and_recorded_without_the_model(client, runtime, db_session) -> None:
+    """ADR-0002: a flagged turn never waits on the model -- here, one that would fail.
 
-    HTTP 200 with the fixed 115 guidance, the turn is recorded, the case stays
-    in the nurse queue -- the patient is never left with only an error card.
+    HTTP 200 with the fixed 115 guidance, the turn is recorded with its flag,
+    the case is in the nurse queue: the patient never gets an error card.
     """
     started = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau bụng"})
     session_id = started.json()["session_id"]
     runtime.fail = True
 
-    failed = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "mẹ tôi vừa nôn ra máu"})
+    flagged = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "mẹ tôi vừa nôn ra máu"})
 
-    assert failed.status_code == 200
-    body = failed.json()
+    assert flagged.status_code == 200
+    body = flagged.json()
     assert body["message"].startswith("Lưu ý an toàn") and "115" in body["message"]
-    assert body["decision"]["degraded"] is True
-    assert body["decision"]["reason"] == "MODEL_ERROR_SAFETY_FALLBACK"
+    decision = body["decision"]
+    assert decision["status_v2"] == "ALERT" and "reason" not in decision
+    assert (decision["handoff_confirmed"], decision["turn_recorded"], decision["degraded"]) == (True, True, False)
+    stored = (
+        await db_session.exec(
+            select(SimpleAgentChatMessage)
+            .where(SimpleAgentChatMessage.session_id == session_id, SimpleAgentChatMessage.sender == "AGENT")
+            .order_by(SimpleAgentChatMessage.turn_index)
+        )
+    ).all()
+    assert stored[-1].decision_snapshot["reason"] == "EMERGENCY_SCREEN_ALERT"
+    assert runtime.calls == 1  # the opening; the flagged turn never reached the model
     chat = (await db_session.exec(select(SimpleAgentChatSession).where(SimpleAgentChatSession.session_id == session_id))).first()
     assert chat is not None and chat.attention_required
     assert chat.attention_rule_id == "SA_SCREEN_BLEEDING_GI_V1"
@@ -160,8 +174,8 @@ async def test_the_flag_survives_a_turn_the_model_fails(client, runtime, db_sess
 
 
 @pytest.mark.asyncio
-async def test_a_flagged_first_message_reaches_the_queue_when_the_model_fails(client, runtime, db_session) -> None:
-    """Outage on the very first message: the case reaches a nurse, once, and the patient gets 115."""
+async def test_a_flagged_first_message_reaches_the_queue_once_without_the_model(client, runtime, db_session) -> None:
+    """Model outage on the very first message: the case reaches a nurse, once, and the patient gets 115."""
     runtime.fail = True
     payload = {"message": "con tôi ngất xỉu", "client_message_id": "open-0001-syncope"}
 
@@ -180,7 +194,7 @@ async def test_a_flagged_first_message_reaches_the_queue_when_the_model_fails(cl
     assert items[0]["initial_message"] == "con tôi ngất xỉu"
     chats = (await db_session.exec(select(SimpleAgentChatSession))).all()
     assert len(chats) == 1 and chats[0].attention_rule_id == "SA_SCREEN_SYNCOPE_V1" and chats[0].turn_count == 1
-    assert runtime.calls == 1
+    assert runtime.calls == 0
     case = await client.get(f"/api/v1/nurse-simple/cases/{items[0]['session_id']}")
     assert case.status_code == 200
 
@@ -197,16 +211,21 @@ async def test_an_unflagged_first_message_that_fails_persists_nothing(client, ru
 
 
 @pytest.mark.asyncio
-async def test_a_decisive_esi_1_outcome_is_not_given_a_second_115_preamble(client, runtime) -> None:
+async def test_a_flagged_message_never_turns_into_a_level(client, runtime) -> None:
+    # Even when the model would have concluded, a phrase is a reason for a
+    # human to look now -- the flagged turn proposes nothing.
     runtime.next_result = {
         "message": "Hãy gọi cấp cứu 115 ngay.",
-        "decision": {"route": "TRIAGE", "action": "RETURN_MATCH", "matched_esi_levels": [1, 3], "concepts": []},
+        "decision": {"route": "TRIAGE", "action": "RETURN_MATCH", "matched_esi_levels": [1], "concepts": []},
     }
 
     response = await client.post("/api/v1/simple-triage/start", json={"message": "môi con tôi tím tái"})
 
-    assert response.json()["message"] == "Hãy gọi cấp cứu 115 ngay."
-    assert response.json()["decision"]["safety_alert"]["rule_id"] == "SA_SCREEN_CYANOSIS_V1"
+    body = response.json()
+    assert body["message"].startswith("Lưu ý an toàn") and "115" in body["message"]
+    assert body["decision"]["safety_alert"]["rule_id"] == "SA_SCREEN_CYANOSIS_V1"
+    assert (body["decision"]["action"], body["decision"]["matched_esi_levels"]) == ("RESPOND", [])
+    assert runtime.calls == 0
 
 
 @pytest.mark.asyncio

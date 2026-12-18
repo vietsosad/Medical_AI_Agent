@@ -19,6 +19,7 @@ import { SimplePilotNurseDecisionSummary } from "@/components/chat/SimplePilotNu
 import { SimplePilotSbarAccordion } from "@/components/chat/SimplePilotSbarAccordion";
 import { SimpleProcessingIndicator } from "@/components/chat/SimpleProcessingIndicator";
 import { SimpleTurnErrorCard } from "@/components/chat/SimpleTurnErrorCard";
+import { SimpleUnrecordedAlertCard } from "@/components/chat/SimpleUnrecordedAlertCard";
 import { AgentAvatar, AgentBubble, PatientBubble } from "@/components/chat/pilot/ChatBubbles";
 import { PilotComposer, type PilotComposerHandle } from "@/components/chat/pilot/PilotComposer";
 import { QuickReplies } from "@/components/chat/pilot/QuickReplies";
@@ -48,6 +49,7 @@ import {
 } from "@/queries/useSimpleTriageQueries";
 import { isPilotUnavailableError } from "@/services/simple-triage.service";
 import type { EsiLevel } from "@/types/clinical-history";
+import type { SimpleTriageTurnResponseDTO } from "@/types/simple-triage";
 
 /**
  * Màn sàng lọc của `src/simple_agent`, tách riêng khỏi `/triage` (xem
@@ -96,6 +98,14 @@ interface Outgoing {
 /** Bản nháp nhận qua `?draft=` dài tối đa chừng này (bằng giới hạn ghi chú theo dõi). */
 const DRAFT_MAX_LENGTH = 1000;
 
+/** Bong bóng tin vừa gửi chuyển sang "chưa gửi được" khi máy chủ không lưu được lượt. */
+const UNRECORDED_TURN_ERROR = "Hệ thống chưa ghi nhận được tin nhắn này.";
+
+/** ADR-0002: câu trả lời khẩn mà máy chủ không lưu được -- hội thoại đã lưu sẽ không có nó. */
+function unrecordedGuidanceOf(result: SimpleTriageTurnResponseDTO): string | null {
+  return result.session_id === null || result.decision.turn_recorded === false ? result.message : null;
+}
+
 export default function TriagePilotPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -113,6 +123,9 @@ export default function TriagePilotPage() {
   // nếu gửi lỗi (kèm nút gửi lại) -- không chỉ là một toast ở góc màn hình.
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  // Lời hướng dẫn khẩn của một lượt máy chủ không lưu được (ADR-0002): hiện
+  // thay cho thẻ lỗi thường, vì hội thoại tải lại sẽ không có câu trả lời này.
+  const [unrecordedGuidance, setUnrecordedGuidance] = useState<string | null>(null);
   const [composerHint, setComposerHint] = useState<string | undefined>(undefined);
   const [recordedOpen, setRecordedOpen] = useState(false);
   const composerRef = useRef<PilotComposerHandle>(null);
@@ -185,12 +198,20 @@ export default function TriagePilotPage() {
     const clientMessageId = retryOf?.clientMessageId ?? crypto.randomUUID();
     setOutgoing({ content: trimmed, turn: 0, clientMessageId });
     setLastError(null);
+    setUnrecordedGuidance(null);
     try {
       const result = await startMutation.mutateAsync({
         message: trimmed,
         profileId: chosenProfileId,
         clientMessageId,
       });
+      const guidance = unrecordedGuidanceOf(result);
+      if (guidance !== null) {
+        // Chưa có ca nào được tạo: ở lại màn này với lời hướng dẫn và nút gửi lại.
+        setUnrecordedGuidance(guidance);
+        setLastError(UNRECORDED_TURN_ERROR);
+        return;
+      }
       router.push(`/triage-pilot?session_id=${result.session_id}`);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Khởi tạo phiên sàng lọc thất bại.";
@@ -205,9 +226,15 @@ export default function TriagePilotPage() {
     const clientMessageId = retryOf?.clientMessageId ?? crypto.randomUUID();
     setOutgoing({ content: trimmed, turn: retryOf?.turn ?? confirmedTurns, clientMessageId });
     setLastError(null);
+    setUnrecordedGuidance(null);
     setComposerHint(undefined);
     try {
-      await chatMutation.mutateAsync({ sessionId, message: trimmed, clientMessageId });
+      const result = await chatMutation.mutateAsync({ sessionId, message: trimmed, clientMessageId });
+      const guidance = unrecordedGuidanceOf(result);
+      if (guidance !== null) {
+        setUnrecordedGuidance(guidance);
+        setLastError(UNRECORDED_TURN_ERROR);
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Gửi thông điệp thất bại.";
       setLastError(message);
@@ -502,7 +529,13 @@ export default function TriagePilotPage() {
                   </ol>
                 )}
 
-                {lastError && !awaitingReply && <SimpleTurnErrorCard message={lastError} onRetry={handleRetry} />}
+                {lastError &&
+                  !awaitingReply &&
+                  (unrecordedGuidance ? (
+                    <SimpleUnrecordedAlertCard guidance={unrecordedGuidance} onRetry={handleRetry} />
+                  ) : (
+                    <SimpleTurnErrorCard message={lastError} onRetry={handleRetry} />
+                  ))}
 
                 {isCompleted && (
                   <div className="flex flex-col gap-4">

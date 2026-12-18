@@ -5,6 +5,27 @@ which protocol atoms are satisfied/excluded/still-missing information, purely
 by walking the corpus's ``requirements`` lists -- the same guarantee the
 project has always made: the model cannot talk its way into an ESI level that
 the stated facts don't support.
+
+When a branch is satisfied (plan P0-02, 17/12/2026) -- the one rule shared with
+``eval/simple_runtime/golden_validator.py``, which re-implements it
+independently to cross-check the labels:
+
+- every required condition is known and matches;
+- every optional condition that is known matches (one that does not
+  contradicts the branch);
+- at least one condition is actually known and matches. Silence proves
+  nothing: an all-optional branch used to be satisfied by an empty session,
+  so four resource-count criteria (ESI 3, 3, 4, 5) matched before a single
+  fact was known;
+- a D-point ESI 3-5 criterion *is* the resource prediction, so its
+  ``resource_count`` condition is required even where the corpus marks it
+  optional.
+
+What a condition may be proven with (plan P0-04) is ``decision_facts``: what
+the patient reported, never a clinician-only value, and the model's resource
+estimate only where the deployment's estimate policy accepted it for the
+case. Without an authoritative resource count an ESI 3-5 criterion stays
+unproven, and the case goes to the nurse as insufficient evidence.
 """
 
 from __future__ import annotations
@@ -168,106 +189,194 @@ def matches(actual: Any, operator: str, expected: Any) -> bool:
     return False
 
 
-def _branch_status(branch: list[dict[str, Any]], facts: dict[str, Any]) -> tuple[bool, list[str]]:
-    """(contradicted, unmet_required_fact_ids) for one AND-group of requirements."""
+RESOURCE_COUNT_FACT_ID = "fact_target:resource_count"
+CLINICIAN_ONLY = "CLINICIAN_ONLY"
+# Where a proven condition's value came from, on every described requirement.
+PATIENT_REPORT = "PATIENT_REPORT"
+MODEL_ESTIMATE = "MODEL_ESTIMATE"
+
+
+def resource_count_is_required(atom: dict[str, Any]) -> bool:
+    """A D-point ESI 3-5 assignment predicts resources: it cannot skip the count."""
+    effect = atom.get("decision_effect") or {}
+    return (
+        str(atom.get("decision_point") or "").startswith("D_")
+        and effect.get("impact") == "ASSIGN_ESI"
+        and effect.get("candidate_esi") in {3, 4, 5}
+    )
+
+
+def is_clinician_only(corpus: Corpus, fact_id: str) -> bool:
+    return (corpus.fact_by_id.get(fact_id) or {}).get("reporting_style") == CLINICIAN_ONLY
+
+
+def reported_facts(session: Session, corpus: Corpus) -> dict[str, Any]:
+    """What the patient, or whoever speaks for them, actually reported.
+
+    A clinician-only value is never one of them. Nothing in the pilot may
+    write one (tools.py refuses the model, and no staff entry feeds the
+    session), so a value found in ``facts`` is residue from before that rule:
+    kept in storage for audit, never shown as reported, never proof.
+    """
+    return {fact_id: value for fact_id, value in session.facts.items() if not is_clinician_only(corpus, fact_id)}
+
+
+def estimated_fact_ids(session: Session) -> frozenset[str]:
+    """The facts a decision took from the model's estimate (see ``decision_facts``)."""
+    if session.resource_count_hypothesis_used and session.resource_count_hypothesis is not None:
+        return frozenset({RESOURCE_COUNT_FACT_ID})
+    return frozenset()
+
+
+def awaiting_clinician_count(atoms: list[dict[str, Any]], facts: dict[str, Any]) -> list[str]:
+    """ESI 3-5 resource criteria the patient's report proves but for the count.
+
+    A branch qualifies when it is not contradicted, the resource count is its
+    only unmet condition and at least one other condition is proven: an
+    authoritative count, which only staff may give, would complete it. A
+    count-only criterion (``atom:esi_4_one_resource``) carries no evidence from
+    the case and never qualifies. These are the cases the strict estimate
+    policy hands to the nurse for want of the count alone -- the volume the
+    plan asks to measure before a trial (§9, "Điểm phụ thuộc quan trọng").
+    """
+    if RESOURCE_COUNT_FACT_ID in facts:
+        return []
+    waiting: list[str] = []
+    for atom in atoms:
+        if not resource_count_is_required(atom):
+            continue
+        if any(
+            not contradicted and unmet == [RESOURCE_COUNT_FACT_ID] and proven
+            for contradicted, unmet, proven in _evaluate_branches(atom, facts)
+        ):
+            waiting.append(atom["atom_id"])
+    return waiting
+
+
+def decision_facts(session: Session, corpus: Corpus) -> dict[str, Any]:
+    """The values a criterion may be proven with.
+
+    The reported facts, plus the model's resource estimate only where the
+    estimate policy accepted it for this case. That acceptance is recorded on
+    the session when the case is decided, so a later policy change never
+    re-decides an old case. Phase B, question ranking, the model's protocol
+    search and SBAR citations all read this one view.
+    """
+    facts = reported_facts(session, corpus)
+    if estimated_fact_ids(session):
+        facts[RESOURCE_COUNT_FACT_ID] = session.resource_count_hypothesis
+    return facts
+
+
+def _branches(atom: dict[str, Any]) -> list[list[dict[str, Any]]]:
+    """The atom's OR-branches; a flat requirements list is a single AND-branch.
+
+    ``requirements`` is normally a flat list of condition objects, all AND'd
+    together. If any element of the list is itself a list, the array is in
+    disjunctive normal form: each top-level element is one OR-branch (a bare
+    condition object is a singleton branch, a nested list is an AND-group), and
+    the atom is satisfied the moment any single branch is. This lets one atom
+    express "(A and B) or C" -- a headache with a new focal deficit is high-risk
+    whether it arrived via sudden onset (A and B) or is severe enough alone (C)
+    -- without forking into near-duplicate atoms sharing one decision_effect.
+    """
+    requirements = atom.get("requirements", [])
+    if any(isinstance(item, list) for item in requirements):
+        return [item if isinstance(item, list) else [item] for item in requirements]
+    return [requirements]
+
+
+def _evaluate_branch(
+    branch: list[dict[str, Any]], facts: dict[str, Any], *, resource_count_required: bool
+) -> tuple[bool, list[str], list[dict[str, Any]]]:
+    """(contradicted, unmet fact ids, proven conditions) for one AND-branch.
+
+    The branch is satisfied exactly when it is not contradicted and ``unmet``
+    is empty. A branch with no proven condition reports its unknown optional
+    facts as unmet -- one of them must still be learned -- and a branch with no
+    condition at all can never be satisfied.
+    """
+    if not branch:
+        return True, [], []
     unmet: list[str] = []
+    unknown_optional: list[str] = []
+    proven: list[dict[str, Any]] = []
     for requirement in branch:
         fact_id = requirement["fact_target_id"]
+        required = requirement.get("required", True) or (
+            resource_count_required and fact_id == RESOURCE_COUNT_FACT_ID
+        )
         if fact_id not in facts:
-            if requirement.get("required", True):
-                unmet.append(fact_id)
+            (unmet if required else unknown_optional).append(fact_id)
             continue
         if not matches(facts[fact_id], requirement.get("operator", "EQ"), requirement.get("expected_value")):
-            return True, []
-    return False, unmet
+            return True, [], []
+        proven.append(requirement)
+    if not unmet and not proven:
+        return False, unknown_optional, []
+    return False, unmet, proven
+
+
+def _evaluate_branches(
+    atom: dict[str, Any], facts: dict[str, Any]
+) -> list[tuple[bool, list[str], list[dict[str, Any]]]]:
+    resource_count_required = resource_count_is_required(atom)
+    return [
+        _evaluate_branch(branch, facts, resource_count_required=resource_count_required)
+        for branch in _branches(atom)
+    ]
 
 
 def atom_status(atom: dict[str, Any], facts: dict[str, Any]) -> tuple[bool, list[str]]:
     """Return (contradicted, unmet_required_fact_ids) for one atom against ``facts``.
 
-    ``requirements`` is normally a flat list of condition objects, all AND'd
-    together -- unchanged from every atom authored before this function
-    existed. If any element of the list is itself a list, the array switches
-    to disjunctive-normal-form: each top-level element is one OR-branch (a
-    bare condition object is a singleton branch, a nested list is an
-    AND-group), and the atom as a whole is satisfied the moment any single
-    branch is. This lets one atom express "(A and B) or C" -- a headache
-    concept with a new focal deficit is high-risk whether it arrived via
-    sudden onset (A and B) or is severe enough alone (C) -- without forking
-    into several near-duplicate atoms that all share one decision_effect.
+    ``(False, [])`` means satisfied: some branch meets the rule in this
+    module's docstring. ``(True, [])`` means every branch is contradicted -- no
+    fact still to be learned could make the atom true.
     """
-    requirements = atom.get("requirements", [])
-    if any(isinstance(item, list) for item in requirements):
-        branches = [item if isinstance(item, list) else [item] for item in requirements]
-    else:
-        branches = [requirements]
-
-    results = [_branch_status(branch, facts) for branch in branches]
-    alive = [(contradicted, unmet) for contradicted, unmet in results if not contradicted]
+    alive = [(unmet, proven) for contradicted, unmet, proven in _evaluate_branches(atom, facts) if not contradicted]
     if not alive:
-        # Every branch is individually contradicted -- no fact still to be
-        # learned could ever make this atom true.
         return True, []
-    for _contradicted, unmet in alive:
+    for unmet, _proven in alive:
         if not unmet:
             return False, []
     # Report the closest-to-complete alive branch, not the union of all of
     # them -- resolving that one branch is sufficient to satisfy the atom,
     # and this is what rank_question_targets's decisiveness tier reads.
-    return False, min((unmet for _contradicted, unmet in alive), key=len)
+    return False, min((unmet for unmet, _proven in alive), key=len)
 
 
 def describe_satisfied_branch(
-    atom: dict[str, Any], facts: dict[str, Any], corpus: Corpus
+    atom: dict[str, Any], facts: dict[str, Any], corpus: Corpus, *, estimated: frozenset[str] = frozenset()
 ) -> list[dict[str, Any]]:
-    """For an atom already known to be fully supported (``atom_status``
-    returns ``(False, [])``), find the first OR-branch that is completely
-    satisfied and describe each of its requirements with the patient's own
-    reported value -- e.g. "Mức độ đau (>= 8): bạn báo cáo 9".
+    """The first satisfied branch's proven conditions, each with the patient's
+    own reported value -- e.g. "Mức độ đau (>= 8): bạn báo cáo 9".
 
-    Deliberately a separate, read-only function rather than a change to
-    ``atom_status``/``_branch_status``: those two stay byte-for-byte the
-    matching engine they always were (zero risk to RETURN_MATCH/
-    RETURN_INCOMPLETE decisions), this only re-walks the same requirements a
-    second time purely to keep what `_branch_status` throws away, for
-    patient/nurse-facing display (`agent.py`'s ``matched_atoms``, `sbar.py`'s
-    ``citations``). Returns `[]` if no branch is actually fully satisfied
-    (e.g. called on an atom that's only MISSING_INFO/CONTRADICTED) -- callers
-    should check status first.
+    Walks the same branch evaluation as ``atom_status``, so what is shown as
+    the grounds of a match is exactly what made it match: never an optional
+    condition that was skipped, never a branch the matching engine would not
+    accept. Returns ``[]`` when no branch is satisfied -- callers check status
+    first. ``origin`` says whose value proved each condition: a fact in
+    ``estimated`` is the model's estimate, never something the patient said.
     """
-    requirements = atom.get("requirements", [])
-    if any(isinstance(item, list) for item in requirements):
-        branches = [item if isinstance(item, list) else [item] for item in requirements]
-    else:
-        branches = [requirements]
-
-    for branch in branches:
+    for contradicted, unmet, proven in _evaluate_branches(atom, facts):
+        if contradicted or unmet:
+            continue
         described: list[dict[str, Any]] = []
-        branch_satisfied = True
-        for requirement in branch:
+        for requirement in proven:
             fact_id = requirement["fact_target_id"]
-            if fact_id not in facts:
-                if requirement.get("required", True):
-                    branch_satisfied = False
-                    break
-                continue
-            operator = requirement.get("operator", "EQ")
-            expected_value = requirement.get("expected_value")
-            if not matches(facts[fact_id], operator, expected_value):
-                branch_satisfied = False
-                break
             fact_def = corpus.fact_by_id.get(fact_id)
             described.append(
                 {
                     "fact_target_id": fact_id,
                     "name": fact_def["name"] if fact_def else fact_id,
-                    "operator": operator,
-                    "expected_value": expected_value,
+                    "operator": requirement.get("operator", "EQ"),
+                    "expected_value": requirement.get("expected_value"),
                     "actual_value": facts[fact_id],
+                    "origin": MODEL_ESTIMATE if fact_id in estimated else PATIENT_REPORT,
                 }
             )
-        if branch_satisfied:
-            return described
+        return described
     return []
 
 
@@ -392,8 +501,9 @@ def rank_question_targets(
     """
     atom_unmet: dict[str, list[str]] = {}
     atom_priority: dict[str, int] = {}
+    facts = decision_facts(session, corpus)
     for atom in atoms:
-        contradicted, unmet = atom_status(atom, session.facts)
+        contradicted, unmet = atom_status(atom, facts)
         if not contradicted and unmet:
             atom_unmet[atom["atom_id"]] = unmet
             atom_priority[atom["atom_id"]] = _decision_point_priority(atom.get("decision_point"))

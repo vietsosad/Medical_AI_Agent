@@ -14,7 +14,7 @@ fact_targets.jsonl).
 
 One conversation can triage more than one person, but only one at a time (see
 ``switch_subject``): the fields below (``concepts`` through
-``resource_count_estimated``) always describe whichever person -- the patient
+``resource_count_hypothesis_used``) always describe whichever person -- the patient
 themself (SELF) or one specific other person they named (OTHER_PERSON) -- is
 currently active. Every other module in this package (tools.py, decision.py,
 agent.py) reads/writes these fields exactly as before switching existed; they
@@ -99,6 +99,16 @@ class Session:
     # finalisation. Guards that one-shot LLM call from firing again on every
     # later turn of an already-finalised session.
     resource_count_estimated: bool = False
+    # That estimate, kept as a hypothesis apart from what the patient said:
+    # never in ``facts``, never listed as reported, kept for offline checks of
+    # the estimator (plan P0-04). None when no confident estimate came back.
+    resource_count_hypothesis: int | None = None
+    # True only when the deployment's estimate policy
+    # (simple_agent_allow_resource_estimate_for_esi, off by default) let the
+    # hypothesis stand in for the clinician-only count when this case was
+    # decided -- recorded here rather than re-read from settings, so a later
+    # policy change never re-decides an old case. See decision.decision_facts.
+    resource_count_hypothesis_used: bool = False
 
     # Shared across every subject in this conversation, never parked/reset:
     # the transcript is one continuous conversation regardless of who is
@@ -191,6 +201,8 @@ class Session:
             "stale_question_streak": self.stale_question_streak,
             "confirmation_offered": self.confirmation_offered,
             "resource_count_estimated": self.resource_count_estimated,
+            "resource_count_hypothesis": self.resource_count_hypothesis,
+            "resource_count_hypothesis_used": self.resource_count_hypothesis_used,
         }
 
     def _load_subject_snapshot(self, snapshot: dict[str, Any]) -> None:
@@ -212,6 +224,9 @@ class Session:
         self.stale_question_streak = snapshot["stale_question_streak"]
         self.confirmation_offered = snapshot["confirmation_offered"]
         self.resource_count_estimated = snapshot["resource_count_estimated"]
+        # .get(): parked before the hypothesis existed -- no estimate kept.
+        self.resource_count_hypothesis = snapshot.get("resource_count_hypothesis")
+        self.resource_count_hypothesis_used = bool(snapshot.get("resource_count_hypothesis_used"))
 
     def switch_subject(self, subject_type: str, subject_label: str = "") -> bool:
         """Make ``subject_type``/``subject_label`` the active subject.
@@ -247,4 +262,6 @@ class Session:
             self.stale_question_streak = 0
             self.confirmation_offered = False
             self.resource_count_estimated = False
+            self.resource_count_hypothesis = None
+            self.resource_count_hypothesis_used = False
         return True

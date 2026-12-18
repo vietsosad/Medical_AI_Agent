@@ -14,8 +14,8 @@ import { formatCriterionValue } from "@/components/chat/pilot/pilot-transcript";
  * version, effective date, content hash) that `protocol_atoms.jsonl` (a mock
  * corpus) simply does not have. `criteria_text` is shown as-is in English --
  * the same clinical-register sentence the corpus already uses for retrieval
- * -- rather than inventing a translation, matching how SBAR's citations are
- * already shown as opaque atom codes without translation.
+ * -- rather than inventing a translation. The criterion's code is only the
+ * list key: a patient reads the criterion, not its identifier (plan §7.1).
  */
 
 // EQ/NEQ/GT/GTE/LT/LTE -> ký hiệu toán học dễ đọc.
@@ -66,7 +66,6 @@ export function SimpleMatchedProtocolsCard({ matchedAtoms }: { matchedAtoms: Mat
                   {atom.decision_point}
                 </span>
               )}
-              <span className="font-mono text-xs text-muted-foreground">{atom.atom_id}</span>
             </div>
             {atom.criteria_text && (
               <p className="mt-2 text-sm leading-6 text-slate-800 dark:text-slate-100">{atom.criteria_text}</p>

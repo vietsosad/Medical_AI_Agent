@@ -172,8 +172,12 @@ const attentionFields = {
   attention_required: z.boolean().default(false),
   attention_reason: z.string().nullable().default(null),
   attention_raised_at: z.string().nullable().default(null),
-  // "Đã nhận cảnh báo" (POST .../acknowledge-alert) and the "nobody on shift"
-  // flag: flagged, unacknowledged, unclaimed past the configured window.
+  // The alert an acknowledgement must name: it changes with every flagged
+  // message, so a screen showing an older signal cannot acknowledge a newer
+  // one (plan §4.2). Null on a flag raised before alerts had ids.
+  alert_id: z.string().nullable().default(null),
+  // "Đã nhận cảnh báo" (POST .../acknowledge-alert) of the CURRENT alert, and
+  // the "nobody on shift" flag: nobody has seen it past the configured window.
   alert_acknowledged_at: z.string().nullable().default(null),
   alert_acknowledged_by: z.string().nullable().default(null),
   alert_overdue: z.boolean().default(false),
@@ -232,12 +236,28 @@ export const simpleAgentCitationSchema = z.object({
   authority_scope: z.string().nullable().optional(),
 });
 
+/**
+ * Nguồn của phiếu (plan P0-07): bản ghi lúc AI kết luận, ca cũ chưa có bản ghi
+ * (chưa xác minh), hay phiếu tạm khi ca chưa kết thúc. `note` là một câu backend
+ * viết sẵn, giống hệt dòng in trên PDF.
+ */
+export const simpleAgentSbarRecordSchema = z.object({
+  source: z.string(),
+  version: z.number().nullable(),
+  recorded_at: z.string().nullable(),
+  release_id: z.string().nullable(),
+  verification: z.string().nullable(),
+  note: z.string(),
+});
+
 export const simpleAgentSbarSchema = z.object({
   situation: z.string(),
   background: z.string(),
   assessment: z.string(),
   recommendation: z.string(),
   citations: z.array(simpleAgentCitationSchema),
+  // Absent on backends from before decision records.
+  record: simpleAgentSbarRecordSchema.nullable().optional(),
 });
 
 export const simpleNurseTranscriptRowSchema = z.object({
@@ -305,6 +325,7 @@ export const simpleNurseCaseDetailSchema = z.object({
 
 export const simpleAlertAcknowledgementSchema = z.object({
   session_id: z.string(),
+  alert_id: z.string().nullable().default(null),
   alert_acknowledged_at: z.string().nullable(),
   alert_acknowledged_by: z.string().nullable(),
   case_version: z.number(),

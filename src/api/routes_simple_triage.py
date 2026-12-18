@@ -16,15 +16,24 @@ Persistence is split across concerns, on purpose:
   owns every later transition.
 - ``SimpleAgentCaseEvent`` -- durable event log, written with each change.
 
-Safety contract of a turn (roadmap P0):
+Safety contract of a turn (ADR-0002, plan P0-05; replaces ADR-0001 D1):
 
-1. the deterministic emergency screen runs on the raw text before any model;
-2. a hit is committed -- case, flag, opening message, review row, event -- and
-   announced to the nurse queue *before* the model is called;
-3. the model turn is bounded by ``simple_agent_turn_timeout_seconds``; if it
-   fails or times out on a flagged turn, the patient still gets HTTP 200 with
-   the fixed, reviewed 115 guidance and the case stays in the queue;
-4. a client-minted ``client_message_id`` makes every send idempotent: a retry
+1. the deterministic emergency screen runs on the raw text first -- before the
+   database is read and before any model;
+2. a hit is answered without the model: the fixed guidance, with the message,
+   the flag, the review row and the event committed in one transaction and
+   announced to the nurse queue after the commit. The AI interview of a
+   flagged case is then held: later messages are screened, recorded for staff
+   and answered with a fixed reply that says where the case is, never with a
+   model question;
+3. if that transaction fails, the patient still gets HTTP 200 with the
+   guidance, which then says the handoff is not confirmed
+   (``handoff_confirmed: false``, ``turn_recorded: false``) -- never an error
+   card in place of the 115 instruction;
+4. an unflagged turn runs the model, bounded by
+   ``simple_agent_turn_timeout_seconds``; if it fails nothing is stored, and
+   the patient gets 502 and can retry;
+5. a client-minted ``client_message_id`` makes every send idempotent: a retry
    returns the turn already recorded, never a second case or a second turn.
 """
 
@@ -38,13 +47,13 @@ from typing import Any, Literal
 
 from asyncer import asyncify
 from fastapi import APIRouter, HTTPException, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
-from src.agents.simple_agent_runtime import SimpleAgentTurnTimeoutError, get_simple_agent_runtime
+from src.agents.simple_agent_runtime import get_simple_agent_runtime
 from src.api.dependencies import PatientUserDep, SessionDep
 from src.config import get_settings
 from src.models.db_models import (
@@ -59,12 +68,20 @@ from src.models.db_models import (
     get_utc_now,
 )
 from src.services.sbar_pdf import SbarPdfData, build_sbar_pdf
+from src.services.simple_alert_lifecycle import RecordedSignal, case_alert, record_signal, seen_at
+from src.services.simple_decision_record import (
+    Conclusion,
+    conclude,
+    latest_decision_record,
+    render_handoff,
+    stage_decision_record,
+)
 from src.services.simple_nurse_dashboard import esi_from_matched_levels
 from src.simple_agent.case_events import (
     AI_PROPOSAL_RECORDED,
     CASE_FLAGGED,
     FOLLOW_UP_RECORDED,
-    MODEL_FALLBACK_SERVED,
+    INSUFFICIENT_EVIDENCE_RECORDED,
     PATIENT_VISIBLE_EVENTS,
     announce_case_events,
     record_case_event,
@@ -83,6 +100,8 @@ from src.simple_agent.follow_ups import (
     summarize_follow_ups,
 )
 from src.simple_agent.keyed_locks import KeyedLocks
+from src.simple_agent.outcome import ALERT
+from src.simple_agent.patient_view import patient_decision, patient_reply
 from src.simple_agent.persistence import deserialize_session, serialize_session
 from src.simple_agent.realtime import (
     EVENT_MESSAGE_CREATED,
@@ -90,7 +109,6 @@ from src.simple_agent.realtime import (
     get_event_bus,
     simple_case_topic,
 )
-from src.simple_agent.sbar import build_simple_agent_sbar
 from src.simple_agent.session import Session
 
 logger = logging.getLogger(__name__)
@@ -101,18 +119,32 @@ _TURN_FAILED_DETAIL = (
     "Không thể xử lý lượt hội thoại này do lỗi kết nối tới dịch vụ AI. Vui lòng thử gửi lại. "
     "Nếu đang có dấu hiệu nguy kịch, hãy gọi cấp cứu 115 ngay."
 )
-# Appended to the fixed 115 guidance when the model fails on a flagged turn.
-# Every clause is true at the moment it is shown: the case was committed to
-# the nurse queue before the model was even called.
-_SAFETY_FALLBACK_NOTE = (
-    "Trợ lý AI đang phản hồi chậm nên chưa hỏi tiếp được lúc này. "
-    "Ca của bạn đã được đưa ngay vào hàng đợi của điều dưỡng trực và đang chờ người nhận. "
-    "Bạn vẫn có thể gửi thêm mô tả; nếu tình trạng nặng lên, hãy gọi 115 ngay."
-)
 _TURN_IN_PROGRESS_DETAIL = "Tin nhắn này đang được xử lý. Vui lòng đợi giây lát rồi tải lại phiên."
-_FALLBACK_REASON_TIMEOUT = "MODEL_TIMEOUT_SAFETY_FALLBACK"
-_FALLBACK_REASON_ERROR = "MODEL_ERROR_SAFETY_FALLBACK"
+
+# Fixed replies of the alert path (ADR-0002). No model writes or rewrites them,
+# and each clause is true when it is shown: a reply that says the message was
+# recorded for staff is only built for a turn committed with its case.
+_ALERT_NOTE_INTERVIEW = (
+    "Trợ lý tạm dừng các câu hỏi để nhân viên y tế xem ca của bạn trước. "
+    "Bạn vẫn có thể nhắn thêm mô tả tại đây, tin nhắn sẽ được ghi lại cho nhân viên y tế."
+)
+_ALERT_NOTE_COMPLETED = "Tin nhắn này đã được ghi lại để nhân viên y tế xem cùng ca của bạn."
+_PENDING_NOTE = "Tin nhắn này đang được xử lý. Vui lòng tải lại phiên sau giây lát."
+_CLOSED_CASE_NOTE = (
+    "Ca này đã được điều dưỡng xử lý và đóng lại, nên tin nhắn mới không được chuyển cho nhân viên y tế. "
+    "Nếu cần được hỗ trợ tiếp, hãy bắt đầu một phiên mới."
+)
+_CLOSED_HOLD_MESSAGE = (
+    "Ca này đã được điều dưỡng xử lý và đóng lại, nên tin nhắn mới không được theo dõi. "
+    "Nếu tình trạng thay đổi hoặc nặng lên, hãy gọi cấp cứu 115 ngay hoặc bắt đầu một phiên mới."
+)
+_ALERT_REASON = "EMERGENCY_SCREEN_ALERT"
+_ALERT_UNRECORDED_REASON = "EMERGENCY_SCREEN_ALERT_UNRECORDED"
+_HOLD_REASON = "INTERVIEW_HELD_FOR_STAFF"
+_CLOSED_CASE_REASON = "CASE_CLOSED_SAFETY_NOTICE"
 _PENDING_REASON = "TURN_IN_PROGRESS_SAFETY_NOTICE"
+# The model answered a case that staff closed, or a flag reached, meanwhile (T15).
+_SUPERSEDED_REASON = "CASE_CHANGED_DURING_TURN"
 
 # The only two decision.py actions that end a conversation -- everything else
 # (ASK_NEXT, ASK_CONFIRMATION, ASK_CLARIFICATION, RESPOND, REFUSE) keeps the
@@ -213,6 +245,9 @@ def _record_to_session_dict(record: SimpleAgentSessionRecord) -> dict[str, Any]:
         "stale_question_streak": record.stale_question_streak,
         "confirmation_offered": record.confirmation_offered,
         "resource_count_estimated": record.resource_count_estimated,
+        "resource_count_hypothesis": record.resource_count_hypothesis,
+        # NULL on rows saved before the column existed: no estimate was used.
+        "resource_count_hypothesis_used": bool(record.resource_count_hypothesis_used),
         "history": record.history,
         "tool_log_tail": record.tool_log_tail,
     }
@@ -237,6 +272,8 @@ def _apply_session_dict_to_record(record: SimpleAgentSessionRecord, data: dict[s
     record.stale_question_streak = data["stale_question_streak"]
     record.confirmation_offered = data["confirmation_offered"]
     record.resource_count_estimated = data["resource_count_estimated"]
+    record.resource_count_hypothesis = data.get("resource_count_hypothesis")
+    record.resource_count_hypothesis_used = bool(data.get("resource_count_hypothesis_used"))
     record.history = data["history"]
     record.tool_log_tail = data["tool_log_tail"]
     record.updated_at = get_utc_now()
@@ -289,57 +326,110 @@ def _patient_row(
     )
 
 
-def _raise_attention(chat_session: SimpleAgentChatSession, signal: EmergencySignal) -> bool:
-    """Flag the case for the nurse queue; returns whether this call raised it."""
-    if chat_session.attention_required:
-        return False
-    chat_session.attention_required = True
-    chat_session.attention_reason = signal.label
-    chat_session.attention_rule_id = signal.rule_id
-    chat_session.attention_raised_at = get_utc_now()
-    return True
+def _fixed_reply(
+    engine: Session,
+    message: str,
+    *,
+    reason: str,
+    signal: EmergencySignal | None,
+    handoff_confirmed: bool,
+    turn_recorded: bool,
+    degraded: bool = False,
+) -> dict[str, Any]:
+    """A reply of the alert path, shaped like an agent turn.
 
-
-def _apply_emergency_signal(result: dict[str, Any], signal: EmergencySignal) -> None:
-    """Put the fixed 115 instruction in front of this turn's reply."""
-    decision = result["decision"]
-    decision["safety_alert"] = signal.as_dict()
-    levels = decision.get("matched_esi_levels") or []
-    # A decisive ESI 1/2 outcome already carries its own fixed 115 message.
-    if decision.get("action") == "RETURN_MATCH" and levels and min(levels) <= 2:
-        return
-    result["message"] = f"{emergency_guidance(signal)}\n\n{result['message']}"
-
-
-def _safety_result(signal: EmergencySignal, engine: Session, reason: str) -> dict[str, Any]:
-    """The fixed reply served when the model cannot answer a flagged turn.
-
-    Shaped like a normal turn (every field the patient UI validates) so the
-    conversation simply continues; ``degraded`` tells the UI why.
+    Every field the patient UI validates is present, so the conversation
+    renders as usual. ``handoff_confirmed`` says whether the case is with
+    staff; ``turn_recorded`` whether this message and reply are stored in the
+    case -- when they are not, the client shows the reply itself (plan P0-05).
     """
-    return {
-        "message": f"{emergency_guidance(signal)}\n\n{_SAFETY_FALLBACK_NOTE}",
-        "decision": {
-            "route": "GUARDRAIL",
-            "action": "RESPOND",
-            "reason": reason,
-            "subject_type": engine.subject_type,
-            "subject_label": engine.subject_label or None,
-            "concepts": sorted(engine.concepts),
-            "retrieved_protocol_atoms": 0,
-            "accepted_fact_ids": [],
-            "qualitative_observation_ids": [],
-            "asserted_concept_ids": [],
-            "negated_concept_ids": [],
-            "supported_protocol_atoms": 0,
-            "unresolved_protocol_requirements": 0,
-            "question_target_id": None,
-            "matched_esi_levels": [],
-            "matched_atoms": [],
-            "safety_alert": signal.as_dict(),
-            "degraded": True,
-        },
+    decision: dict[str, Any] = {
+        "route": "GUARDRAIL",
+        "action": "RESPOND",
+        "reason": reason,
+        "subject_type": engine.subject_type,
+        "subject_label": engine.subject_label or None,
+        "concepts": sorted(engine.concepts),
+        "retrieved_protocol_atoms": 0,
+        "accepted_fact_ids": [],
+        "qualitative_observation_ids": [],
+        "asserted_concept_ids": [],
+        "negated_concept_ids": [],
+        "supported_protocol_atoms": 0,
+        "unresolved_protocol_requirements": 0,
+        "question_target_id": None,
+        "matched_esi_levels": [],
+        "matched_atoms": [],
+        "status_v2": ALERT,
+        "status_reasons": [],
+        "handoff_confirmed": handoff_confirmed,
+        "turn_recorded": turn_recorded,
+        "degraded": degraded,
     }
+    if signal is not None:
+        decision["safety_alert"] = signal.as_dict()
+    return {"message": message, "decision": decision}
+
+
+def _unrecorded_alert(signal: EmergencySignal) -> dict[str, Any]:
+    """The guidance when the flagged message could not be stored: act now, nothing is confirmed."""
+    return _fixed_reply(
+        Session(),
+        emergency_guidance(signal, handoff_recorded=False),
+        reason=_ALERT_UNRECORDED_REASON,
+        signal=signal,
+        handoff_confirmed=False,
+        turn_recorded=False,
+        degraded=True,
+    )
+
+
+def _closed_case_alert(signal: EmergencySignal, engine: Session, *, turn_recorded: bool) -> dict[str, Any]:
+    """A flagged message on a case the nurse has closed: act now, do not wait (plan T19)."""
+    return _fixed_reply(
+        engine,
+        f"{follow_up_safety_message(signal)}\n\n{_CLOSED_CASE_NOTE}",
+        reason=_CLOSED_CASE_REASON,
+        signal=signal,
+        handoff_confirmed=False,
+        turn_recorded=turn_recorded,
+    )
+
+
+def _hold_message(chat_session: SimpleAgentChatSession, review: SimpleAgentNurseReview | None) -> str:
+    """The reply to a message on a held case, saying truthfully where the case is (plan §7.3).
+
+    Measured against the case's current alert (plan §4.2): a claim or an
+    acknowledgement from before the latest alert does not say it was seen.
+    """
+    claimed = review is not None and review.claimed_at is not None
+    if seen_at(chat_session, review) is None:
+        where = (
+            "Điều dưỡng đang phụ trách ca của bạn nhưng chưa xác nhận đã thấy cảnh báo mới nhất."
+            if claimed
+            else "Ca của bạn đang chờ điều dưỡng trực tiếp nhận."
+        )
+    elif claimed:
+        where = "Điều dưỡng đã nhận ca của bạn."
+    else:
+        where = "Điều dưỡng trực đã thấy cảnh báo của ca này."
+    return (
+        f"Tin nhắn của bạn đã được ghi lại cho nhân viên y tế. {where} "
+        "Nếu tình trạng nặng lên hoặc bạn không chắc, hãy gọi cấp cứu 115 ngay, đừng chờ phản hồi trên ứng dụng."
+    )
+
+
+async def _case_handoff(
+    session: SessionDep, chat_session: SimpleAgentChatSession, record: SimpleAgentSessionRecord
+) -> dict[str, Any]:
+    """The case's handoff from its decision record, with the live alert (plan P0-07)."""
+    return render_handoff(
+        chat=chat_session,
+        record=await latest_decision_record(session, chat_session.session_id),
+        engine_session=deserialize_session(_record_to_session_dict(record)),
+        corpus=get_simple_agent_runtime().corpus,
+        alert=case_alert(chat_session, await _review_row(chat_session.session_id, session)),
+    )
 
 
 def _apply_turn_outcome_to_chat_session(chat_session: SimpleAgentChatSession, result: dict[str, Any]) -> None:
@@ -373,8 +463,19 @@ async def _ensure_review_row(session: SessionDep, session_id: str) -> None:
 
 
 async def _stage_flag(
-    session: SessionDep, chat_session: SimpleAgentChatSession, signal: EmergencySignal, turn_index: int
+    session: SessionDep,
+    chat_session: SimpleAgentChatSession,
+    signal: EmergencySignal,
+    review: SimpleAgentNurseReview | None,
+    turn_index: int,
 ) -> SimpleAgentCaseEvent:
+    """Give a flagged message its alert and its ``CASE_FLAGGED`` event (plan §4.2).
+
+    Every flagged message is an event: one that joins an alert nobody has
+    seen yet still changes the id a nurse must acknowledge.
+    """
+    recorded: RecordedSignal = record_signal(chat_session, signal, review, now=get_utc_now())
+    session.add(chat_session)
     await session.flush()
     await _ensure_review_row(session, chat_session.session_id)
     return record_case_event(
@@ -388,59 +489,143 @@ async def _stage_flag(
             "label": signal.label,
             "kind": signal.kind,
             "turn_index": turn_index,
+            **recorded.event_payload(),
         },
     )
 
 
+def _conclude(result: dict[str, Any], record: SimpleAgentSessionRecord, corpus: Any, session_id: str) -> Conclusion | None:
+    """Verify a concluding turn against the release it ran on, before anything stores it."""
+    engine_session = deserialize_session(_record_to_session_dict(record))
+    return conclude(result=result, engine_session=engine_session, corpus=corpus, session_id=session_id)
+
+
 async def _stage_outcome(
-    session: SessionDep, chat_session: SimpleAgentChatSession, result: dict[str, Any]
+    session: SessionDep,
+    chat_session: SimpleAgentChatSession,
+    result: dict[str, Any],
+    conclusion: Conclusion | None,
 ) -> list[SimpleAgentCaseEvent]:
-    if result["decision"].get("action") not in _TERMINAL_ACTIONS:
+    decision = result["decision"]
+    if decision.get("action") not in _TERMINAL_ACTIONS:
         return []
     await session.flush()
     await _ensure_review_row(session, chat_session.session_id)
+    verification: dict[str, Any] = {}
+    if conclusion is not None:
+        stored = await stage_decision_record(session, chat_session.session_id, conclusion)
+        verification = {
+            "decision_record_version": stored.version,
+            "verification": conclusion.verification_status,
+        }
+        if conclusion.withheld_esi is not None:
+            verification.update(withheld_esi=conclusion.withheld_esi, verification_problems=list(conclusion.problems))
+    # A proposal and an ending without enough evidence are different events
+    # (plan P0-06): only the first is something a nurse confirms or overrides.
+    proposed = chat_session.ai_proposed_esi is not None
     return [
         record_case_event(
             session,
             session_id=chat_session.session_id,
-            event_type=AI_PROPOSAL_RECORDED,
+            event_type=AI_PROPOSAL_RECORDED if proposed else INSUFFICIENT_EVIDENCE_RECORDED,
             actor_type="SYSTEM",
             payload={
                 "final_action": chat_session.final_action,
                 "ai_proposed_esi": chat_session.ai_proposed_esi,
                 "matched_esi_levels": chat_session.matched_esi_levels,
+                "status_v2": decision.get("status_v2"),
+                "status_reasons": list(decision.get("status_reasons") or []),
                 "corpus_release_id": chat_session.corpus_release_id,
+                **verification,
             },
         )
     ]
 
 
-async def _serve_safety_fallback(
+async def _record_turn_without_model(
     session: SessionDep,
     *,
     chat_session: SimpleAgentChatSession,
-    engine_after_patient: Session,
+    record: SimpleAgentSessionRecord,
+    engine_before: Session,
+    patient_row: SimpleAgentChatMessage,
     turn_index: int,
-    signal: EmergencySignal,
-    failure: BaseException,
-) -> dict[str, Any]:
-    """Record and return the fixed safety reply for a flagged turn whose model failed."""
-    reason = _FALLBACK_REASON_TIMEOUT if isinstance(failure, SimpleAgentTurnTimeoutError) else _FALLBACK_REASON_ERROR
-    result = _safety_result(signal, engine_after_patient, reason)
+    reply: dict[str, Any],
+    flag: EmergencySignal | None,
+    review: SimpleAgentNurseReview | None,
+) -> list[SimpleAgentCaseEvent]:
+    """Commit a turn of the alert path: message, fixed reply, engine state and flag, at once.
+
+    The engine state remembers both sides, so the transcript and the state
+    agree; nothing here calls the runtime. Returns the events to announce
+    once the caller has the commit.
+    """
+    engine = _engine_with_patient_message(engine_before, patient_row.content)
+    engine.remember_turn("agent", reply["message"])
+    _apply_session_dict_to_record(record, serialize_session(engine))
     chat_session.turn_count += 1
     chat_session.last_activity_at = get_utc_now()
-    session.add(chat_session)
-    session.add(_agent_row(session_id=chat_session.session_id, turn_index=turn_index, result=result))
-    event = record_case_event(
-        session,
-        session_id=chat_session.session_id,
-        event_type=MODEL_FALLBACK_SERVED,
-        actor_type="SYSTEM",
-        payload={"turn_index": turn_index, "reason": reason},
-    )
+    session.add_all([chat_session, record, patient_row])
+    session.add(_agent_row(session_id=chat_session.session_id, turn_index=turn_index, result=reply))
+    events = [await _stage_flag(session, chat_session, flag, review, turn_index=turn_index)] if flag else []
     await session.commit()
-    await announce_case_events([event], patient_id=chat_session.patient_id)
-    return {"session_id": chat_session.session_id, **result}
+    return events
+
+
+async def _reply_if_case_changed(
+    session: SessionDep, chat_session: SimpleAgentChatSession, record: SimpleAgentSessionRecord
+) -> tuple[dict[str, Any], SimpleAgentNurseReview | None] | None:
+    """The reply a case now calls for, if it changed while the model answered (T15).
+
+    A model turn runs without holding the case. A nurse who closed it
+    meanwhile has the last word, and a case flagged meanwhile is held for
+    staff: the model's answer is then not this case's to give. The case is
+    read again under a row lock (Postgres; SQLite has none), so a decision
+    either commits before this check and wins, or waits for this turn's
+    commit. None when the case is as the turn found it.
+    """
+    await session.refresh(chat_session, with_for_update=True)
+    review = (
+        await session.execute(
+            select(SimpleAgentNurseReview)
+            .where(SimpleAgentNurseReview.session_id == chat_session.session_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().first()
+    engine = deserialize_session(_record_to_session_dict(record))
+    if review is not None and review.review_status == _REVIEW_HANDED_OFF:
+        reply = _fixed_reply(
+            engine, _CLOSED_HOLD_MESSAGE, reason=_SUPERSEDED_REASON, signal=None,
+            handoff_confirmed=False, turn_recorded=True,
+        )
+        return reply, review
+    if chat_session.attention_required:
+        reply = _fixed_reply(
+            engine, _hold_message(chat_session, review), reason=_SUPERSEDED_REASON, signal=None,
+            handoff_confirmed=True, turn_recorded=True,
+        )
+        return reply, review
+    return None
+
+
+async def _announce_quietly(events: list[SimpleAgentCaseEvent], *, patient_id: str) -> None:
+    """Announce committed events; a bus failure must not turn a recorded alert into an error.
+
+    The event table is the source of truth (ADR-0001 D7): clients resync over
+    REST, so a lost announcement only delays the screen.
+    """
+    try:
+        await announce_case_events(events, patient_id=patient_id)
+    except Exception:
+        logger.exception("simple_agent: committed case events could not be announced")
+
+
+async def _rollback_quietly(session: SessionDep) -> None:
+    try:
+        await session.rollback()
+    except Exception:
+        logger.exception("simple_agent: rollback after a failed alert transaction failed too")
 
 
 async def _replay_turn(session: SessionDep, chat_session: SimpleAgentChatSession, turn_index: int) -> dict[str, Any]:
@@ -478,7 +663,15 @@ async def _replay_turn(session: SessionDep, chat_session: SimpleAgentChatSession
     signal = screen_patient_message(patient_text or chat_session.initial_message)
     if signal is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_TURN_IN_PROGRESS_DETAIL)
-    return {"session_id": chat_session.session_id, "replayed": True, **_safety_result(signal, Session(), _PENDING_REASON)}
+    pending = _fixed_reply(
+        Session(),
+        f"{emergency_guidance(signal, handoff_recorded=False)}\n\n{_PENDING_NOTE}",
+        reason=_PENDING_REASON,
+        signal=signal,
+        handoff_confirmed=False,
+        turn_recorded=False,
+    )
+    return {"session_id": chat_session.session_id, "replayed": True, **pending}
 
 
 async def _find_started_session(
@@ -523,7 +716,8 @@ async def _review_info_by_session(session: SessionDep, session_ids: list[str]) -
         return {}
     rows = (
         await session.execute(
-            select(SimpleAgentNurseReview, User)
+            select(SimpleAgentNurseReview, User, SimpleAgentChatSession)
+            .join(SimpleAgentChatSession, SimpleAgentChatSession.session_id == SimpleAgentNurseReview.session_id)
             .outerjoin(User, SimpleAgentNurseReview.assigned_nurse_id == User.id)
             .where(SimpleAgentNurseReview.session_id.in_(session_ids))
         )
@@ -538,14 +732,12 @@ async def _review_info_by_session(session: SessionDep, session_ids: list[str]) -
             "decision_note": review.decision_note,
             "reviewer_name": user.full_name if user else None,
             "reviewed_at": review.decided_at or review.handed_off_at,
-            # A human has seen the case: explicit acknowledgement, a claim,
-            # or a decision -- whichever came first.
-            "acknowledged_at": min(
-                (moment for moment in (review.alert_acknowledged_at, review.claimed_at, review.decided_at) if moment),
-                default=None,
-            ),
+            # A human has seen the case's CURRENT alert (plan §4.2): an
+            # acknowledgement naming it, or a claim or decision since it was
+            # raised. One given for an earlier alert does not count.
+            "acknowledged_at": seen_at(chat, review),
         }
-        for review, user in rows
+        for review, user, chat in rows
     }
 
 
@@ -693,7 +885,9 @@ async def _initial_engine_session(
     return Session(card_gender=profile.gender, card_relationship=profile.relationship_type)
 
 
-async def _start_once(payload: StartSimpleTriageRequest, current_user: User, session: SessionDep) -> dict[str, Any]:
+async def _start_once(
+    payload: StartSimpleTriageRequest, current_user: User, session: SessionDep, signal: EmergencySignal | None
+) -> dict[str, Any]:
     runtime = get_simple_agent_runtime()
     initial_session = await _initial_engine_session(session, current_user, payload.profile_id)
     session_id = str(uuid.uuid4())
@@ -711,63 +905,53 @@ async def _start_once(payload: StartSimpleTriageRequest, current_user: User, ses
         session_id=session_id, turn_index=0, message=payload.message, client_message_id=payload.client_message_id
     )
     record = SimpleAgentSessionRecord(session_id=session_id, patient_id=current_user.id)
-    signal = screen_patient_message(payload.message)
 
-    if signal is None:
-        # Nothing is persisted before the model answers, so a failed opening
-        # is safe to retry with the same client_message_id.
-        try:
-            result = await runtime.process_turn(session_id, payload.message, restore=initial_session)
-        except Exception:
-            logger.exception("simple_agent /start turn failed | session=%s", session_id)
-            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
-        _apply_session_dict_to_record(record, serialize_session(runtime.export_session(session_id)))
-        _stamp_result(result, stamp)
-        _apply_turn_outcome_to_chat_session(chat_session, result)
-        session.add_all([record, chat_session, patient_row])
-        session.add(_agent_row(session_id=session_id, turn_index=0, result=result))
-        events = await _stage_outcome(session, chat_session, result)
-        try:
-            await session.commit()
-        except IntegrityError:
-            runtime.discard_session(session_id)
-            raise
-        await announce_case_events(events, patient_id=current_user.id)
-        return {"session_id": session_id, **result}
-
-    # Flagged opening (roadmap P0): case, flag, opening message, review row
-    # and event commit together, and the nurse queue hears about it, before
-    # the model is called. A hung or failed model can delay the conversation,
-    # never the alert.
-    engine_after_patient = _engine_with_patient_message(initial_session or Session(), payload.message)
-    _apply_session_dict_to_record(record, serialize_session(engine_after_patient))
-    _raise_attention(chat_session, signal)
-    session.add_all([record, chat_session, patient_row])
-    flag_event = await _stage_flag(session, chat_session, signal, turn_index=0)
-    await session.commit()
-    await announce_case_events([flag_event], patient_id=current_user.id)
-
-    try:
-        result = await runtime.process_turn(session_id, payload.message, restore=initial_session)
-    except Exception as exc:
-        logger.exception("simple_agent /start turn failed on a flagged opening | session=%s", session_id)
-        return await _serve_safety_fallback(
+    if signal is not None:
+        # Flagged opening (ADR-0002): the case, the flag, the review row, the
+        # opening and the fixed reply commit together, then the nurse queue
+        # hears about it. The model is never called: the alert cannot wait on
+        # it, and the AI interview of a flagged case stays held.
+        reply = _fixed_reply(
+            initial_session or Session(),
+            f"{emergency_guidance(signal)}\n\n{_ALERT_NOTE_INTERVIEW}",
+            reason=_ALERT_REASON,
+            signal=signal,
+            handoff_confirmed=True,
+            turn_recorded=True,
+        )
+        events = await _record_turn_without_model(
             session,
             chat_session=chat_session,
-            engine_after_patient=engine_after_patient,
+            record=record,
+            engine_before=initial_session or Session(),
+            patient_row=patient_row,
             turn_index=0,
-            signal=signal,
-            failure=exc,
+            reply=reply,
+            flag=signal,
+            review=None,
         )
+        await _announce_quietly(events, patient_id=current_user.id)
+        return {"session_id": session_id, **reply}
 
+    # Nothing is persisted before the model answers, so a failed opening is
+    # safe to retry with the same client_message_id.
+    try:
+        result = await runtime.process_turn(session_id, payload.message, restore=initial_session)
+    except Exception:
+        logger.exception("simple_agent /start turn failed | session=%s", session_id)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
     _apply_session_dict_to_record(record, serialize_session(runtime.export_session(session_id)))
     _stamp_result(result, stamp)
-    _apply_emergency_signal(result, signal)
+    conclusion = _conclude(result, record, runtime.corpus, session_id)
     _apply_turn_outcome_to_chat_session(chat_session, result)
-    session.add_all([record, chat_session])
+    session.add_all([record, chat_session, patient_row])
     session.add(_agent_row(session_id=session_id, turn_index=0, result=result))
-    events = await _stage_outcome(session, chat_session, result)
-    await session.commit()
+    events = await _stage_outcome(session, chat_session, result, conclusion)
+    try:
+        await session.commit()
+    except IntegrityError:
+        runtime.discard_session(session_id)
+        raise
     await announce_case_events(events, patient_id=current_user.id)
     return {"session_id": session_id, **result}
 
@@ -779,16 +963,37 @@ async def start_simple_triage(
     session: SessionDep,
 ) -> dict[str, Any]:
     _require_enabled()
+    # Screened before anything can fail: a database outage must not stand
+    # between a flagged message and its guidance (plan P0-05).
+    signal = screen_patient_message(payload.message)
+    # Every reply leaves through patient_reply: the stored snapshot keeps the
+    # trace, the patient's client gets the allowlist (plan §7.1).
+    try:
+        return patient_reply(await _start_idempotent(payload, current_user, session, signal))
+    except HTTPException:
+        raise
+    except Exception:
+        if signal is None:
+            raise
+        logger.exception("simple_agent /start: a flagged opening could not be recorded")
+        await _rollback_quietly(session)
+        # No case exists, so there is no session to open.
+        return patient_reply({"session_id": None, **_unrecorded_alert(signal)})
+
+
+async def _start_idempotent(
+    payload: StartSimpleTriageRequest, current_user: User, session: SessionDep, signal: EmergencySignal | None
+) -> dict[str, Any]:
     submission_id = payload.client_message_id
     if not submission_id:
-        return await _start_once(payload, current_user, session)
+        return await _start_once(payload, current_user, session, signal)
 
     async with _turn_locks.hold(("start", current_user.id, submission_id)):
         existing = await _find_started_session(session, current_user.id, submission_id)
         if existing is not None:
             return await _replay_turn(session, existing, turn_index=0)
         try:
-            return await _start_once(payload, current_user, session)
+            return await _start_once(payload, current_user, session, signal)
         except IntegrityError:
             # Another worker committed the same submission first.
             await session.rollback()
@@ -799,18 +1004,31 @@ async def start_simple_triage(
 
 
 async def _continue_once(
-    session_id: str, payload: SimpleTriageMessageRequest, current_user: User, session: SessionDep
+    session_id: str,
+    payload: SimpleTriageMessageRequest,
+    current_user: User,
+    session: SessionDep,
+    signal: EmergencySignal | None,
 ) -> dict[str, Any]:
     chat_session = await _get_owned_chat_session(session_id, current_user.id, session)
     if payload.client_message_id:
         prior = await _find_patient_turn(session, session_id, payload.client_message_id)
         if prior is not None:
             return await _replay_turn(session, chat_session, prior.turn_index)
-    if chat_session.status == "COMPLETED":
+    completed = chat_session.status == "COMPLETED"
+    if completed and signal is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Phiên này đã kết thúc. Vui lòng bắt đầu phiên mới nếu cần hỏi thêm.",
         )
+    review = (
+        await session.execute(select(SimpleAgentNurseReview).where(SimpleAgentNurseReview.session_id == session_id))
+    ).scalars().first()
+    closed = review is not None and review.review_status == _REVIEW_HANDED_OFF
+    if completed and closed and signal is not None:
+        # A message that slipped past the end of a closed case still gets the
+        # guidance (plan §4.2), without pretending the old case reopened.
+        return {"session_id": session_id, **_closed_case_alert(signal, Session(), turn_recorded=False)}
 
     record = (
         await session.execute(select(SimpleAgentSessionRecord).where(SimpleAgentSessionRecord.session_id == session_id))
@@ -822,51 +1040,95 @@ async def _continue_once(
         )
 
     runtime = get_simple_agent_runtime()
-    restore = None if runtime.has_hot_session(session_id) else deserialize_session(_record_to_session_dict(record))
-    stamp = _release_stamp(runtime)
     turn_index = chat_session.turn_count
     patient_row = _patient_row(
         session_id=session_id, turn_index=turn_index, message=payload.message,
         client_message_id=payload.client_message_id,
     )
 
-    # Committed and announced before the model runs: if the turn then fails,
-    # the nurse queue still has the case and the patient still gets the 115 line.
-    signal = screen_patient_message(payload.message)
-    if signal and _raise_attention(chat_session, signal):
-        session.add(chat_session)
-        flag_event = await _stage_flag(session, chat_session, signal, turn_index=turn_index)
-        await session.commit()
-        await announce_case_events([flag_event], patient_id=current_user.id)
-
-    try:
-        result = await runtime.process_turn(session_id, payload.message, restore=restore)
-    except Exception as exc:
-        logger.exception("simple_agent /chat turn failed | session=%s", session_id)
-        if signal is None:
-            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
-        engine_after_patient = _engine_with_patient_message(
-            deserialize_session(_record_to_session_dict(record)), payload.message
-        )
-        _apply_session_dict_to_record(record, serialize_session(engine_after_patient))
-        session.add_all([record, patient_row])
-        return await _serve_safety_fallback(
+    if signal is not None or chat_session.attention_required or completed or closed:
+        # The alert path (ADR-0002): a flagged message, or any message on a
+        # flagged case, is answered and recorded without the model. A closed
+        # case -- also one a nurse closed before the interview ended -- keeps
+        # its transcript but routes nothing to staff. A hot copy
+        # predating this turn must not answer a later one; dropped first, so
+        # nothing after the commit can fail.
+        runtime.discard_session(session_id)
+        engine_before = deserialize_session(_record_to_session_dict(record))
+        flag: EmergencySignal | None = None
+        if closed:
+            reply = (
+                _closed_case_alert(signal, engine_before, turn_recorded=True)
+                if signal is not None
+                else _fixed_reply(
+                    engine_before, _CLOSED_HOLD_MESSAGE, reason=_HOLD_REASON, signal=None,
+                    handoff_confirmed=False, turn_recorded=True,
+                )
+            )
+        elif signal is not None:
+            note = _ALERT_NOTE_COMPLETED if completed else _ALERT_NOTE_INTERVIEW
+            reply = _fixed_reply(
+                engine_before, f"{emergency_guidance(signal)}\n\n{note}", reason=_ALERT_REASON, signal=signal,
+                handoff_confirmed=True, turn_recorded=True,
+            )
+            flag = signal
+        else:
+            reply = _fixed_reply(
+                engine_before, _hold_message(chat_session, review), reason=_HOLD_REASON, signal=None,
+                handoff_confirmed=True, turn_recorded=True,
+            )
+        events = await _record_turn_without_model(
             session,
             chat_session=chat_session,
-            engine_after_patient=engine_after_patient,
+            record=record,
+            engine_before=engine_before,
+            patient_row=patient_row,
             turn_index=turn_index,
-            signal=signal,
-            failure=exc,
+            reply=reply,
+            flag=flag,
+            review=review,
         )
+        await _announce_quietly(events, patient_id=current_user.id)
+        return {"session_id": session_id, **reply}
+
+    restore = None if runtime.has_hot_session(session_id) else deserialize_session(_record_to_session_dict(record))
+    stamp = _release_stamp(runtime)
+    try:
+        result = await runtime.process_turn(session_id, payload.message, restore=restore)
+    except Exception:
+        logger.exception("simple_agent /chat turn failed | session=%s", session_id)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
+
+    changed = await _reply_if_case_changed(session, chat_session, record)
+    if changed is not None:
+        # The model's answer, its state and any conclusion are dropped; the
+        # stored state stays as the turn found it, plus this exchange. The
+        # turn takes the next index as the case now stands: the change may
+        # have come with turns of its own (another worker's flagged message).
+        runtime.discard_session(session_id)
+        reply, review = changed
+        patient_row.turn_index = chat_session.turn_count
+        events = await _record_turn_without_model(
+            session,
+            chat_session=chat_session,
+            record=record,
+            engine_before=deserialize_session(_record_to_session_dict(record)),
+            patient_row=patient_row,
+            turn_index=chat_session.turn_count,
+            reply=reply,
+            flag=None,
+            review=review,
+        )
+        await _announce_quietly(events, patient_id=current_user.id)
+        return {"session_id": session_id, **reply}
 
     _apply_session_dict_to_record(record, serialize_session(runtime.export_session(session_id)))
     _stamp_result(result, stamp)
-    if signal:
-        _apply_emergency_signal(result, signal)
+    conclusion = _conclude(result, record, runtime.corpus, session_id)
     _apply_turn_outcome_to_chat_session(chat_session, result)
     session.add_all([record, chat_session, patient_row])
     session.add(_agent_row(session_id=session_id, turn_index=turn_index, result=result))
-    events = await _stage_outcome(session, chat_session, result)
+    events = await _stage_outcome(session, chat_session, result, conclusion)
     await session.commit()
     await announce_case_events(events, patient_id=current_user.id)
     return {"session_id": session_id, **result}
@@ -880,10 +1142,20 @@ async def continue_simple_triage(
     session: SessionDep,
 ) -> dict[str, Any]:
     _require_enabled()
-    # One turn at a time per case in this process: turn_index stays unique and
-    # a retried client_message_id waits, then replays.
-    async with _turn_locks.hold(("chat", session_id)):
-        return await _continue_once(session_id, payload, current_user, session)
+    signal = screen_patient_message(payload.message)
+    try:
+        # One turn at a time per case in this process: turn_index stays unique
+        # and a retried client_message_id waits, then replays.
+        async with _turn_locks.hold(("chat", session_id)):
+            return patient_reply(await _continue_once(session_id, payload, current_user, session, signal))
+    except HTTPException:
+        raise
+    except Exception:
+        if signal is None:
+            raise
+        logger.exception("simple_agent /chat: a flagged message could not be recorded | session=%s", session_id)
+        await _rollback_quietly(session)
+        return patient_reply({"session_id": session_id, **_unrecorded_alert(signal)})
 
 
 @router.get("/sessions/{session_id}/events", status_code=status.HTTP_200_OK)
@@ -982,10 +1254,10 @@ async def get_simple_triage_session(
         )
     ).scalars().all()
 
-    # Patient-facing SBAR, mirroring routes_nurse_simple.py's own build --
-    # only once the session is actually finalised (never a mid-conversation
-    # guess), computed at read-time only from already-persisted state, same
-    # as the nurse route. None while still ACTIVE/ABANDONED.
+    # Patient-facing SBAR, the same handoff as the nurse's -- only once the
+    # session is actually finalised (never a mid-conversation guess), read
+    # from the case's decision record (plan P0-07). None while still
+    # ACTIVE/ABANDONED.
     sbar: dict[str, Any] | None = None
     if chat_session.status == "COMPLETED":
         record = (
@@ -994,15 +1266,7 @@ async def get_simple_triage_session(
             )
         ).scalars().first()
         if record is not None:
-            runtime = get_simple_agent_runtime()
-            engine_session = deserialize_session(_record_to_session_dict(record))
-            sbar = build_simple_agent_sbar(
-                corpus=runtime.corpus,
-                session=engine_session,
-                initial_message=chat_session.initial_message,
-                final_message=chat_session.final_message or "",
-                matched_esi_levels=chat_session.matched_esi_levels,
-            )
+            sbar = await _case_handoff(session, chat_session, record)
 
     review_info = (await _review_info_by_session(session, [session_id])).get(session_id)
     unread_map = await _unread_from_staff_by_session(session, [session_id])
@@ -1018,13 +1282,12 @@ async def get_simple_triage_session(
                 "route": m.route,
                 "action": m.action,
                 "question_target_id": m.question_target_id,
-                # Full Phase B decision snapshot, already durably stored per
-                # AGENT turn (see the write side in start/chat above) but
-                # never surfaced until now -- exposing it lets the pilot UI
-                # show *why* a given question was asked (matched concepts,
-                # which protocol atom drove it, etc.) without re-running the
-                # engine. `{}` for PATIENT rows (nothing snapshotted there).
-                "decision_snapshot": m.decision_snapshot,
+                # The patient's view of the stored decision (patient_view.py):
+                # what the pilot UI draws -- the question, what was recorded,
+                # the proposal in words -- without the tool calls, retrieval
+                # query or reason notes the stored snapshot keeps for audit.
+                # `{}` for PATIENT rows (nothing snapshotted there).
+                "decision_snapshot": patient_decision(m.decision_snapshot),
                 "created_at": m.created_at.isoformat(),
             }
             for m in messages
@@ -1102,15 +1365,7 @@ async def export_simple_triage_pdf(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Thiếu bản ghi trạng thái engine cho phiên này -- dữ liệu không nhất quán.",
         )
-    runtime = get_simple_agent_runtime()
-    engine_session = deserialize_session(_record_to_session_dict(record))
-    sbar = build_simple_agent_sbar(
-        corpus=runtime.corpus,
-        session=engine_session,
-        initial_message=chat_session.initial_message,
-        final_message=chat_session.final_message or "",
-        matched_esi_levels=chat_session.matched_esi_levels,
-    )
+    sbar = await _case_handoff(session, chat_session, record)
 
     profile = None
     if chat_session.profile_id:
@@ -1151,6 +1406,7 @@ async def export_simple_triage_pdf(
         decision_type=review_info["decision_type"] if review_info else None,
         decision_reason_code=review_info["decision_reason_code"] if review_info else None,
         decision_note=review_info["decision_note"] if review_info else None,
+        record_note=(sbar.get("record") or {}).get("note"),
     )
 
     try:
@@ -1205,13 +1461,12 @@ async def _get_owned_chat_session(
     return chat_session
 
 
-async def _review_status(session_id: str, session: SessionDep) -> str | None:
-    review = (
+async def _review_row(session_id: str, session: SessionDep) -> SimpleAgentNurseReview | None:
+    return (
         await session.execute(
             select(SimpleAgentNurseReview).where(SimpleAgentNurseReview.session_id == session_id)
         )
     ).scalars().first()
-    return review.review_status if review else None
 
 
 async def _find_by_client_message_id(
@@ -1243,26 +1498,90 @@ async def _staff_conversation(session_id: str, session: SessionDep) -> dict[str,
     return {"session_id": session_id, "unread_from_staff": len(unread)}
 
 
-@router.post("/chat/{session_id}/message-to-staff", status_code=status.HTTP_201_CREATED)
+def _staff_message_safety(
+    signal: EmergencySignal | None, message: str | None, *, recorded: bool, handoff_confirmed: bool
+) -> dict[str, Any]:
+    """What the patient is told about a message to staff, flagged or not (plan P0-05)."""
+    return {
+        "safety_alert": signal.as_dict() if signal is not None else None,
+        "safety_message": message,
+        "message_recorded": recorded,
+        "handoff_confirmed": handoff_confirmed,
+    }
+
+
+def _staff_message_not_delivered(session_id: str, signal: EmergencySignal, message: str) -> JSONResponse:
+    """A flagged message that could not be delivered: the guidance, never a bare error."""
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={
+            "session_id": session_id,
+            "unread_from_staff": None,
+            **_staff_message_safety(signal, message, recorded=False, handoff_confirmed=False),
+        },
+    )
+
+
+@router.post("/chat/{session_id}/message-to-staff", status_code=status.HTTP_201_CREATED, response_model=None)
 async def send_message_to_staff(
     session_id: str,
     payload: SendStaffMessageRequest,
     current_user: PatientUserDep,
     session: SessionDep,
-) -> dict[str, Any]:
+) -> dict[str, Any] | JSONResponse:
+    """A patient message to the care team, through the same emergency screen as a turn.
+
+    A flagged message is stored with the case's flag and its event in one
+    commit, and the reply carries the fixed guidance. When it cannot be
+    stored -- the case is still in its interview or already closed, or the
+    database fails -- the patient still gets the guidance, with HTTP 200 and
+    ``message_recorded: false``, never a bare error.
+    """
     _require_enabled()
+    signal = screen_patient_message(payload.content)
+    try:
+        return await _send_to_staff(session_id, payload, current_user, session, signal)
+    except HTTPException:
+        raise
+    except Exception:
+        if signal is None:
+            raise
+        logger.exception("simple_agent message-to-staff: a flagged message could not be recorded | session=%s", session_id)
+        await _rollback_quietly(session)
+        return _staff_message_not_delivered(session_id, signal, emergency_guidance(signal, handoff_recorded=False))
+
+
+async def _send_to_staff(
+    session_id: str,
+    payload: SendStaffMessageRequest,
+    current_user: User,
+    session: SessionDep,
+    signal: EmergencySignal | None,
+) -> dict[str, Any] | JSONResponse:
     chat_session = await _get_owned_chat_session(session_id, current_user.id, session)
+    existing = await _find_by_client_message_id(session_id, payload.client_message_id, session)
+    if existing is not None:
+        # A retry: same answer as the first time, the screen being deterministic.
+        replay_signal = screen_patient_message(existing.content)
+        message = emergency_guidance(replay_signal) if replay_signal else None
+        return {
+            **await _staff_conversation(session_id, session),
+            **_staff_message_safety(replay_signal, message, recorded=True, handoff_confirmed=True),
+        }
     if chat_session.status != "COMPLETED":
+        if signal is not None:
+            # The interview is still open: its chat is the patient's channel.
+            return _staff_message_not_delivered(session_id, signal, emergency_guidance(signal, handoff_recorded=False))
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Chỉ có thể nhắn cho nhân viên y tế sau khi phiên đã kết thúc và đang chờ thẩm định.",
         )
-    if await _review_status(session_id, session) == _REVIEW_HANDED_OFF:
+    review = await _review_row(session_id, session)
+    if review is not None and review.review_status == _REVIEW_HANDED_OFF:
+        if signal is not None:
+            closed = f"{follow_up_safety_message(signal)}\n\n{_CLOSED_CASE_NOTE}"
+            return _staff_message_not_delivered(session_id, signal, closed)
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca đã được đóng, không thể nhắn thêm.")
-
-    existing = await _find_by_client_message_id(session_id, payload.client_message_id, session)
-    if existing is not None:
-        return await _staff_conversation(session_id, session)
 
     session.add(
         SimpleAgentChatMessage(
@@ -1274,17 +1593,29 @@ async def send_message_to_staff(
             client_message_id=payload.client_message_id,
         )
     )
+    events: list[SimpleAgentCaseEvent] = []
+    if signal is not None:
+        events.append(await _stage_flag(session, chat_session, signal, review, turn_index=chat_session.turn_count))
     await session.commit()
+    await _announce_quietly(events, patient_id=current_user.id)
     # Chỉ báo "có thay đổi" -- nội dung thật luôn đọc lại qua REST ở trên, nên
     # mất sự kiện này chỉ làm giao diện chậm cập nhật, không sai dữ liệu.
-    bus = get_event_bus()
-    await bus.publish(
-        simple_case_topic(session_id), EVENT_MESSAGE_CREATED, {"session_id": session_id, "sender": "PATIENT"}
-    )
-    await bus.publish(
-        SIMPLE_STAFF_QUEUE_TOPIC, EVENT_MESSAGE_CREATED, {"session_id": session_id, "sender": "PATIENT"}
-    )
-    return await _staff_conversation(session_id, session)
+    try:
+        bus = get_event_bus()
+        await bus.publish(
+            simple_case_topic(session_id), EVENT_MESSAGE_CREATED, {"session_id": session_id, "sender": "PATIENT"}
+        )
+        await bus.publish(
+            SIMPLE_STAFF_QUEUE_TOPIC, EVENT_MESSAGE_CREATED, {"session_id": session_id, "sender": "PATIENT"}
+        )
+    except Exception:
+        logger.exception("simple_agent message-to-staff: the new message could not be announced")
+    return {
+        **await _staff_conversation(session_id, session),
+        **_staff_message_safety(
+            signal, emergency_guidance(signal) if signal else None, recorded=True, handoff_confirmed=True
+        ),
+    }
 
 
 @router.post("/chat/{session_id}/mark-staff-read", status_code=status.HTTP_200_OK)

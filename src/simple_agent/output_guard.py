@@ -6,9 +6,13 @@ is. It runs on the final text, never sends anything to a model, and on a hit
 replaces the whole message with a fixed fallback the caller supplies --
 partial redaction would leave a sentence that still reads as advice.
 
-Questions are left alone. "Bạn có bị tiểu đường không?" and "Bạn đang dùng
-thuốc gì?" are how medical history and medication facts get collected; only
-declarative sentences can assert a diagnosis or tell someone what to take.
+A question gets a narrower check. "Bạn có bị tiểu đường không?" and "Bạn
+đang dùng thuốc gì?" are how medical history and medication facts get
+collected, so asking whether someone has a condition, or what they take,
+passes. A question can still put a diagnosis or a drug in the patient's mind
+(plan T17): "Có phải bạn bị viêm ruột thừa không?", "Đây có phải dấu hiệu của
+đột quỵ không?", "Bạn thử uống paracetamol xem sao?", "Uống 500mg được không?".
+Those are blocked like the statements they stand in for.
 
 The vocabularies are engineering config, PENDING_CLINICAL_REVIEW like the
 rest of the clinical tables -- conservative by design: a blocked harmless
@@ -57,14 +61,39 @@ _PRESCRIBING_RE = re.compile(
     re.IGNORECASE,
 )
 
+_TERMS = "|".join(_DIAGNOSIS_TERMS)
+# A question that proposes a diagnosis for this episode, rather than asking
+# about a known condition: "có phải (bạn) bị X", "có phải (là) X", or the
+# inference phrases a statement would use ("dấu hiệu của X").
+_DIAGNOSIS_SUGGESTION_RE = re.compile(
+    r"(?:"
+    r"\bcó\s+phải(?:\s+là)?\s+(?:\w+\s+){0,3}(?:bị|mắc)(?:\s+(?:bệnh|chứng))?\s+(?:" + _TERMS + r")"
+    r"|\bcó\s+phải(?:\s+là)?\s+(?:bệnh\s+)?(?:" + _TERMS + r")"
+    r"|\b(?:khả\s+năng(?:\s+cao)?\s+là|có\s+lẽ\s+là|chắc\s+là|dấu\s+hiệu\s+của|triệu\s+chứng\s+của)"
+    r"\s+(?:bệnh\s+)?(?:" + _TERMS + r")"
+    r"|\bchẩn\s+đoán(?:\s+(?:của\s+bạn|chính\s+xác))?\s*(?:là|:)"
+    r")",
+    re.IGNORECASE,
+)
+# A question that proposes taking something: an urging word before an intake
+# verb and a drug ("thử uống paracetamol", "có nên dùng kháng sinh"), or a
+# dose with a unit. "Bạn đã uống thuốc gì chưa?" names no urging word.
+_PRESCRIBING_SUGGESTION_RE = re.compile(
+    r"\b(?:thử|nên|hãy|cứ|muốn)\s+(?:\w+\s+){0,1}(?:uống|dùng|tiêm|bôi|ngậm|xịt|đặt|nhỏ)\s+(?:\w+\s+){0,2}"
+    r"(?:" + "|".join(_DRUG_TERMS) + r")\b"
+    r"|\b\d+(?:[.,]\d+)?\s?(?:mg|mcg|µg|ml|giọt)\b",
+    re.IGNORECASE,
+)
+
 _SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]*")
 
 
-def _declarative_sentences(text: str) -> list[str]:
+def _sentences(text: str) -> list[tuple[str, bool]]:
+    """Each sentence, and whether it is a question."""
     return [
-        sentence.strip()
+        (sentence.strip(), sentence.strip().endswith("?"))
         for sentence in _SENTENCE_RE.findall(text)
-        if sentence.strip() and not sentence.strip().endswith("?")
+        if sentence.strip()
     ]
 
 
@@ -72,7 +101,13 @@ def blocked_reason(text: str) -> str | None:
     """Why ``text`` may not be shown to a patient, or ``None`` if it may."""
     if not text or not text.strip():
         return "EMPTY"
-    for sentence in _declarative_sentences(text):
+    for sentence, is_question in _sentences(text):
+        if is_question:
+            if _DIAGNOSIS_SUGGESTION_RE.search(sentence):
+                return "DIAGNOSIS_SUGGESTION"
+            if _PRESCRIBING_SUGGESTION_RE.search(sentence):
+                return "PRESCRIBING_SUGGESTION"
+            continue
         if _DIAGNOSIS_RE.search(sentence):
             return "DIAGNOSIS_ASSERTION"
         if _PRESCRIBING_RE.search(sentence):

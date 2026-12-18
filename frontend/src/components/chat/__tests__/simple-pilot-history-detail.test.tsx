@@ -122,6 +122,8 @@ describe("Chi tiết một phiên trong lịch sử", () => {
     expect(within(alert).getByText(/Mức đề xuất của AI/)).toBeInTheDocument();
     expect(screen.getByText("Đang chờ điều dưỡng xác nhận")).toBeInTheDocument();
     expect(screen.getByText("Cyanosis present")).toBeInTheDocument();
+    // Người bệnh đọc tiêu chí, không đọc mã tiêu chí (kế hoạch §7.1).
+    expect(screen.queryByText("ATOM-1")).not.toBeInTheDocument();
     // Bản ghi hội thoại vẫn còn, ở chế độ chỉ đọc.
     expect(screen.getByRole("heading", { name: "Hội thoại" })).toBeInTheDocument();
     expect(screen.getByText("Những gì bạn mô tả khớp tiêu chí khẩn cấp cao nhất.")).toBeInTheDocument();

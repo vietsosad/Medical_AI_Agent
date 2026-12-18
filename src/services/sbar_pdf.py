@@ -79,6 +79,8 @@ class SbarPdfData:
     decision_type: str | None = None
     decision_reason_code: str | None = None
     decision_note: str | None = None
+    #: Where the handoff came from: its decision record, or "unverified" (plan P0-07).
+    record_note: str | None = None
 
 
 def _font_candidates() -> tuple[tuple[Path, Path], ...]:
@@ -330,10 +332,15 @@ def _metadata_table(data: SbarPdfData, styles: dict[str, ParagraphStyle]) -> Tab
             Paragraph(_markup(_format_datetime(data.created_at)), styles["small"]),
         ],
     ]
+    spans = []
+    if data.record_note:
+        rows.append([Paragraph(_markup(data.record_note), styles["small"]), ""])
+        spans.append(("SPAN", (0, len(rows) - 1), (-1, len(rows) - 1)))
     table = Table(rows, colWidths=[112 * mm, 61 * mm], hAlign="LEFT")
     table.setStyle(
         TableStyle(
             [
+                *spans,
                 ("BACKGROUND", (0, 0), (-1, -1), SLATE_50),
                 ("BOX", (0, 0), (-1, -1), 0.8, SLATE_200),
                 ("INNERGRID", (0, 0), (-1, -1), 0.5, SLATE_200),

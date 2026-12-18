@@ -30,10 +30,26 @@ REQUIRED_METADATA = (
     "dataset_sha256",
     "case_count",
     "corpus_release",
+    "agent_fingerprint",
+    "run_scope",
     "status",
     "written_at",
 )
 REQUIRED_METRICS = ("total_cases", "classified_cases")
+#: The only scope that measured every declared case (``eval/run.py``).
+PUBLISHABLE_SCOPE = "FULL"
+#: Kept in step with ``src.simple_agent.fingerprint.FINGERPRINT_KEYS`` by a
+#: test; duplicated so this gate stays a light CLI without the agent stack.
+FINGERPRINT_KEYS = (
+    "prompt_sha256",
+    "skill_sha256",
+    "policy_version",
+    "policy_sha256",
+    "model",
+    "embedding_model",
+    "index",
+    "environment_sha256",
+)
 
 
 def provenance_issues(metadata: dict[str, Any], metrics: dict[str, Any] | None = None) -> list[str]:
@@ -54,10 +70,33 @@ def provenance_issues(metadata: dict[str, Any], metrics: dict[str, Any] | None =
         issues.append("corpus release admitted non-clinical criteria (simulation-only run)")
     if metadata.get("corpus_drift_warning"):
         issues.append("corpus drifted from the dataset manifest")
-    if metrics is not None:
-        for key in REQUIRED_METRICS:
-            if metrics.get(key) in (None, 0):
-                issues.append(f"metrics.{key} (denominator) is missing or zero")
+    scope = metadata.get("run_scope")
+    if scope and scope != PUBLISHABLE_SCOPE:
+        issues.append(f"run scope {scope} did not measure every case: only a {PUBLISHABLE_SCOPE} run is a baseline")
+    fingerprint = metadata.get("agent_fingerprint") or {}
+    if fingerprint:
+        missing = [key for key in FINGERPRINT_KEYS if not fingerprint.get(key)]
+        if missing:
+            issues.append(f"metadata.agent_fingerprint lacks {', '.join(missing)}")
+        if release.get("release_id") and fingerprint.get("index") not in (None, release["release_id"]):
+            issues.append("metadata.agent_fingerprint.index is not the corpus release the run recorded")
+    if metrics is None:
+        issues.append("metrics are missing (no current_metrics.json): nothing to publish with its denominator")
+        return issues
+    for key in REQUIRED_METRICS:
+        if metrics.get(key) in (None, 0):
+            issues.append(f"metrics.{key} (denominator) is missing or zero")
+    unaudited = (metrics.get("trace") or {}).get("patient_view_only") or 0
+    if unaudited:
+        issues.append(
+            f"{unaudited} case(s) were read without their stored trace (patient view only): "
+            "retrieval and tool-call measures are incomplete"
+        )
+    declared, scored = metadata.get("case_count"), metrics.get("total_cases")
+    if isinstance(declared, int) and isinstance(scored, int) and declared != scored:
+        issues.append(
+            f"metrics.total_cases ({scored}) is not metadata.case_count ({declared}): not every declared case was scored"
+        )
     return issues
 
 
