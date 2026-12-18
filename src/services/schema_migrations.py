@@ -183,11 +183,27 @@ async def _m0004_resource_count_hypothesis(conn: AsyncConnection, dialect: str) 
     await add_columns(conn, dialect, "simple_agent_sessions", _RESOURCE_HYPOTHESIS_COLUMNS)
 
 
+_ALERT_ID_CHAT_SESSION_COLUMNS: tuple[tuple[str, str], ...] = (("attention_alert_id", "VARCHAR(64)"),)
+_ALERT_ID_REVIEW_COLUMNS: tuple[tuple[str, str], ...] = (("acknowledged_alert_id", "VARCHAR(64)"),)
+
+
+async def _m0005_alert_ids(conn: AsyncConnection, dialect: str) -> None:
+    """Give each emergency alert an id, and record which one an acknowledgement named (plan §4.2).
+
+    Purely additive. A flag raised before this has no id; its acknowledgement
+    is read by time (see ``simple_alert_lifecycle``), and no id is invented
+    for it.
+    """
+    await add_columns(conn, dialect, "simple_agent_chat_sessions", _ALERT_ID_CHAT_SESSION_COLUMNS)
+    await add_columns(conn, dialect, "simple_agent_nurse_reviews", _ALERT_ID_REVIEW_COLUMNS)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration("0001", "baseline additive columns (pre-versioning boot ALTERs)", _m0001_baseline_additive_columns),
     Migration("0002", "pilot reliability: idempotency, corpus provenance, alert ack", _m0002_pilot_reliability),
     Migration("0003", "backfill pilot queue: ai_proposed_esi + review rows", _m0003_backfill_pilot_queue),
     Migration("0004", "resource count hypothesis kept apart from patient facts", _m0004_resource_count_hypothesis),
+    Migration("0005", "an id per emergency alert, named by its acknowledgement", _m0005_alert_ids),
 )
 SCHEMA_HEAD: str = MIGRATIONS[-1].version
 

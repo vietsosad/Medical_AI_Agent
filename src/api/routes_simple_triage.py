@@ -68,6 +68,7 @@ from src.models.db_models import (
     get_utc_now,
 )
 from src.services.sbar_pdf import SbarPdfData, build_sbar_pdf
+from src.services.simple_alert_lifecycle import RecordedSignal, record_signal, seen_at
 from src.services.simple_nurse_dashboard import esi_from_matched_levels
 from src.simple_agent.case_events import (
     AI_PROPOSAL_RECORDED,
@@ -316,17 +317,6 @@ def _patient_row(
     )
 
 
-def _raise_attention(chat_session: SimpleAgentChatSession, signal: EmergencySignal) -> bool:
-    """Flag the case for the nurse queue; returns whether this call raised it."""
-    if chat_session.attention_required:
-        return False
-    chat_session.attention_required = True
-    chat_session.attention_reason = signal.label
-    chat_session.attention_rule_id = signal.rule_id
-    chat_session.attention_raised_at = get_utc_now()
-    return True
-
-
 def _fixed_reply(
     engine: Session,
     message: str,
@@ -397,14 +387,23 @@ def _closed_case_alert(signal: EmergencySignal, engine: Session, *, turn_recorde
     )
 
 
-def _hold_message(review: SimpleAgentNurseReview | None) -> str:
-    """The reply to a message on a held case, saying truthfully where the case is (plan §7.3)."""
-    if review is not None and review.claimed_at is not None:
+def _hold_message(chat_session: SimpleAgentChatSession, review: SimpleAgentNurseReview | None) -> str:
+    """The reply to a message on a held case, saying truthfully where the case is (plan §7.3).
+
+    Measured against the case's current alert (plan §4.2): a claim or an
+    acknowledgement from before the latest alert does not say it was seen.
+    """
+    claimed = review is not None and review.claimed_at is not None
+    if seen_at(chat_session, review) is None:
+        where = (
+            "Điều dưỡng đang phụ trách ca của bạn nhưng chưa xác nhận đã thấy cảnh báo mới nhất."
+            if claimed
+            else "Ca của bạn đang chờ điều dưỡng trực tiếp nhận."
+        )
+    elif claimed:
         where = "Điều dưỡng đã nhận ca của bạn."
-    elif review is not None and review.alert_acknowledged_at is not None:
-        where = "Điều dưỡng trực đã thấy cảnh báo của ca này."
     else:
-        where = "Ca của bạn đang chờ điều dưỡng trực tiếp nhận."
+        where = "Điều dưỡng trực đã thấy cảnh báo của ca này."
     return (
         f"Tin nhắn của bạn đã được ghi lại cho nhân viên y tế. {where} "
         "Nếu tình trạng nặng lên hoặc bạn không chắc, hãy gọi cấp cứu 115 ngay, đừng chờ phản hồi trên ứng dụng."
@@ -442,8 +441,19 @@ async def _ensure_review_row(session: SessionDep, session_id: str) -> None:
 
 
 async def _stage_flag(
-    session: SessionDep, chat_session: SimpleAgentChatSession, signal: EmergencySignal, turn_index: int
+    session: SessionDep,
+    chat_session: SimpleAgentChatSession,
+    signal: EmergencySignal,
+    review: SimpleAgentNurseReview | None,
+    turn_index: int,
 ) -> SimpleAgentCaseEvent:
+    """Give a flagged message its alert and its ``CASE_FLAGGED`` event (plan §4.2).
+
+    Every flagged message is an event: one that joins an alert nobody has
+    seen yet still changes the id a nurse must acknowledge.
+    """
+    recorded: RecordedSignal = record_signal(chat_session, signal, review, now=get_utc_now())
+    session.add(chat_session)
     await session.flush()
     await _ensure_review_row(session, chat_session.session_id)
     return record_case_event(
@@ -457,6 +467,7 @@ async def _stage_flag(
             "label": signal.label,
             "kind": signal.kind,
             "turn_index": turn_index,
+            **recorded.event_payload(),
         },
     )
 
@@ -500,6 +511,7 @@ async def _record_turn_without_model(
     turn_index: int,
     reply: dict[str, Any],
     flag: EmergencySignal | None,
+    review: SimpleAgentNurseReview | None,
 ) -> list[SimpleAgentCaseEvent]:
     """Commit a turn of the alert path: message, fixed reply, engine state and flag, at once.
 
@@ -512,10 +524,9 @@ async def _record_turn_without_model(
     _apply_session_dict_to_record(record, serialize_session(engine))
     chat_session.turn_count += 1
     chat_session.last_activity_at = get_utc_now()
-    raised = flag is not None and _raise_attention(chat_session, flag)
     session.add_all([chat_session, record, patient_row])
     session.add(_agent_row(session_id=chat_session.session_id, turn_index=turn_index, result=reply))
-    events = [await _stage_flag(session, chat_session, flag, turn_index=turn_index)] if raised and flag else []
+    events = [await _stage_flag(session, chat_session, flag, review, turn_index=turn_index)] if flag else []
     await session.commit()
     return events
 
@@ -627,7 +638,8 @@ async def _review_info_by_session(session: SessionDep, session_ids: list[str]) -
         return {}
     rows = (
         await session.execute(
-            select(SimpleAgentNurseReview, User)
+            select(SimpleAgentNurseReview, User, SimpleAgentChatSession)
+            .join(SimpleAgentChatSession, SimpleAgentChatSession.session_id == SimpleAgentNurseReview.session_id)
             .outerjoin(User, SimpleAgentNurseReview.assigned_nurse_id == User.id)
             .where(SimpleAgentNurseReview.session_id.in_(session_ids))
         )
@@ -642,14 +654,12 @@ async def _review_info_by_session(session: SessionDep, session_ids: list[str]) -
             "decision_note": review.decision_note,
             "reviewer_name": user.full_name if user else None,
             "reviewed_at": review.decided_at or review.handed_off_at,
-            # A human has seen the case: explicit acknowledgement, a claim,
-            # or a decision -- whichever came first.
-            "acknowledged_at": min(
-                (moment for moment in (review.alert_acknowledged_at, review.claimed_at, review.decided_at) if moment),
-                default=None,
-            ),
+            # A human has seen the case's CURRENT alert (plan §4.2): an
+            # acknowledgement naming it, or a claim or decision since it was
+            # raised. One given for an earlier alert does not count.
+            "acknowledged_at": seen_at(chat, review),
         }
-        for review, user in rows
+        for review, user, chat in rows
     }
 
 
@@ -840,6 +850,7 @@ async def _start_once(
             turn_index=0,
             reply=reply,
             flag=signal,
+            review=None,
         )
         await _announce_quietly(events, patient_id=current_user.id)
         return {"session_id": session_id, **reply}
@@ -981,7 +992,7 @@ async def _continue_once(
             flag = signal
         else:
             reply = _fixed_reply(
-                engine_before, _hold_message(review), reason=_HOLD_REASON, signal=None,
+                engine_before, _hold_message(chat_session, review), reason=_HOLD_REASON, signal=None,
                 handoff_confirmed=True, turn_recorded=True,
             )
         events = await _record_turn_without_model(
@@ -993,6 +1004,7 @@ async def _continue_once(
             turn_index=turn_index,
             reply=reply,
             flag=flag,
+            review=review,
         )
         await _announce_quietly(events, patient_id=current_user.id)
         return {"session_id": session_id, **reply}
@@ -1355,13 +1367,12 @@ async def _get_owned_chat_session(
     return chat_session
 
 
-async def _review_status(session_id: str, session: SessionDep) -> str | None:
-    review = (
+async def _review_row(session_id: str, session: SessionDep) -> SimpleAgentNurseReview | None:
+    return (
         await session.execute(
             select(SimpleAgentNurseReview).where(SimpleAgentNurseReview.session_id == session_id)
         )
     ).scalars().first()
-    return review.review_status if review else None
 
 
 async def _find_by_client_message_id(
@@ -1471,7 +1482,8 @@ async def _send_to_staff(
             status_code=status.HTTP_409_CONFLICT,
             detail="Chỉ có thể nhắn cho nhân viên y tế sau khi phiên đã kết thúc và đang chờ thẩm định.",
         )
-    if await _review_status(session_id, session) == _REVIEW_HANDED_OFF:
+    review = await _review_row(session_id, session)
+    if review is not None and review.review_status == _REVIEW_HANDED_OFF:
         if signal is not None:
             closed = f"{follow_up_safety_message(signal)}\n\n{_CLOSED_CASE_NOTE}"
             return _staff_message_not_delivered(session_id, signal, closed)
@@ -1488,9 +1500,8 @@ async def _send_to_staff(
         )
     )
     events: list[SimpleAgentCaseEvent] = []
-    if signal is not None and _raise_attention(chat_session, signal):
-        session.add(chat_session)
-        events.append(await _stage_flag(session, chat_session, signal, turn_index=chat_session.turn_count))
+    if signal is not None:
+        events.append(await _stage_flag(session, chat_session, signal, review, turn_index=chat_session.turn_count))
     await session.commit()
     await _announce_quietly(events, patient_id=current_user.id)
     # Chỉ báo "có thay đổi" -- nội dung thật luôn đọc lại qua REST ở trên, nên

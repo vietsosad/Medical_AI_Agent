@@ -28,7 +28,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func, or_, update
+from sqlalchemy import and_, case, exists, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -47,6 +47,7 @@ from src.models.db_models import (
     User,
     get_utc_now,
 )
+from src.services.simple_alert_lifecycle import acknowledged_at, is_overdue, unseen_alert_clauses
 from src.services.simple_nurse_dashboard import (
     DEFAULT_WINDOW_DAYS,
     REVIEWABLE_CLAUSE,
@@ -117,6 +118,16 @@ class SimpleClaimRequest(BaseModel):
 class SendCaseMessageRequest(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
     client_message_id: str | None = None
+
+
+class SimpleAlertAcknowledgeRequest(BaseModel):
+    """The alert the nurse has on screen: the case's ``alert_id`` (plan §4.2).
+
+    Required once the case's alert has an id; only a flag raised before alerts
+    had ids is acknowledged without one.
+    """
+
+    alert_id: str | None = Field(default=None, max_length=64)
 
 
 class SimpleDecisionRequest(BaseModel):
@@ -354,12 +365,24 @@ async def _unread_from_patient_by_session(session: AsyncSession, session_ids: li
 
 
 def _alert_overdue(chat: SimpleAgentChatSession, review: SimpleAgentNurseReview) -> bool:
-    """Flagged, nobody acknowledged or claimed it, and the window has passed."""
-    if not chat.attention_required or chat.attention_raised_at is None:
-        return False
-    if review.alert_acknowledged_at or review.claimed_at or review.review_status == _TERMINAL_REVIEW_STATUS:
-        return False
-    return get_utc_now() - chat.attention_raised_at >= timedelta(minutes=_unacknowledged_alert_minutes())
+    """Flagged, nobody has seen the current alert, and the window has passed (plan §4.2)."""
+    return is_overdue(chat, review, now=get_utc_now(), minutes=_unacknowledged_alert_minutes())
+
+
+def _alert_fields(chat: SimpleAgentChatSession, review: SimpleAgentNurseReview) -> dict[str, Any]:
+    """The alert block of the queue item and the case detail.
+
+    ``alert_id`` is what an acknowledgement must name. The acknowledgement
+    shown is the one of the CURRENT alert: one given for an earlier alert
+    reads as none, so a new signal never looks already seen.
+    """
+    acknowledged = acknowledged_at(chat, review)
+    return {
+        "alert_id": chat.attention_alert_id,
+        "alert_acknowledged_at": acknowledged.isoformat() if acknowledged else None,
+        "alert_acknowledged_by": review.alert_acknowledged_by if acknowledged else None,
+        "alert_overdue": _alert_overdue(chat, review),
+    }
 
 
 def _queue_item(
@@ -383,9 +406,7 @@ def _queue_item(
         "attention_required": bool(chat.attention_required),
         "attention_reason": chat.attention_reason,
         "attention_raised_at": chat.attention_raised_at.isoformat() if chat.attention_raised_at else None,
-        "alert_acknowledged_at": review.alert_acknowledged_at.isoformat() if review.alert_acknowledged_at else None,
-        "alert_acknowledged_by": review.alert_acknowledged_by,
-        "alert_overdue": _alert_overdue(chat, review),
+        **_alert_fields(chat, review),
         "turn_count": chat.turn_count,
         "waiting_since": waiting_since.isoformat(),
         "review_status": review.review_status,
@@ -544,11 +565,9 @@ async def get_simple_nurse_queue(
     alert_overdue_count = (
         await session.execute(
             _scoped(select(func.count())).where(
-                SimpleAgentChatSession.attention_required.is_(True),
+                *unseen_alert_clauses(),
                 SimpleAgentChatSession.attention_raised_at
                 <= get_utc_now() - timedelta(minutes=_unacknowledged_alert_minutes()),
-                SimpleAgentNurseReview.alert_acknowledged_at.is_(None),
-                SimpleAgentNurseReview.claimed_at.is_(None),
             )
         )
     ).scalar_one()
@@ -672,9 +691,7 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
         "attention_required": bool(chat.attention_required),
         "attention_reason": chat.attention_reason,
         "attention_raised_at": chat.attention_raised_at.isoformat() if chat.attention_raised_at else None,
-        "alert_acknowledged_at": review.alert_acknowledged_at.isoformat() if review.alert_acknowledged_at else None,
-        "alert_acknowledged_by": review.alert_acknowledged_by,
-        "alert_overdue": _alert_overdue(chat, review),
+        **_alert_fields(chat, review),
         "review_status": review.review_status,
         "assigned_nurse_id": review.assigned_nurse_id,
         "case_version": review.version,
@@ -867,26 +884,34 @@ async def submit_simple_decision(
 
 
 @router.post("/cases/{session_id}/acknowledge-alert", status_code=status.HTTP_200_OK)
-async def acknowledge_simple_alert(session_id: str, nurse: NurseUserDep, session: SessionDep) -> dict[str, Any]:
-    """"Đã nhận cảnh báo": a human saw the emergency flag.
+async def acknowledge_simple_alert(
+    session_id: str,
+    nurse: NurseUserDep,
+    session: SessionDep,
+    payload: SimpleAlertAcknowledgeRequest | None = None,
+) -> dict[str, Any]:
+    """"Đã nhận cảnh báo": a human saw the case's current emergency alert.
 
-    Idempotent and version-neutral -- the first acknowledgement wins, later
-    ones return it unchanged. Does not claim the case.
+    The request names the alert on the nurse's screen (plan §4.2). If the
+    patient's newer message has replaced it since, the request is refused
+    with 409: an acknowledgement never covers a signal nobody displayed.
+    Idempotent and version-neutral -- the first acknowledgement of an alert
+    wins, later ones return it unchanged. Does not claim the case.
     """
     _require_enabled()
     chat = await _get_chat_session_or_404(session, session_id)
     if not chat.attention_required:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ca này không có cảnh báo cần xác nhận.")
+    named = payload.alert_id if payload is not None else None
+    if named != chat.attention_alert_id:
+        raise _alert_superseded(chat.attention_alert_id)
     review = await _get_or_create_review(session, session_id)
-    if review.alert_acknowledged_at is None:
+    if acknowledged_at(chat, review) is None:
         now = get_utc_now()
         result = await session.execute(
             update(SimpleAgentNurseReview)
-            .where(
-                SimpleAgentNurseReview.session_id == session_id,
-                SimpleAgentNurseReview.alert_acknowledged_at.is_(None),
-            )
-            .values(alert_acknowledged_at=now, alert_acknowledged_by=nurse.id)
+            .where(SimpleAgentNurseReview.session_id == session_id, *_acknowledgement_still_due(chat))
+            .values(alert_acknowledged_at=now, alert_acknowledged_by=nurse.id, acknowledged_alert_id=named)
             .execution_options(synchronize_session=False)
         )
         if result.rowcount == 1:
@@ -897,19 +922,63 @@ async def acknowledge_simple_alert(session_id: str, nurse: NurseUserDep, session
                 event_type=ALERT_ACKNOWLEDGED,
                 actor_type="NURSE",
                 actor_id=nurse.id,
-                payload={"seconds_since_flag": round(seconds, 1) if seconds is not None else None},
+                payload={"alert_id": named, "seconds_since_flag": round(seconds, 1) if seconds is not None else None},
             )
             await session.commit()
             await announce_case_events([event], patient_id=chat.patient_id)
         else:
             await session.rollback()
+        await session.refresh(chat)
         await session.refresh(review)
+        if chat.attention_alert_id != named:
+            raise _alert_superseded(chat.attention_alert_id)
+    acknowledged = acknowledged_at(chat, review)
     return {
         "session_id": session_id,
-        "alert_acknowledged_at": review.alert_acknowledged_at.isoformat() if review.alert_acknowledged_at else None,
-        "alert_acknowledged_by": review.alert_acknowledged_by,
+        "alert_id": chat.attention_alert_id,
+        "alert_acknowledged_at": acknowledged.isoformat() if acknowledged else None,
+        "alert_acknowledged_by": review.alert_acknowledged_by if acknowledged else None,
         "case_version": review.version,
     }
+
+
+def _alert_superseded(current_alert_id: str | None) -> HTTPException:
+    """The acknowledgement named an alert the patient's newer message has replaced."""
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "ALERT_SUPERSEDED",
+            "message": "Ca này vừa có cảnh báo mới chưa ai xác nhận. Hãy đọc lại ca rồi xác nhận cảnh báo đang hiển thị.",
+            "current_alert_id": current_alert_id,
+        },
+    )
+
+
+def _acknowledgement_still_due(chat: SimpleAgentChatSession) -> tuple[Any, ...]:
+    """Guards of the acknowledgement UPDATE, so it is atomic against a new signal and a second nurse.
+
+    The case must still carry the alert the request named (a patient message
+    committed in between changes it), and no acknowledgement of that alert
+    may be stored yet (the first one wins).
+    """
+    case_row, review = SimpleAgentChatSession, SimpleAgentNurseReview
+    if chat.attention_alert_id is not None:
+        still_current = case_row.attention_alert_id == chat.attention_alert_id
+        not_yet = or_(review.acknowledged_alert_id.is_(None), review.acknowledged_alert_id != chat.attention_alert_id)
+    else:
+        # A flag from before alerts had ids: its raise time is what identifies it.
+        still_current = and_(
+            case_row.attention_alert_id.is_(None), case_row.attention_raised_at == chat.attention_raised_at
+        )
+        not_yet = or_(
+            review.alert_acknowledged_at.is_(None), review.alert_acknowledged_at < chat.attention_raised_at
+        )
+    return (
+        not_yet,
+        exists().where(
+            case_row.session_id == chat.session_id, case_row.attention_required.is_(True), still_current
+        ),
+    )
 
 
 async def _events_with_actor_names(session: AsyncSession, rows: list[SimpleAgentCaseEvent]) -> list[dict[str, Any]]:

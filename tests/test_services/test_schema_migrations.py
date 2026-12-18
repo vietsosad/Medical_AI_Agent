@@ -121,6 +121,31 @@ async def _m0004(conn) -> None:
     await step(conn, "sqlite")
 
 
+@pytest.mark.asyncio
+async def test_the_alert_id_columns_reach_tables_created_before_them(engine) -> None:
+    # A database from before 0005: a flagged case whose flag was acknowledged.
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("CREATE TABLE simple_agent_chat_sessions (session_id VARCHAR PRIMARY KEY, attention_required BOOLEAN)")
+        )
+        await conn.execute(
+            text(
+                "CREATE TABLE simple_agent_nurse_reviews "
+                "(id VARCHAR PRIMARY KEY, session_id VARCHAR, alert_acknowledged_at TIMESTAMP)"
+            )
+        )
+        await conn.execute(text("INSERT INTO simple_agent_chat_sessions VALUES ('s-1', 1)"))
+        await conn.execute(text("INSERT INTO simple_agent_nurse_reviews VALUES ('r-1', 's-1', '2026-12-01 08:00:00')"))
+        step = next(migration.step for migration in MIGRATIONS if migration.version == "0005")
+        await step(conn, "sqlite")
+        await step(conn, "sqlite")  # idempotent
+        chat = (await conn.execute(text("SELECT attention_alert_id FROM simple_agent_chat_sessions"))).one()
+        review = (await conn.execute(text("SELECT acknowledged_alert_id FROM simple_agent_nurse_reviews"))).one()
+
+    # Additive only: no id is invented for the flag or its acknowledgement.
+    assert (chat, review) == ((None,), (None,))
+
+
 # -- readiness -------------------------------------------------------------------
 
 

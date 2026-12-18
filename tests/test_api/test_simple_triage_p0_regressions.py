@@ -300,7 +300,10 @@ async def test_p0_05_the_interview_of_a_flagged_case_is_held_and_says_where_the_
         return response.json()
 
     queued = await _say("cháu 5 tuổi")
-    acknowledged = await client.post(f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert")
+    alert_id = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["alert_id"]
+    acknowledged = await client.post(
+        f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert", json={"alert_id": alert_id}
+    )
     assert acknowledged.status_code == 200
     seen = await _say("cháu vẫn mệt")
     version = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["case_version"]

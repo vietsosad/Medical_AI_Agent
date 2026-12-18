@@ -128,12 +128,15 @@ export const simpleNurseService = {
 
   /**
    * `POST /nurse-simple/cases/{sessionId}/acknowledge-alert` -- "Đã nhận cảnh
-   * báo". Idempotent: the first acknowledgement wins; does not claim the case.
+   * báo" for the alert on screen, named by its id. Idempotent: the first
+   * acknowledgement of an alert wins; does not claim the case. A newer signal
+   * since the screen loaded is refused with 409 `ALERT_SUPERSEDED`.
    */
-  acknowledgeAlert: async (sessionId: string): Promise<SimpleAlertAcknowledgementDTO> => {
+  acknowledgeAlert: async (sessionId: string, alertId: string | null): Promise<SimpleAlertAcknowledgementDTO> => {
     try {
       const response = await axiosClient.post(
         `/api/v1/nurse-simple/cases/${encodeURIComponent(sessionId)}/acknowledge-alert`,
+        { alert_id: alertId },
       );
       return simpleAlertAcknowledgementSchema.parse(response.data);
     } catch (error) {

@@ -182,6 +182,57 @@ def _start(message: str, client_message_id: str | None = None) -> dict[str, Any]
     return body
 
 
+async def _acknowledge(client: AsyncClient, session_id: str, *, nurse: str = "nurse-1") -> Any:
+    """Acknowledge the alert on the nurse's screen, as the nurse UI does: by its id (plan §4.2)."""
+    alert_id = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["alert_id"]
+    return await client.post(
+        f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert",
+        json={"alert_id": alert_id},
+        headers={"x-test-nurse": nurse},
+    )
+
+
+async def _payloads(maker: async_sessionmaker[AsyncSession], session_id: str, event_type: str) -> list[dict[str, Any]]:
+    async with maker() as session:
+        rows = (
+            await session.exec(
+                select(SimpleAgentCaseEvent)
+                .where(SimpleAgentCaseEvent.session_id == session_id, SimpleAgentCaseEvent.event_type == event_type)
+                .order_by(SimpleAgentCaseEvent.id)
+            )
+        ).all()
+    return [dict(row.payload or {}) for row in rows]
+
+
+async def _chat_row(maker: async_sessionmaker[AsyncSession], session_id: str) -> SimpleAgentChatSession:
+    async with maker() as session:
+        return (
+            await session.exec(select(SimpleAgentChatSession).where(SimpleAgentChatSession.session_id == session_id))
+        ).one()
+
+
+async def _age_alert(maker: async_sessionmaker[AsyncSession], session_id: str, minutes: int) -> None:
+    """Move the alert and every review moment back by ``minutes``, keeping their order."""
+    delta = timedelta(minutes=minutes)
+    async with maker() as session:
+        chat = (
+            await session.exec(select(SimpleAgentChatSession).where(SimpleAgentChatSession.session_id == session_id))
+        ).one()
+        assert chat.attention_raised_at is not None
+        chat.attention_raised_at -= delta
+        session.add(chat)
+        review = (
+            await session.exec(select(SimpleAgentNurseReview).where(SimpleAgentNurseReview.session_id == session_id))
+        ).first()
+        if review is not None:
+            for field in ("claimed_at", "alert_acknowledged_at", "decided_at"):
+                moment = getattr(review, field)
+                if moment is not None:
+                    setattr(review, field, moment - delta)
+            session.add(review)
+        await session.commit()
+
+
 # -- P0: the alert never waits for the model ----------------------------------
 
 
@@ -463,10 +514,8 @@ async def test_acknowledging_an_alert_is_idempotent_and_visible_to_the_patient(c
         "session_id"
     ]
 
-    first = await client.post(f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert")
-    again = await client.post(
-        f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert", headers={"x-test-nurse": "nurse-2"}
-    )
+    first = await _acknowledge(client, session_id)
+    again = await _acknowledge(client, session_id, nurse="nurse-2")
 
     assert first.status_code == again.status_code == 200
     assert again.json()["alert_acknowledged_at"] == first.json()["alert_acknowledged_at"]
@@ -515,6 +564,157 @@ async def test_acknowledging_a_case_without_a_flag_is_refused(client, runtime) -
     assert response.status_code == 409
 
 
+# -- one alert per signal (plan §4.2) ---------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_signal_after_the_alert_was_seen_opens_a_new_alert_nobody_has_acknowledged(
+    client, runtime, maker
+) -> None:
+    session_id = (await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "again-1-0001"))).json()[
+        "session_id"
+    ]
+    first_alert = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["alert_id"]
+    assert (await _acknowledge(client, session_id)).status_code == 200
+
+    again = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "cháu đang co giật"})
+
+    assert again.status_code == 200
+    assert again.json()["decision"]["safety_alert"]["rule_id"] == "SA_SCREEN_SEIZURE_V1"
+    detail = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()
+    # The acknowledgement of the fainting does not cover the seizure.
+    assert detail["alert_id"] not in (None, first_alert)
+    assert (detail["alert_acknowledged_at"], detail["alert_acknowledged_by"]) == (None, None)
+    assert (await _chat_row(maker, session_id)).attention_rule_id == "SA_SCREEN_SEIZURE_V1"
+    patient_view = (await client.get(f"/api/v1/simple-triage/sessions/{session_id}")).json()
+    assert patient_view["attention_acknowledged_at"] is None
+    flagged = await _payloads(maker, session_id, "CASE_FLAGGED")
+    assert [(event["opens_new_alert"], event["supersedes_alert_id"]) for event in flagged] == [
+        (True, None),
+        (True, first_alert),
+    ]
+    assert flagged[1]["alert_id"] == detail["alert_id"]
+    # The reply on the held case no longer says the alert was seen.
+    held = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "cháu vẫn vậy"})
+    assert "đang chờ điều dưỡng trực tiếp nhận" in held.json()["message"]
+
+    stale = await client.post(
+        f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert", json={"alert_id": first_alert}
+    )
+    current = await _acknowledge(client, session_id)
+
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["code"] == "ALERT_SUPERSEDED"
+    assert stale.json()["detail"]["current_alert_id"] == detail["alert_id"]
+    assert current.status_code == 200
+    assert current.json()["alert_id"] == detail["alert_id"]
+    acknowledged = await _payloads(maker, session_id, "ALERT_ACKNOWLEDGED")
+    assert [event["alert_id"] for event in acknowledged] == [first_alert, detail["alert_id"]]
+
+
+@pytest.mark.asyncio
+async def test_a_signal_nobody_has_seen_yet_joins_the_alert_and_keeps_its_clock(client, runtime, maker) -> None:
+    session_id = (await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "join-1-0001"))).json()[
+        "session_id"
+    ]
+    before = await _chat_row(maker, session_id)
+
+    await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "cháu đang co giật"})
+
+    after = await _chat_row(maker, session_id)
+    # The overdue clock and the reason stay those of the first, unseen signal ...
+    assert after.attention_raised_at == before.attention_raised_at
+    assert after.attention_rule_id == before.attention_rule_id == "SA_SCREEN_SYNCOPE_V1"
+    # ... but the id moves, so a screen still showing the first cannot acknowledge the second.
+    assert after.attention_alert_id not in (None, before.attention_alert_id)
+    flagged = await _payloads(maker, session_id, "CASE_FLAGGED")
+    assert [(event["opens_new_alert"], event["rule_id"]) for event in flagged] == [
+        (True, "SA_SCREEN_SYNCOPE_V1"),
+        (False, "SA_SCREEN_SEIZURE_V1"),
+    ]
+    assert flagged[1]["supersedes_alert_id"] == before.attention_alert_id
+    acknowledge = f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert"
+    assert (await client.post(acknowledge, json={"alert_id": before.attention_alert_id})).status_code == 409
+    assert (await client.post(acknowledge)).status_code == 409
+    assert await _payloads(maker, session_id, "ALERT_ACKNOWLEDGED") == []
+    assert (await client.post(acknowledge, json={"alert_id": after.attention_alert_id})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_a_claim_made_before_the_alert_is_not_taken_for_seeing_it(client, runtime, maker) -> None:
+    session_id = (await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "claim-1-0001"))).json()[
+        "session_id"
+    ]
+    claimed = await client.post(f"/api/v1/nurse-simple/cases/{session_id}/claim", json={"version": 0, "action": "CLAIM"})
+    assert claimed.status_code == 200
+
+    await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "cháu đang co giật"})
+    held = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "cháu vẫn vậy"})
+    await _age_alert(maker, session_id, minutes=10)
+
+    assert "chưa xác nhận đã thấy cảnh báo mới nhất" in held.json()["message"]
+    mine = (await client.get("/api/v1/nurse-simple/queue", params={"mine_only": "true"})).json()
+    assert mine["items"][0]["alert_overdue"] is True
+    assert mine["summary"]["alert_overdue_count"] == 1
+    assert (await client.get(f"/api/v1/simple-triage/sessions/{session_id}")).json()["escalation_due"] is True
+
+    assert (await _acknowledge(client, session_id)).status_code == 200
+
+    mine = (await client.get("/api/v1/nurse-simple/queue", params={"mine_only": "true"})).json()
+    assert mine["items"][0]["alert_overdue"] is False
+    assert mine["summary"]["alert_overdue_count"] == 0
+    assert (await client.get(f"/api/v1/simple-triage/sessions/{session_id}")).json()["escalation_due"] is False
+    answered = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "cháu đã đỡ hơn"})
+    assert "Điều dưỡng đã nhận ca của bạn." in answered.json()["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_flagged_message_to_staff_on_a_claimed_case_waits_for_its_own_acknowledgement(
+    client, runtime, maker
+) -> None:
+    runtime.next_result = _turn("RETURN_MATCH", [4])
+    session_id = (await client.post("/api/v1/simple-triage/start", json=_start("ho khan", "staff-claim-1-0001"))).json()[
+        "session_id"
+    ]
+    await client.post(f"/api/v1/nurse-simple/cases/{session_id}/claim", json={"version": 0, "action": "CLAIM"})
+
+    sent = await client.post(
+        f"/api/v1/simple-triage/chat/{session_id}/message-to-staff",
+        json={"content": "Con tôi đang co giật", "client_message_id": "staff-claim-1-msg"},
+    )
+    await _age_alert(maker, session_id, minutes=10)
+
+    assert sent.status_code == 201
+    detail = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()
+    assert detail["alert_id"] is not None and detail["alert_acknowledged_at"] is None
+    assert detail["alert_overdue"] is True
+    assert (await _acknowledge(client, session_id)).status_code == 200
+    assert (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["alert_overdue"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_flag_raised_before_alerts_had_ids_is_acknowledged_without_one(client, runtime, maker) -> None:
+    session_id = (await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "legacy-flag-0001"))).json()[
+        "session_id"
+    ]
+    async with maker() as session:
+        await session.execute(
+            update(SimpleAgentChatSession)
+            .where(SimpleAgentChatSession.session_id == session_id)
+            .values(attention_alert_id=None)
+        )
+        await session.commit()
+    acknowledge = f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert"
+
+    assert (await client.post(acknowledge, json={"alert_id": "not-this-case"})).status_code == 409
+    response = await client.post(acknowledge)
+
+    assert response.status_code == 200
+    assert response.json()["alert_id"] is None
+    assert response.json()["alert_acknowledged_at"] is not None
+    assert [event["alert_id"] for event in await _payloads(maker, session_id, "ALERT_ACKNOWLEDGED")] == [None]
+
+
 # -- durable events ------------------------------------------------------------------
 
 
@@ -523,7 +723,7 @@ async def test_case_events_form_an_ordered_audit_trail_that_replays_by_cursor(cl
     session_id = (await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "audit-1-0001"))).json()[
         "session_id"
     ]
-    await client.post(f"/api/v1/nurse-simple/cases/{session_id}/acknowledge-alert")
+    await _acknowledge(client, session_id)
     await client.post(f"/api/v1/nurse-simple/cases/{session_id}/claim", json={"version": 0, "action": "CLAIM"})
     decided = await client.post(
         f"/api/v1/nurse-simple/cases/{session_id}/decision",

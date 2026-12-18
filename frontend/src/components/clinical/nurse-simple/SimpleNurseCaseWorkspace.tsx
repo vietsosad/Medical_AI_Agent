@@ -63,6 +63,11 @@ function isVersionConflict(error: Error): boolean {
   return /cập nhật bởi người khác/i.test(error.message);
 }
 
+/** Người bệnh vừa nhắn thêm một dấu hiệu nguy kịch sau lúc màn này tải ca. */
+function isAlertSuperseded(error: Error): boolean {
+  return error instanceof SimpleNurseApiError && error.code === "ALERT_SUPERSEDED";
+}
+
 export function SimpleNurseCaseWorkspace({
   sessionId,
   openChat = false,
@@ -115,7 +120,11 @@ export function SimpleNurseCaseWorkspace({
   const deskView: DeskView = decided ? "confirmation" : canDecide ? "form" : isClosed ? "closed" : "locked";
 
   const reportError = (title: string, actionError: Error) => {
-    if (isVersionConflict(actionError)) {
+    if (isAlertSuperseded(actionError)) {
+      toast.error("Người bệnh vừa báo thêm dấu hiệu nguy kịch", {
+        description: "Ca đã được tải lại. Hãy đọc tin nhắn mới rồi xác nhận lại cảnh báo.",
+      });
+    } else if (isVersionConflict(actionError)) {
       toast.error("Ca vừa được cập nhật ở nơi khác", {
         description: "Dữ liệu mới nhất đã được tải lại. Hãy xem lại ca trước khi thao tác tiếp.",
       });
@@ -148,7 +157,7 @@ export function SimpleNurseCaseWorkspace({
   };
 
   const handleAcknowledge = () => {
-    acknowledge.mutate(undefined, {
+    acknowledge.mutate(data.alert_id ?? null, {
       onSuccess: () => {
         toast.success("Đã nhận cảnh báo", {
           description: "Người bệnh sẽ thấy cảnh báo của họ đã có người nhận.",

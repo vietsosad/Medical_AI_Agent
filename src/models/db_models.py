@@ -819,11 +819,18 @@ class SimpleAgentChatSession(SQLModel, table=True):
     # Cờ "cần xem ngay" do bộ sàng lọc cấp cứu trước LLM bật
     # (src/simple_agent/emergency_screen.py): đưa ca lên hàng đợi điều dưỡng
     # ngay cả khi phiên còn ACTIVE. Đây là lý do để người xem sớm, KHÔNG phải
-    # một mức ESI. Giữ lý do và thời điểm của lần bật đầu tiên.
+    # một mức ESI. Lý do, quy tắc và thời điểm là của cảnh báo HIỆN HÀNH: tín
+    # hiệu đến khi cảnh báo chưa ai thấy được nối vào nó (giữ nguyên ba trường
+    # này), tín hiệu đến sau khi đã có người thấy mở cảnh báo mới
+    # (src/services/simple_alert_lifecycle.py, plan §4.2).
     attention_required: bool | None = Field(default=False)
     attention_reason: str | None = Field(default=None)
     attention_rule_id: str | None = Field(default=None)
     attention_raised_at: datetime | None = Field(default=None)
+    # Mã của tín hiệu khẩn mới nhất (migration 0005). Đổi theo từng tin bị gắn
+    # cờ; lời xác nhận "đã thấy" phải nêu đúng mã này. NULL: cờ bật trước khi
+    # có mã, hoặc ca chưa từng bị gắn cờ.
+    attention_alert_id: str | None = Field(default=None, max_length=64)
 
     # Roadmap P0 (05/12/2026), added by migration 0002 -- all nullable, so a
     # pre-existing row reads as "unknown", never as a clinical value.
@@ -948,6 +955,10 @@ class SimpleAgentNurseReview(SQLModel, table=True):
     # ``version``: it is idempotent and cannot conflict with a decision.
     alert_acknowledged_at: datetime | None = Field(default=None)
     alert_acknowledged_by: str | None = Field(default=None, foreign_key="users.id")
+    # Which alert that acknowledgement named (migration 0005): it covers that
+    # signal and the ones before it, never a later one. NULL on an
+    # acknowledgement given before alerts had ids.
+    acknowledged_alert_id: str | None = Field(default=None, max_length=64)
 
     created_at: datetime = Field(default_factory=get_utc_now)
     updated_at: datetime = Field(default_factory=get_utc_now)

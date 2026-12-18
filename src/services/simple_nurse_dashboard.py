@@ -56,7 +56,10 @@ nghĩa cho cùng một mức, đúng điều đầu module này cấm.
 - ``flagged_claim``: ca bị bộ lọc khẩn cấp gắn cờ trong cửa sổ, từ
   ``attention_raised_at`` tới lúc có người nhận. Hàng đợi xóa ``claimed_at`` khi
   trả ca hay khôi phục ca tạm gác, nên đây là lần nhận ĐANG GHI trên ca (lần sau
-  cùng), không phải lần đầu. Hệ thống không có chỉ tiêu thời gian nhận ca
+  cùng), không phải lần đầu. ``attention_raised_at`` là mốc của cảnh báo HIỆN
+  HÀNH (plan §4.2): ca đã có người giữ từ trước khi cảnh báo đó bật tính là nhận
+  trong 0 phút, vì khối này đo thời gian tới khi ca có người phụ trách. Người đó
+  đã thấy tín hiệu mới hay chưa là việc của hàng đợi (``alert_overdue``). Hệ thống không có chỉ tiêu thời gian nhận ca
   (``sla_target_minutes`` của hàng đợi production cố ý để trống tới khi cơ sở cấu
   hình), nên khối này chỉ đặt hai mốc tô màu sẵn có của bảng ca làm vạch tham
   chiếu, không tự đặt chỉ tiêu lâm sàng nào.

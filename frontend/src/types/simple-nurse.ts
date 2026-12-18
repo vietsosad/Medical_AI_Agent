@@ -264,8 +264,11 @@ export interface SimpleNurseQueueItemDTO {
   attention_required?: boolean;
   attention_reason?: string | null;
   attention_raised_at?: string | null;
-  // "Đã nhận cảnh báo" and the "nobody on shift" flag (flagged, nobody
-  // acknowledged or claimed it within the configured window).
+  // The alert an acknowledgement must name (plan §4.2); null on a flag
+  // raised before alerts had ids.
+  alert_id?: string | null;
+  // "Đã nhận cảnh báo" of the CURRENT alert, and the "nobody on shift" flag
+  // (nobody has seen that alert within the configured window).
   alert_acknowledged_at?: string | null;
   alert_acknowledged_by?: string | null;
   alert_overdue?: boolean;
@@ -377,8 +380,11 @@ export interface SimpleNurseCaseDetailDTO {
   attention_required?: boolean;
   attention_reason?: string | null;
   attention_raised_at?: string | null;
-  // "Đã nhận cảnh báo" and the "nobody on shift" flag (flagged, nobody
-  // acknowledged or claimed it within the configured window).
+  // The alert an acknowledgement must name (plan §4.2); null on a flag
+  // raised before alerts had ids.
+  alert_id?: string | null;
+  // "Đã nhận cảnh báo" of the CURRENT alert, and the "nobody on shift" flag
+  // (nobody has seen that alert within the configured window).
   alert_acknowledged_at?: string | null;
   alert_acknowledged_by?: string | null;
   alert_overdue?: boolean;
@@ -426,6 +432,7 @@ export interface SimpleNurseActionResponseDTO {
 /** `POST /nurse-simple/cases/{id}/acknowledge-alert` -- idempotent, version-neutral. */
 export interface SimpleAlertAcknowledgementDTO {
   session_id: string;
+  alert_id: string | null;
   alert_acknowledged_at: string | null;
   alert_acknowledged_by: string | null;
   case_version: number;
