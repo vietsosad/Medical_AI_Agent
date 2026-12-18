@@ -50,6 +50,7 @@ from .decision import (
     RESOURCE_COUNT_FACT_ID,
     STALE_QUESTION_LIMIT,
     atom_status,
+    awaiting_clinician_count,
     decision_facts,
     describe_satisfied_branch,
     estimated_fact_ids,
@@ -58,6 +59,13 @@ from .decision import (
     rank_question_targets,
     reported_facts,
     retrieve_atoms_scored,
+)
+from .outcome import (
+    NO_PROVEN_CRITERION,
+    PATIENT_STOPPED,
+    QUESTION_BUDGET_REACHED,
+    RESOURCE_COUNT_NEEDS_CLINICIAN,
+    status_for,
 )
 from .output_guard import guard_patient_text
 from .phrasing import emergency_outcome_message, phrase_confirmation, phrase_outcome, phrase_question
@@ -1369,47 +1377,38 @@ class SimpleTriageAgent:
                     )
 
         subject_context = self._subject_context(session)
-        matched_esi_levels: list[int] = []
-        matched_atoms: list[dict[str, Any]] = []
         if supported:
             # Persist here, not where atom_ids_in_play was built above: a
-            # generic fallback atom's resource_count condition is marked
-            # non-required (see the comment just above), so it can look
-            # vacuously "supported" *before* the estimate above ever runs --
-            # persisting that early would flood every session's SBAR
-            # citations/debug panel with ~47 generic atoms from turn one,
-            # most never actually earning their match. This point runs after
-            # the estimate (or once resource_count was never needed at all),
-            # so `supported` here already reflects the real, final facts --
-            # only atoms that genuinely decided this outcome get remembered.
+            # generic fallback atom can only be proven once the final facts
+            # are in, so only atoms that genuinely decided this outcome get
+            # remembered -- the handoff cites from this list.
             session.seen_atom_ids = list(
                 dict.fromkeys(session.seen_atom_ids + [atom["atom_id"] for atom in supported])
             )
-            matched_esi_levels = sorted(
-                {
-                    int(level)
-                    for atom in supported
-                    if (level := atom.get("decision_effect", {}).get("candidate_esi")) is not None
-                }
-            )
+        # One proposal or none (plan P0-06): the most urgent level a proven
+        # criterion supports. A less urgent level proven alongside it is never
+        # a second answer -- not in the chat, not in the stored proposal, not
+        # in the nurse's assessment. It is kept for the audit trail only, with
+        # the reason it lost (rejected_candidates).
+        proven_by_level: dict[int, list[str]] = {}
+        for atom in supported:
+            level = atom.get("decision_effect", {}).get("candidate_esi")
+            if level is not None:
+                proven_by_level.setdefault(int(level), []).append(atom["atom_id"])
+        proposed_esi = min(proven_by_level) if proven_by_level else None
+        rejected_candidates = [
+            {"esi": level, "atom_ids": atom_ids, "reason": "LESS_URGENT_THAN_PROPOSED"}
+            for level, atom_ids in sorted(proven_by_level.items())
+            if level != proposed_esi
+        ]
+        matched_atoms: list[dict[str, Any]] = []
+        status_reasons: list[str] = []
+        if proposed_esi is not None:
             # Patient-facing (not debug-only, see _result's docstring below):
-            # which specific atom(s) actually produced this match, so the UI
-            # can show "matched protocol criteria" instead of a bare ESI
-            # number. criteria_text is the same English clinical-register
-            # sentence protocol_atoms.jsonl's retrieval.text already carries
-            # for embedding -- shown as-is (mock corpus, no official
-            # translation), same honesty standard as SBAR's citations.
-            #
-            # Narrowed to the single most severe (lowest-numbered) matched
-            # level (2026-08-29, real feedback): `supported` can legitimately
-            # contain atoms for several different matched ESI levels at once
-            # (e.g. a benign ESI 3 "stable, 2+ resources" atom alongside a
-            # genuine ESI 2 finding) -- showing all of them read as if the
-            # case were several severities simultaneously, when only the
-            # most severe one is the actual, actionable result. Same
-            # narrowing applied to SBAR's citations, see sbar.py's
-            # _citation_entries docstring for the fuller rationale.
-            top_level = matched_esi_levels[0] if matched_esi_levels else None
+            # which specific atom(s) produced the proposal, so the UI can show
+            # "matched protocol criteria" instead of a bare ESI number.
+            # criteria_text is the corpus's English clinical-register sentence,
+            # shown as-is (no reviewed translation), same as the handoff.
             proof_facts = decision_facts(session, self.corpus)
             estimated = estimated_fact_ids(session)
             matched_atoms = [
@@ -1438,36 +1437,39 @@ class SimpleTriageAgent:
                     ],
                 }
                 for atom in supported
-                if top_level is None or atom.get("decision_effect", {}).get("candidate_esi") == top_level
+                if atom.get("decision_effect", {}).get("candidate_esi") == proposed_esi
             ]
-            # Same top-severity-only narrowing as matched_atoms/citations
-            # just above -- real feedback (2026-08-29): the outcome message
-            # itself still said "cấp 2 hoặc 3" after matched_atoms/citations
-            # were already narrowed to just ESI 2, an inconsistency the
-            # patient noticed directly. matched_esi_levels itself is left
-            # untouched (still the full set, e.g. for the sidebar/history
-            # list badges) -- only what gets phrased into this message narrows.
-            levels = [str(top_level)] if top_level is not None else []
-            if top_level in (1, 2):
-                message_out = emergency_outcome_message(top_level, subject_context)
+            if proposed_esi in (1, 2):
+                message_out = emergency_outcome_message(proposed_esi, subject_context)
             else:
-                message_out = self._phrase("outcome", {"matched": True, "esi_levels": levels, "subject": subject_context})
+                message_out = self._phrase(
+                    "outcome", {"matched": True, "esi_levels": [str(proposed_esi)], "subject": subject_context}
+                )
             action, reason = "RETURN_MATCH", "At least one retrieved protocol atom is fully supported by stated facts."
         else:
             message_out = self._phrase("outcome", {"matched": False, "esi_levels": [], "subject": subject_context})
             action, reason = "RETURN_INCOMPLETE", "No retrieved protocol atom is fully supported and no patient-reportable linked fact remains."
+            status_reasons = [NO_PROVEN_CRITERION]
+            if awaiting_clinician_count(atoms, decision_facts(session, self.corpus)):
+                status_reasons.append(RESOURCE_COUNT_NEEDS_CLINICIAN)
+            if patient_wants_to_stop:
+                status_reasons.append(PATIENT_STOPPED)
+            if asked_so_far >= MAX_ASKED_FACTS_PER_SESSION:
+                status_reasons.append(QUESTION_BUDGET_REACHED)
         session.remember_turn("agent", message_out)
         return self._result(
             message_out, route="TRIAGE", action=action, reason=reason,
             session=session, retrieved=len(atoms), supported=len(supported),
-            missing=len(atom_missing), question_target=None, matched_esi_levels=matched_esi_levels,
-            matched_atoms=matched_atoms,
+            missing=len(atom_missing), question_target=None,
+            matched_esi_levels=[proposed_esi] if proposed_esi is not None else [],
+            matched_atoms=matched_atoms, status_reasons=status_reasons, rejected_candidates=rejected_candidates,
         )
 
     def _result(
         self, message: str, *, route: str, action: str, reason: str, session: Session, retrieved: int,
         supported: int = 0, missing: int = 0, question_target: str | None = None,
         matched_esi_levels: list[int] | None = None, matched_atoms: list[dict[str, Any]] | None = None,
+        status_reasons: list[str] | None = None, rejected_candidates: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         logger.debug(
             "=== TURN END | route=%s action=%s question_target=%s reason=%s | reply=%r ===",
@@ -1490,8 +1492,12 @@ class SimpleTriageAgent:
                 "supported_protocol_atoms": supported,
                 "unresolved_protocol_requirements": missing,
                 "question_target_id": question_target,
+                # The proposal: one level, or none (plan P0-06).
                 "matched_esi_levels": matched_esi_levels or [],
                 "matched_atoms": matched_atoms or [],
+                # What the case now waits on, and why (plan §6.3, outcome.py).
+                "status_v2": status_for(route, action, min(matched_esi_levels) if matched_esi_levels else None),
+                "status_reasons": status_reasons or [],
                 # Patient-UI hints, display-only -- see answer_hints.py.
                 "question_input": question_input(self.corpus, action, question_target),
                 "recorded_facts": recorded_facts(self.corpus, session),
@@ -1500,6 +1506,8 @@ class SimpleTriageAgent:
                 # itself, purely for SimpleDecisionDebugPanel. See session.py's
                 # turn_tool_log/turn_retrieved_atoms for what populates them.
                 "tool_calls": list(session.turn_tool_log),
+                # Levels proven alongside the proposal and why each lost.
+                "rejected_candidates": rejected_candidates or [],
                 "retrieved_atoms_this_turn": list(session.turn_retrieved_atoms),
                 "retrieval_query": session.retrieval_query,
             },

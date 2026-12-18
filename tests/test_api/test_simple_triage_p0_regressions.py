@@ -4,6 +4,9 @@ P0-05: the patient-side alert must not depend on the model, and every
 patient entry point -- including the message to staff -- goes through the
 same deterministic screen.
 
+P0-06: an ending without a proven criterion is recorded as what it is, not
+as a proposal.
+
 P0-07: a case's SBAR is what was verified when the case concluded; replacing
 the runtime corpus must not rewrite history.
 
@@ -33,6 +36,7 @@ from src.api.dependencies import get_current_nurse, get_current_patient
 from src.main import app
 from src.models.db_models import SimpleAgentCaseEvent, SimpleAgentChatSession, User
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
+from src.simple_agent.outcome import status_for
 from src.simple_agent.session import Session
 from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
 
@@ -46,7 +50,7 @@ def open_finding(finding: str) -> pytest.MarkDecorator:
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason=f"{finding} is open on the baseline")
 
 
-def _turn(action: str = "ASK_NEXT", levels: list[int] | None = None) -> dict[str, Any]:
+def _turn(action: str = "ASK_NEXT", levels: list[int] | None = None, reasons: list[str] | None = None) -> dict[str, Any]:
     return {
         "message": "Bạn bị như vậy từ khi nào?" if action == "ASK_NEXT" else "Hồ sơ đã được chuyển cho điều dưỡng.",
         "decision": {
@@ -55,6 +59,9 @@ def _turn(action: str = "ASK_NEXT", levels: list[int] | None = None) -> dict[str
             "matched_esi_levels": levels or [],
             "concepts": [],
             "matched_atoms": [],
+            # As the agent sets them (outcome.py).
+            "status_v2": status_for("TRIAGE", action, min(levels) if levels else None),
+            "status_reasons": reasons or [],
         },
     }
 
@@ -153,6 +160,14 @@ async def _events(maker: async_sessionmaker[AsyncSession], session_id: str) -> l
     return [row.event_type for row in rows]
 
 
+async def _event_payloads(maker: async_sessionmaker[AsyncSession], session_id: str) -> dict[str, dict[str, Any]]:
+    async with maker() as session:
+        rows = (
+            await session.exec(select(SimpleAgentCaseEvent).where(SimpleAgentCaseEvent.session_id == session_id))
+        ).all()
+    return {row.event_type: dict(row.payload or {}) for row in rows}
+
+
 async def _case(maker: async_sessionmaker[AsyncSession], session_id: str) -> SimpleAgentChatSession:
     async with maker() as session:
         row = (
@@ -210,6 +225,40 @@ async def test_p0_05_a_message_to_staff_goes_through_the_emergency_screen(client
     assert "115" in (body.get("safety_message") or "")
     assert (await _case(maker, session_id)).attention_required is True
     assert "CASE_FLAGGED" in await _events(maker, session_id)
+
+
+# -- P0-06: only a proven level is recorded as a proposal ---------------------
+
+
+@pytest.mark.asyncio
+async def test_p0_06_a_proven_level_is_recorded_as_the_proposal(client, runtime, maker) -> None:
+    runtime.next_result = _turn("RETURN_MATCH", [2])
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi thấy khó thở"})
+    session_id = opened.json()["session_id"]
+
+    events = await _event_payloads(maker, session_id)
+    assert "INSUFFICIENT_EVIDENCE_RECORDED" not in events
+    proposal = events["AI_PROPOSAL_RECORDED"]
+    assert (proposal["ai_proposed_esi"], proposal["status_v2"], proposal["status_reasons"]) == (2, "PROPOSED", [])
+
+
+@pytest.mark.asyncio
+async def test_p0_06_an_ending_without_proof_is_not_recorded_as_a_proposal(client, runtime, maker) -> None:
+    reasons = ["NO_PROVEN_CRITERION", "RESOURCE_COUNT_NEEDS_CLINICIAN", "PATIENT_STOPPED"]
+    runtime.next_result = _turn("RETURN_INCOMPLETE", reasons=reasons)
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau ngực trái"})
+    session_id = opened.json()["session_id"]
+
+    events = await _event_payloads(maker, session_id)
+    assert "AI_PROPOSAL_RECORDED" not in events
+    ending = events["INSUFFICIENT_EVIDENCE_RECORDED"]
+    assert (ending["ai_proposed_esi"], ending["status_v2"], ending["status_reasons"]) == (
+        None,
+        "INSUFFICIENT_EVIDENCE",
+        reasons,
+    )
+    # The case still reaches the nurse queue, without a level.
+    assert (await _case(maker, session_id)).status == "COMPLETED"
 
 
 # -- P0-07: history is read from what was verified, not rebuilt ---------------

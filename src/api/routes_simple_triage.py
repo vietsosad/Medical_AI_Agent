@@ -64,6 +64,7 @@ from src.simple_agent.case_events import (
     AI_PROPOSAL_RECORDED,
     CASE_FLAGGED,
     FOLLOW_UP_RECORDED,
+    INSUFFICIENT_EVIDENCE_RECORDED,
     MODEL_FALLBACK_SERVED,
     PATIENT_VISIBLE_EVENTS,
     announce_case_events,
@@ -83,6 +84,7 @@ from src.simple_agent.follow_ups import (
     summarize_follow_ups,
 )
 from src.simple_agent.keyed_locks import KeyedLocks
+from src.simple_agent.outcome import ALERT
 from src.simple_agent.persistence import deserialize_session, serialize_session
 from src.simple_agent.realtime import (
     EVENT_MESSAGE_CREATED,
@@ -341,6 +343,8 @@ def _safety_result(signal: EmergencySignal, engine: Session, reason: str) -> dic
             "question_target_id": None,
             "matched_esi_levels": [],
             "matched_atoms": [],
+            "status_v2": ALERT,
+            "status_reasons": [],
             "safety_alert": signal.as_dict(),
             "degraded": True,
         },
@@ -400,20 +404,26 @@ async def _stage_flag(
 async def _stage_outcome(
     session: SessionDep, chat_session: SimpleAgentChatSession, result: dict[str, Any]
 ) -> list[SimpleAgentCaseEvent]:
-    if result["decision"].get("action") not in _TERMINAL_ACTIONS:
+    decision = result["decision"]
+    if decision.get("action") not in _TERMINAL_ACTIONS:
         return []
     await session.flush()
     await _ensure_review_row(session, chat_session.session_id)
+    # A proposal and an ending without enough evidence are different events
+    # (plan P0-06): only the first is something a nurse confirms or overrides.
+    proposed = chat_session.ai_proposed_esi is not None
     return [
         record_case_event(
             session,
             session_id=chat_session.session_id,
-            event_type=AI_PROPOSAL_RECORDED,
+            event_type=AI_PROPOSAL_RECORDED if proposed else INSUFFICIENT_EVIDENCE_RECORDED,
             actor_type="SYSTEM",
             payload={
                 "final_action": chat_session.final_action,
                 "ai_proposed_esi": chat_session.ai_proposed_esi,
                 "matched_esi_levels": chat_session.matched_esi_levels,
+                "status_v2": decision.get("status_v2"),
+                "status_reasons": list(decision.get("status_reasons") or []),
                 "corpus_release_id": chat_session.corpus_release_id,
             },
         )
@@ -1004,8 +1014,6 @@ async def get_simple_triage_session(
             sbar = build_simple_agent_sbar(
                 corpus=runtime.corpus,
                 session=engine_session,
-                initial_message=chat_session.initial_message,
-                final_message=chat_session.final_message or "",
                 matched_esi_levels=chat_session.matched_esi_levels,
             )
 
@@ -1112,8 +1120,6 @@ async def export_simple_triage_pdf(
     sbar = build_simple_agent_sbar(
         corpus=runtime.corpus,
         session=engine_session,
-        initial_message=chat_session.initial_message,
-        final_message=chat_session.final_message or "",
         matched_esi_levels=chat_session.matched_esi_levels,
     )
 

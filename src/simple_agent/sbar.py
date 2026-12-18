@@ -1,53 +1,43 @@
-"""Pure-Python SBAR-shaped summary for a simple_agent session, for nurse review.
+"""Pure-Python SBAR handoff for a simple_agent case, for nurse review (plan §7).
 
-Mirrors ``src/agents/nodes/summary_creator.py``'s own design choice for the
-production engine: SBAR here is deterministic string assembly over
-already-computed state, never an LLM call, and never touches
-``decision.py``/``agent.py`` -- it only re-presents facts those modules already
-decided. Same 5-key shape as the production ``SbarReportDTO``
-(``situation``/``background``/``assessment``/``recommendation``/``citations``)
-so a nurse-facing UI can render it the same way, even though the two engines'
-underlying clinical models are unrelated.
+Deterministic string assembly over already-decided state: never an LLM call,
+never an input to ``decision.py``/``agent.py``. Same five keys as the
+production ``SbarReportDTO`` (``situation``/``background``/``assessment``/
+``recommendation``/``citations``), so the existing screens render it, plus
+``kind``, ``proposed_esi`` and ``pending_verification`` (``sbar_version`` 2).
 
-``citations`` here is every protocol atom *retrieved* during the
-conversation (``session.seen_atom_ids``), not only the ones that ended up
-fully supported -- callers must still label this "phác đồ đã tham chiếu
-trong phiên", not "đã khớp", to avoid overclaiming (an atom can appear here
-while ``status`` says it was never actually satisfied). What changed
-(2026-08-28): each entry is no longer a bare atom-id string -- it now also
-carries ``status`` (SATISFIED | CONTRADICTED | MISSING_INFO, the same
-3-way read `tools.py`'s ``search_protocol_atoms`` tool already uses) and,
-when SATISFIED, ``satisfied_requirements`` describing exactly which
-patient-reported value met which condition (see ``decision.py``'s
-``describe_satisfied_branch`` -- a read-only re-derivation, ``agent.py``'s
-own RETURN_MATCH/RETURN_INCOMPLETE decision is completely untouched by this).
+One case, one proposal or none (plan P0-06, 17/12/2026):
 
-What changed again (2026-08-29): once the session actually has a match
-(``matched_esi_levels`` non-empty), the full transparent list above turned
-out to be more confusing than helpful to a patient/nurse reading it --
-real feedback, a benign ESI 3/4 atom satisfied *alongside* a genuine ESI 2
-finding read as if the case were simultaneously 3 levels at once, and a
-still-unmatched/missing-info atom sitting right next to the real reason
-for the outcome looked like part of the answer. So a MATCHED session's
-citations are now narrowed to only the atom(s) whose own
-``decision_effect.candidate_esi`` equals the single most severe (lowest
-numbered) level in ``matched_esi_levels`` -- exactly the criteria that
-actually produced the result shown to the patient, nothing else. This
-narrowing only applies once there IS a match: an INCOMPLETE session
-(``matched_esi_levels`` empty) still gets the full list, unchanged --
-there is no "the criteria that produced the result" to narrow to, and a
-reviewer looking at an incomplete case still needs to see what was tried
-and what's missing.
+- ``PROPOSAL``: exactly one ESI level, the most urgent one a proven criterion
+  supports. ``citations`` lists only those criteria, each with the conditions
+  that proved it and whose value did (``origin``). A less urgent level proven
+  alongside it never reaches the handoff; it stays in the turn's audit trail.
+- ``INTAKE``: no criterion is proven. An intake note rather than a proposal:
+  what was reported, no level, no citation -- a criterion that was only
+  searched, is missing information or is contradicted grounds nothing -- and
+  what the nurse needs to verify.
+- ``UNVERIFIED_PROPOSAL``: a level is stored for the case, but no criterion
+  proving it can be shown from the case's data today (a case saved under an
+  older rule). The level is named as stored and unverified, nothing is cited,
+  and the nurse assesses afresh.
+
+The assessment never copies the chat's closing message, and the
+recommendation says who does what without promising a time. Every clinical
+statement comes from the reported facts or a proven criterion; nothing here
+names a diagnosis.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from .answer_hints import concept_display_label
 from .corpus import Corpus
 from .decision import (
+    MODEL_ESTIMATE,
     RESOURCE_COUNT_FACT_ID,
     atom_status,
+    awaiting_clinician_count,
     decision_facts,
     describe_satisfied_branch,
     estimated_fact_ids,
@@ -56,59 +46,26 @@ from .decision import (
 )
 from .session import Session
 
-__all__ = ["build_simple_agent_sbar"]
+__all__ = ["INTAKE", "PROPOSAL", "SBAR_VERSION", "UNVERIFIED_PROPOSAL", "build_simple_agent_sbar"]
 
-_CITATION_STATUS_ORDER = {"SATISFIED": 0, "MISSING_INFO": 1, "CONTRADICTED": 2}
+SBAR_VERSION = 2
+PROPOSAL = "PROPOSAL"
+INTAKE = "INTAKE"
+UNVERIFIED_PROPOSAL = "UNVERIFIED_PROPOSAL"
 
-
-def _citation_entries(corpus: Corpus, session: Session, matched_esi_levels: list[int]) -> list[dict[str, Any]]:
-    """One entry per atom ever retrieved this session (``seen_atom_ids``),
-    each honestly labeled with whether it was ever actually satisfied --
-    see this module's docstring. Satisfied atoms sort first (most relevant
-    to why the case concluded the way it did), contradicted ones last.
-
-    Once ``matched_esi_levels`` is non-empty, narrowed to only the
-    SATISFIED atom(s) at the single most severe (lowest-numbered) matched
-    level -- see this module's docstring for why. An INCOMPLETE session
-    (``matched_esi_levels`` empty) keeps the full unnarrowed list.
-    """
-    top_level = min(matched_esi_levels) if matched_esi_levels else None
-    facts = decision_facts(session, corpus)
-    estimated = estimated_fact_ids(session)
-    entries: list[dict[str, Any]] = []
-    for atom_id in session.seen_atom_ids:
-        atom = corpus.atom_by_id.get(atom_id)
-        if atom is None:
-            continue
-        contradicted, unmet = atom_status(atom, facts)
-        status = "CONTRADICTED" if contradicted else ("MISSING_INFO" if unmet else "SATISFIED")
-        if top_level is not None and (status != "SATISFIED" or atom.get("decision_effect", {}).get("candidate_esi") != top_level):
-            continue
-        entries.append(
-            {
-                "atom_id": atom_id,
-                "decision_point": atom.get("decision_point"),
-                "criteria_text": atom.get("retrieval", {}).get("text"),
-                "source_document_id": atom.get("source_document_id"),
-                "authority_scope": atom.get("authority_scope"),
-                "status": status,
-                "satisfied_requirements": (
-                    describe_satisfied_branch(atom, facts, corpus, estimated=estimated) if status == "SATISFIED" else []
-                ),
-            }
-        )
-    entries.sort(key=lambda entry: _CITATION_STATUS_ORDER[entry["status"]])
-    return entries
+_OPERATOR_SYMBOLS = {"EQ": "=", "NEQ": "≠", "GT": ">", "GTE": "≥", "LT": "<", "LTE": "≤"}
+# The answers whose Vietnamese wording is unambiguous (see answer_hints); any
+# other code is shown as recorded rather than given an unreviewed translation.
+_PLAIN_ANSWERS = {"YES": "có", "NO": "không", "UNKNOWN": "không rõ", "PRESENT": "có", "ABSENT": "không"}
+_SELF_LABEL_SUFFIX = "của bạn"
 
 
-def _subject_phrase(session: Session) -> str:
-    if session.subject_type == "OTHER_PERSON" and session.subject_label:
-        return session.subject_label
-    return "bản thân bệnh nhân"
-
-
-def _concept_names(corpus: Corpus, concept_ids: list[str]) -> list[str]:
-    return [corpus.concept_by_id[c]["canonical_name"] for c in concept_ids if c in corpus.concept_by_id]
+def _shown(value: Any) -> str:
+    if isinstance(value, bool):
+        return "có" if value else "không"
+    if isinstance(value, str):
+        return _PLAIN_ANSWERS.get(value.upper(), value)
+    return str(value)
 
 
 def _fact_name(corpus: Corpus, fact_id: str) -> str:
@@ -116,83 +73,188 @@ def _fact_name(corpus: Corpus, fact_id: str) -> str:
     return fact["name"] if fact else fact_id
 
 
-def _fact_lines(corpus: Corpus, facts: dict[str, Any]) -> list[str]:
-    lines = []
-    for fact_id, value in facts.items():
-        fact = corpus.fact_by_id.get(fact_id)
-        name = fact["name"] if fact else fact_id
-        lines.append(f"{name}: {value}")
-    return lines
+def _subject_for_staff(session: Session) -> str:
+    """Who is being assessed, worded for staff.
 
-
-def build_simple_agent_sbar(
-    *,
-    corpus: Corpus,
-    session: Session,
-    initial_message: str,
-    final_message: str,
-    matched_esi_levels: list[int],
-) -> dict[str, Any]:
-    """Assemble a nurse-readable SBAR-shaped dict from an already-finished session.
-
-    Called once, at review-detail read time (``routes_nurse_simple.py``), on a
-    session whose ``SimpleAgentChatSession.status`` is already ``COMPLETED`` --
-    this never runs mid-conversation and never influences what the patient sees.
+    The stored label addresses the user ("con của bạn"); a handoff speaks
+    about them ("con của người dùng").
     """
-    subject = _subject_phrase(session)
-    concept_names = _concept_names(corpus, session.concept_order or sorted(session.concepts))
+    if session.subject_type != "OTHER_PERSON":
+        return "chính người dùng (tự khai)"
+    label = session.subject_label.strip()
+    if label.endswith(_SELF_LABEL_SUFFIX):
+        label = f"{label[: -len(_SELF_LABEL_SUFFIX)].strip()} của người dùng"
+    return f"{label or 'người thân của người dùng'} (người dùng khai hộ)"
 
-    situation = (
-        f"Triệu chứng của {subject}: {', '.join(concept_names) if concept_names else 'chưa xác định concept cụ thể'}. "
-        f"Mô tả ban đầu của bệnh nhân: “{initial_message.strip()}”."
-    )
 
+def _proven_citations(corpus: Corpus, session: Session, level: int) -> list[dict[str, Any]]:
+    """The criteria proving ``level``: satisfied, at that level, nothing else."""
+    facts = decision_facts(session, corpus)
+    estimated = estimated_fact_ids(session)
+    citations: list[dict[str, Any]] = []
+    for atom_id in dict.fromkeys(session.seen_atom_ids):
+        atom = corpus.atom_by_id.get(atom_id)
+        if atom is None or (atom.get("decision_effect") or {}).get("candidate_esi") != level:
+            continue
+        contradicted, unmet = atom_status(atom, facts)
+        if contradicted or unmet:
+            continue
+        citations.append(
+            {
+                "atom_id": atom_id,
+                "decision_point": atom.get("decision_point"),
+                "criteria_text": (atom.get("retrieval") or {}).get("text"),
+                "source_document_id": atom.get("source_document_id"),
+                "authority_scope": atom.get("authority_scope"),
+                "status": "SATISFIED",
+                "satisfied_requirements": describe_satisfied_branch(atom, facts, corpus, estimated=estimated),
+            }
+        )
+    return citations
+
+
+def _condition_text(requirement: dict[str, Any]) -> str:
+    symbol = _OPERATOR_SYMBOLS.get(requirement["operator"], requirement["operator"])
+    expected, actual = _shown(requirement["expected_value"]), _shown(requirement["actual_value"])
+    text = f"{requirement['name']} {symbol} {expected}: {actual}"
+    return f"{text} (AI ước lượng)" if requirement.get("origin") == MODEL_ESTIMATE else text
+
+
+def _pending_verification(
+    corpus: Corpus, session: Session, citations: list[dict[str, Any]], awaiting: list[str]
+) -> list[str]:
+    """What the nurse should verify, the grounds of the proposal first, each item once."""
+    items: list[str] = []
+    for citation in citations:
+        for requirement in citation["satisfied_requirements"]:
+            value = _shown(requirement["actual_value"])
+            if requirement.get("origin") == MODEL_ESTIMATE:
+                items.append(f"{requirement['name']}: AI ước lượng {value}, chưa xác minh")
+            else:
+                items.append(f"{requirement['name']}: người dùng khai {value}, cần xác minh nguồn và thời điểm")
+    if awaiting:
+        items.append(f"{_fact_name(corpus, RESOURCE_COUNT_FACT_ID)}: chỉ nhân viên y tế xác định")
+    for fact_id in sorted(session.needs_precision):
+        if not is_clinician_only(corpus, fact_id):
+            items.append(f"{_fact_name(corpus, fact_id)}: cần số đo chính xác")
+    for fact_id in sorted(session.unknown_facts):
+        if not is_clinician_only(corpus, fact_id):
+            items.append(f"{_fact_name(corpus, fact_id)}: người dùng không trả lời được")
+    return list(dict.fromkeys(items))
+
+
+def _situation(corpus: Corpus, session: Session) -> str:
+    problems = [
+        label
+        for concept_id in dict.fromkeys(session.concept_order or sorted(session.concepts))
+        if concept_id in session.concepts and (label := concept_display_label(corpus, concept_id))
+    ]
+    stated = f"Vấn đề người dùng nêu: {', '.join(problems)}." if problems else "Chưa xác định được vấn đề cụ thể."
+    return f"Người được đánh giá: {_subject_for_staff(session)}. {stated}"
+
+
+def _background(corpus: Corpus, session: Session) -> str:
     # What the patient reported, only (plan P0-04): a clinician-only value in
     # the session is residue nobody was entitled to write, so it is neither a
     # statement, an observation nor an "unknown" of the patient's.
-    fact_lines = _fact_lines(corpus, reported_facts(session, corpus))
-    observation_lines = [
-        f"{_fact_name(corpus, fid)}: {text}"
+    statements = [
+        f"{_fact_name(corpus, fid)}: {_shown(value)}" for fid, value in reported_facts(session, corpus).items()
+    ]
+    observations = [
+        f"{_fact_name(corpus, fid)}: “{text}”"
         for fid, text in session.qualitative_observations.items()
         if not is_clinician_only(corpus, fid)
     ]
-    unknown_names = [
-        _fact_name(corpus, fid) for fid in sorted(session.unknown_facts) if not is_clinician_only(corpus, fid)
-    ]
-    background_parts = []
-    if fact_lines:
-        background_parts.append("Thông tin đã ghi nhận: " + "; ".join(fact_lines) + ".")
-    if observation_lines:
-        background_parts.append("Quan sát định tính (chưa quy đổi số liệu): " + "; ".join(observation_lines) + ".")
-    if unknown_names:
-        background_parts.append("Bệnh nhân không xác định được: " + ", ".join(unknown_names) + ".")
+    unknown = [_fact_name(corpus, fid) for fid in sorted(session.unknown_facts) if not is_clinician_only(corpus, fid)]
+    parts: list[str] = []
+    if statements:
+        parts.append("Người dùng cho biết: " + "; ".join(statements) + ".")
+    if observations:
+        parts.append("Mô tả bằng lời, chưa quy đổi thành số đo: " + "; ".join(observations) + ".")
+    if unknown:
+        parts.append("Người dùng không trả lời được: " + ", ".join(unknown) + ".")
     if estimated_fact_ids(session):
         # Only when the simulation estimate policy let it decide the case;
         # otherwise the hypothesis stays out of the handoff entirely.
-        background_parts.append(
+        parts.append(
             f"{_fact_name(corpus, RESOURCE_COUNT_FACT_ID)} do AI ước lượng: {session.resource_count_hypothesis} "
             "(không phải lời khai, nhân viên y tế chưa xác minh; chính sách mô phỏng cho phép dùng để đề xuất)."
         )
-    background = " ".join(background_parts) if background_parts else "Không có thêm dữ liệu nền được ghi nhận."
+    if not parts:
+        return "Chưa ghi nhận thông tin nền nào."
+    parts.append("Các thông tin trên do người dùng tự khai qua ứng dụng, nhân viên y tế chưa xác minh.")
+    return " ".join(parts)
 
-    if matched_esi_levels:
-        levels = ", ".join(str(level) for level in matched_esi_levels)
-        assessment = (
-            f"AI đề xuất mức ESI: {levels} (dựa trên các phác đồ đã khớp đầy đủ với dữ liệu đã ghi nhận). "
-            f"Kết luận gửi bệnh nhân: “{final_message.strip()}”."
+
+def _assessment(
+    corpus: Corpus, kind: str, level: int | None, citations: list[dict[str, Any]], awaiting: list[str]
+) -> str:
+    if kind == PROPOSAL:
+        # Several criteria can share a condition: each is stated once.
+        grounds = "; ".join(
+            dict.fromkeys(
+                _condition_text(requirement)
+                for citation in citations
+                for requirement in citation["satisfied_requirements"]
+            )
         )
+        return (
+            f"AI đề xuất ESI {level}, chờ điều dưỡng thẩm định. "
+            f"Căn cứ là tiêu chí phác đồ được chứng minh bởi: {grounds}. "
+            "Đánh giá chỉ dựa trên lời kể qua ứng dụng, chưa có số đo hay thăm khám tại cơ sở."
+        )
+    if kind == UNVERIFIED_PROPOSAL:
+        return (
+            f"Phiên đã ghi mức ESI {level} khi kết thúc, nhưng dữ liệu của ca không còn chỉ ra tiêu chí nào chứng minh "
+            "mức này theo quy tắc hiện hành. Không dùng mức này như một đề xuất đã có căn cứ."
+        )
+    note = "Chưa xác lập mức ESI: thông tin đã khai chưa chứng minh đầy đủ tiêu chí nào của phác đồ."
+    if awaiting:
+        # No level and no numeral: an intake note must not read as a proposal.
+        note += (
+            " Lời khai đã khớp phần lâm sàng của ít nhất một tiêu chí; tiêu chí đó còn cần trường "
+            f"“{_fact_name(corpus, RESOURCE_COUNT_FACT_ID)}”, trường chỉ nhân viên y tế xác định."
+        )
+    return note
+
+
+def _recommendation(kind: str, level: int | None, pending: list[str]) -> str:
+    to_verify = f" Cần xác minh: {'; '.join(pending)}." if pending else ""
+    if kind == PROPOSAL and level in (1, 2):
+        return f"Đề nghị điều dưỡng trực tiếp nhận ca ngay theo quy trình khẩn của cơ sở và chốt mức ưu tiên.{to_verify}"
+    if kind == PROPOSAL:
+        return f"Đề nghị điều dưỡng thẩm định đề xuất ESI {level} và chốt mức ưu tiên theo quy trình của cơ sở.{to_verify}"
+    if kind == UNVERIFIED_PROPOSAL:
+        return f"Đề nghị điều dưỡng đánh giá độc lập và xác lập mức ưu tiên theo quy trình của cơ sở.{to_verify}"
+    return f"Đề nghị điều dưỡng tiếp nhận ca và xác lập mức ưu tiên theo quy trình của cơ sở.{to_verify}"
+
+
+def build_simple_agent_sbar(*, corpus: Corpus, session: Session, matched_esi_levels: list[int]) -> dict[str, Any]:
+    """Assemble the nurse handoff for a case from its persisted state.
+
+    ``matched_esi_levels`` is the case's stored proposal: one level, or an
+    older row's several, of which the most urgent is the proposal -- the same
+    reading as the nurse queue (``esi_from_matched_levels``).
+    """
+    stored_level = min(matched_esi_levels) if matched_esi_levels else None
+    citations = _proven_citations(corpus, session, stored_level) if stored_level is not None else []
+    if stored_level is None:
+        kind = INTAKE
+    elif citations:
+        kind = PROPOSAL
     else:
-        assessment = (
-            "AI không đủ dữ liệu để kết luận mức ESI cụ thể (RETURN_INCOMPLETE). "
-            f"Kết luận gửi bệnh nhân: “{final_message.strip()}”."
-        )
-
-    recommendation = "Đề nghị điều dưỡng xác nhận hoặc điều chỉnh mức ESI trước khi đóng ca."
-
+        kind = UNVERIFIED_PROPOSAL
+    seen_atoms = [corpus.atom_by_id[atom_id] for atom_id in session.seen_atom_ids if atom_id in corpus.atom_by_id]
+    awaiting = awaiting_clinician_count(seen_atoms, decision_facts(session, corpus)) if kind != PROPOSAL else []
+    pending = _pending_verification(corpus, session, citations, awaiting)
     return {
-        "situation": situation,
-        "background": background,
-        "assessment": assessment,
-        "recommendation": recommendation,
-        "citations": _citation_entries(corpus, session, matched_esi_levels),
+        "sbar_version": SBAR_VERSION,
+        "kind": kind,
+        "proposed_esi": stored_level if kind == PROPOSAL else None,
+        "situation": _situation(corpus, session),
+        "background": _background(corpus, session),
+        "assessment": _assessment(corpus, kind, stored_level, citations, awaiting),
+        "recommendation": _recommendation(kind, stored_level, pending),
+        "citations": citations,
+        "pending_verification": pending,
     }

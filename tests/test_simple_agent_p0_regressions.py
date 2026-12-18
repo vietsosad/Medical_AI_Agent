@@ -15,16 +15,27 @@ import numpy as np
 import pytest
 
 from src.simple_agent.agent import SimpleTriageAgent
+from src.simple_agent.answer_hints import concept_display_label
 from src.simple_agent.decision import MODEL_ESTIMATE, decision_facts, evaluate_atoms
 from src.simple_agent.emergency_screen import screen_patient_message
-from src.simple_agent.sbar import build_simple_agent_sbar
+from src.simple_agent.outcome import (
+    INSUFFICIENT_EVIDENCE,
+    NO_PROVEN_CRITERION,
+    PATIENT_STOPPED,
+    PROPOSED,
+    RESOURCE_COUNT_NEEDS_CLINICIAN,
+)
+from src.simple_agent.sbar import INTAKE, PROPOSAL, UNVERIFIED_PROPOSAL, build_simple_agent_sbar
 from src.simple_agent.session import Session
 from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
 from src.simple_agent.tools import AgentToolbox
 
 RESOURCE_COUNT = "fact_target:resource_count"
 HEART_RATE = "fact_target:heart_rate"
+RESPIRATORY_RATE = "fact_target:respiratory_rate"
+SPO2 = "fact_target:spo2"
 TACHYPNEA_LOW_SPO2 = "atom:esi_2_danger_zone_tachypnea_low_spo2"
+LEFT_CHEST_MULTI_RESOURCE = "atom:esi_3_left_chest_pain_multiple_resources"
 # The four criteria that the plan's two-turn counterexample matched on an
 # empty session (§3.1, P0-02): every one is a single optional condition.
 OPTIONAL_ONLY_ATOMS = (
@@ -226,8 +237,7 @@ def test_p0_04_the_sbar_does_not_list_a_clinician_only_value_as_reported(corpus)
     session.facts[RESOURCE_COUNT] = 1
 
     sbar = build_simple_agent_sbar(
-        corpus=corpus, session=session, initial_message="tôi bị đau tay",
-        final_message="Hồ sơ đã được chuyển cho nhân viên y tế.", matched_esi_levels=[],
+        corpus=corpus, session=session, matched_esi_levels=[],
     )
 
     assert corpus.fact_by_id[RESOURCE_COUNT]["name"] not in sbar["background"]
@@ -260,8 +270,7 @@ def test_p0_04_the_simulation_policy_lets_the_estimate_decide_and_labels_it(corp
     assert all(line["origin"] != MODEL_ESTIMATE for line in patient_lines)
     # The nurse's handoff shows it, as the model's estimate.
     sbar = build_simple_agent_sbar(
-        corpus=corpus, session=session, initial_message="tôi bị đau tay",
-        final_message=second["message"], matched_esi_levels=[4],
+        corpus=corpus, session=session, matched_esi_levels=[4],
     )
     staff_lines = [r for citation in sbar["citations"] for r in citation["satisfied_requirements"]]
     assert {(line["fact_target_id"], line["origin"]) for line in staff_lines} == {(RESOURCE_COUNT, MODEL_ESTIMATE)}
@@ -291,7 +300,6 @@ def _levels_named(text: str) -> set[str]:
     return set(re.findall(r"(?<!\w)(?<!\d[.,])[1-5](?!\w)(?![.,]\d)", text))
 
 
-@open_finding("P0-06")
 def test_p0_06_the_assessment_names_exactly_one_level(corpus) -> None:
     session = Session(
         concepts={"concept:shortness_of_breath"},
@@ -301,15 +309,13 @@ def test_p0_06_the_assessment_names_exactly_one_level(corpus) -> None:
     )
 
     sbar = build_simple_agent_sbar(
-        corpus=corpus, session=session, initial_message="tôi khó thở",
-        final_message="Hồ sơ đã được chuyển cho nhân viên y tế.", matched_esi_levels=[2, 4],
+        corpus=corpus, session=session, matched_esi_levels=[2, 4],
     )
 
     assert _levels_named(sbar["assessment"]) == {"2"}
     assert {citation["atom_id"] for citation in sbar["citations"]} == {TACHYPNEA_LOW_SPO2}
 
 
-@open_finding("P0-06")
 def test_p0_06_a_case_without_a_proposal_cites_no_criterion(corpus) -> None:
     session = Session(
         concepts={"concept:shortness_of_breath"},
@@ -319,11 +325,165 @@ def test_p0_06_a_case_without_a_proposal_cites_no_criterion(corpus) -> None:
     )
 
     sbar = build_simple_agent_sbar(
-        corpus=corpus, session=session, initial_message="tôi khó thở",
-        final_message="Hồ sơ đã được chuyển cho nhân viên y tế.", matched_esi_levels=[],
+        corpus=corpus, session=session, matched_esi_levels=[],
     )
 
     assert sbar["citations"] == []
+
+
+def _breathless_agent(corpus, facts: dict[str, Any]) -> SimpleTriageAgent:
+    """A breathless patient whose reported vitals are already recorded."""
+
+    def understanding(toolbox: AgentToolbox, _message: str) -> None:
+        toolbox.finish_turn(intent="TRIAGE")
+
+    agent = SimpleTriageAgent(
+        corpus=corpus,
+        embedder=_zero,
+        understanding_fn=understanding,
+        phraser=lambda kind, _ctx: kind,
+        resource_estimator=lambda *_args: None,
+        confirmation_classifier=lambda _message: False,
+    )
+    session = agent.sessions["breathless"]
+    session.concepts.add("concept:shortness_of_breath")
+    session.concept_order.append("concept:shortness_of_breath")
+    session.facts.update(facts)
+    return agent
+
+
+def _candidate_esi(corpus, atom_id: str) -> int:
+    return corpus.atom_by_id[atom_id]["decision_effect"]["candidate_esi"]
+
+
+def test_p0_06_two_proven_levels_propose_only_the_more_urgent_one(corpus) -> None:
+    # SpO2 78 % at 42 breaths a minute proves ESI 1 criteria and ESI 2 criteria at once.
+    agent = _breathless_agent(corpus, {SPO2: 78, RESPIRATORY_RATE: 42})
+
+    decision = agent.process_turn("breathless", "SpO2 78, thở 42 lần một phút")["decision"]
+
+    assert (decision["action"], decision["status_v2"], decision["status_reasons"]) == ("RETURN_MATCH", PROPOSED, [])
+    assert decision["matched_esi_levels"] == [1]
+    assert {_candidate_esi(corpus, atom["atom_id"]) for atom in decision["matched_atoms"]} == {1}
+    # The ESI 2 criteria were proven too: kept for the audit, never a second answer.
+    rejected = decision["rejected_candidates"]
+    assert [(candidate["esi"], candidate["reason"]) for candidate in rejected] == [(2, "LESS_URGENT_THAN_PROPOSED")]
+    assert rejected[0]["atom_ids"] and {_candidate_esi(corpus, atom_id) for atom_id in rejected[0]["atom_ids"]} == {2}
+
+    sbar = build_simple_agent_sbar(
+        corpus=corpus, session=agent.sessions["breathless"], matched_esi_levels=decision["matched_esi_levels"]
+    )
+    assert (sbar["kind"], sbar["proposed_esi"]) == (PROPOSAL, 1)
+    assert _levels_named(sbar["assessment"]) == {"1"}
+    assert {citation["atom_id"] for citation in sbar["citations"]} == {atom["atom_id"] for atom in decision["matched_atoms"]}
+    # Four criteria, two of them on the same respiratory-rate condition: each condition is stated once.
+    grounds = sbar["assessment"].split("chứng minh bởi: ", 1)[1].split(". ", 1)[0].split("; ")
+    assert len(grounds) == len(set(grounds))
+
+
+def test_p0_06_a_proposal_names_one_action_a_role_and_what_to_verify(corpus) -> None:
+    session = Session(
+        concepts={"concept:shortness_of_breath"},
+        concept_order=["concept:shortness_of_breath"],
+        facts={RESPIRATORY_RATE: 26, SPO2: 92},
+        seen_atom_ids=[TACHYPNEA_LOW_SPO2],
+    )
+
+    sbar = build_simple_agent_sbar(corpus=corpus, session=session, matched_esi_levels=[2])
+
+    assert (sbar["sbar_version"], sbar["kind"], sbar["proposed_esi"]) == (2, PROPOSAL, 2)
+    assert [citation["status"] for citation in sbar["citations"]] == ["SATISFIED"]
+    rate_name = corpus.fact_by_id[RESPIRATORY_RATE]["name"]
+    assert f"{rate_name}: người dùng khai 26, cần xác minh nguồn và thời điểm" in sbar["pending_verification"]
+    recommendation = sbar["recommendation"]
+    assert recommendation.startswith("Đề nghị điều dưỡng") and "ngay" in recommendation
+    # Plan §7.1: no generic "confirm or adjust", no promise of a time.
+    assert "xác nhận hoặc điều chỉnh" not in recommendation
+    assert not re.search(r"\d+\s*phút", recommendation)
+    # Situation from the recorded problem, never the patient's first message.
+    assert concept_display_label(corpus, "concept:shortness_of_breath") in sbar["situation"]
+    assert "chưa xác minh" in sbar["background"]
+
+
+def _left_chest_pain_agent(corpus) -> SimpleTriageAgent:
+    """Left-sided chest pain reported; the patient stops and confirms. No count is known."""
+
+    def understanding(toolbox: AgentToolbox, _message: str) -> None:
+        toolbox.finish_turn(intent="TRIAGE", patient_wants_to_stop=True, confirmed_ready=True)
+
+    agent = SimpleTriageAgent(
+        corpus=corpus,
+        embedder=_zero,
+        understanding_fn=understanding,
+        phraser=lambda kind, _ctx: kind,
+        resource_estimator=lambda *_args: 3,
+        confirmation_classifier=lambda _message: True,
+    )
+    session = agent.sessions["left-chest"]
+    session.concepts.add("concept:chest_pain")
+    session.concept_order.append("concept:chest_pain")
+    session.seen_atom_ids.append(LEFT_CHEST_MULTI_RESOURCE)
+    session.facts["fact_target:chest_pain_location"] = "LEFT_CHEST"
+    session.confirmation_offered = True
+    return agent
+
+
+def test_p0_06_an_ending_without_proof_says_why_and_proposes_nothing(corpus) -> None:
+    agent = _left_chest_pain_agent(corpus)
+
+    decision = agent.process_turn("left-chest", "không còn gì thêm, bạn cứ đánh giá đi")["decision"]
+
+    assert (decision["action"], decision["status_v2"]) == ("RETURN_INCOMPLETE", INSUFFICIENT_EVIDENCE)
+    assert decision["status_reasons"] == [NO_PROVEN_CRITERION, RESOURCE_COUNT_NEEDS_CLINICIAN, PATIENT_STOPPED]
+    assert (decision["matched_esi_levels"], decision["matched_atoms"], decision["rejected_candidates"]) == ([], [], [])
+
+
+def test_p0_06_the_intake_note_names_no_level_and_says_what_to_verify(corpus) -> None:
+    agent = _left_chest_pain_agent(corpus)
+    agent.process_turn("left-chest", "không còn gì thêm, bạn cứ đánh giá đi")
+
+    sbar = build_simple_agent_sbar(corpus=corpus, session=agent.sessions["left-chest"], matched_esi_levels=[])
+
+    assert (sbar["kind"], sbar["proposed_esi"], sbar["citations"]) == (INTAKE, None, [])
+    assert _levels_named(sbar["assessment"]) == set()
+    assert "ESI" not in sbar["recommendation"]
+    count_name = corpus.fact_by_id[RESOURCE_COUNT]["name"]
+    assert f"{count_name}: chỉ nhân viên y tế xác định" in sbar["pending_verification"]
+    # The model's estimate (3) decided nothing, so the handoff does not carry it.
+    assert count_name not in sbar["background"]
+
+
+def test_p0_06_a_stored_level_nothing_proves_today_is_labelled_unverified(corpus) -> None:
+    # A case concluded under the old rule: ESI 4 on the model's own estimate.
+    session = Session(
+        concepts={"concept:arm_pain"},
+        concept_order=["concept:arm_pain"],
+        facts={RESOURCE_COUNT: 1},
+        seen_atom_ids=["atom:esi_4_one_resource"],
+    )
+
+    sbar = build_simple_agent_sbar(corpus=corpus, session=session, matched_esi_levels=[4])
+
+    assert (sbar["kind"], sbar["proposed_esi"], sbar["citations"]) == (UNVERIFIED_PROPOSAL, None, [])
+    assert "ESI 4" in sbar["assessment"] and "Không dùng mức này như một đề xuất" in sbar["assessment"]
+    assert "đánh giá độc lập" in sbar["recommendation"]
+
+
+@pytest.mark.parametrize(
+    ("label", "shown"),
+    [("con của bạn", "con của người dùng (người dùng khai hộ)"), ("mẹ của bạn", "mẹ của người dùng (người dùng khai hộ)")],
+)
+def test_p0_06_the_handoff_speaks_about_the_user_not_to_them(corpus, label: str, shown: str) -> None:
+    session = Session(
+        concepts={"concept:shortness_of_breath"},
+        concept_order=["concept:shortness_of_breath"],
+        subject_type="OTHER_PERSON",
+        subject_label=label,
+    )
+
+    situation = build_simple_agent_sbar(corpus=corpus, session=session, matched_esi_levels=[])["situation"]
+
+    assert shown in situation and "của bạn" not in situation
 
 
 # -- P0-03: what the model may still do, and the system writer ----------------

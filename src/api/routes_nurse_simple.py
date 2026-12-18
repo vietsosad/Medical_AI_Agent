@@ -656,8 +656,6 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
         sbar = build_simple_agent_sbar(
             corpus=runtime.corpus,
             session=engine_session,
-            initial_message=chat.initial_message,
-            final_message=chat.final_message or "",
             matched_esi_levels=chat.matched_esi_levels,
         )
 

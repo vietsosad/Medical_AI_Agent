@@ -228,6 +228,31 @@ def estimated_fact_ids(session: Session) -> frozenset[str]:
     return frozenset()
 
 
+def awaiting_clinician_count(atoms: list[dict[str, Any]], facts: dict[str, Any]) -> list[str]:
+    """ESI 3-5 resource criteria the patient's report proves but for the count.
+
+    A branch qualifies when it is not contradicted, the resource count is its
+    only unmet condition and at least one other condition is proven: an
+    authoritative count, which only staff may give, would complete it. A
+    count-only criterion (``atom:esi_4_one_resource``) carries no evidence from
+    the case and never qualifies. These are the cases the strict estimate
+    policy hands to the nurse for want of the count alone -- the volume the
+    plan asks to measure before a trial (§9, "Điểm phụ thuộc quan trọng").
+    """
+    if RESOURCE_COUNT_FACT_ID in facts:
+        return []
+    waiting: list[str] = []
+    for atom in atoms:
+        if not resource_count_is_required(atom):
+            continue
+        if any(
+            not contradicted and unmet == [RESOURCE_COUNT_FACT_ID] and proven
+            for contradicted, unmet, proven in _evaluate_branches(atom, facts)
+        ):
+            waiting.append(atom["atom_id"])
+    return waiting
+
+
 def decision_facts(session: Session, corpus: Corpus) -> dict[str, Any]:
     """The values a criterion may be proven with.
 
