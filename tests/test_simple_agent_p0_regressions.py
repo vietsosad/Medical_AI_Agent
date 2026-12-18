@@ -68,7 +68,6 @@ def _clinical_state(session: Session) -> dict[str, Any]:
 
 @pytest.mark.parametrize("emergency", ["Tôi đang khó thở dữ dội.", "Tôi đang đau thắt ngực."])
 @pytest.mark.parametrize("order", ["question_after", "question_before"])
-@open_finding("P0-01")
 def test_p0_01_a_term_question_in_another_sentence_keeps_the_alarm(emergency: str, order: str) -> None:
     question = "Chỉ số SpO2 là gì?"
     message = f"{emergency} {question}" if order == "question_after" else f"{question} {emergency}"
@@ -80,7 +79,6 @@ def test_p0_01_a_term_question_in_another_sentence_keeps_the_alarm(emergency: st
     assert signal.kind == "EMERGENCY"
 
 
-@open_finding("P0-01")
 def test_p0_01_history_in_one_sentence_does_not_silence_a_current_event_in_another() -> None:
     signal = screen_patient_message("Năm ngoái tôi bị ngất một lần. Con tôi co giật.")
 
