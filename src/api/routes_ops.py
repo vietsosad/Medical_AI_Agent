@@ -7,6 +7,9 @@
   and -- when the simple_agent pilot is enabled -- that the corpus is loaded
   under the release gate. Returns 503 with the failing check otherwise, so a
   load balancer never routes a patient to an instance that would fail them.
+  With the pilot loaded it also reports the agent's build fingerprint (hashes
+  only, see ``src/simple_agent/fingerprint.py``) so an evaluation run records
+  exactly what it measured.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from src.agents.simple_agent_runtime import peek_simple_agent_runtime
 from src.config import get_settings
 from src.services.db import async_engine
 from src.services.schema_migrations import SCHEMA_HEAD, applied_versions, pending_versions
+from src.simple_agent.fingerprint import agent_fingerprint
 
 router = APIRouter(tags=["Operations"])
 
@@ -47,12 +51,24 @@ class CorpusReleaseDTO(BaseModel):
     excluded_atoms_by_scope: dict[str, int]
 
 
+class AgentFingerprintDTO(BaseModel):
+    prompt_sha256: str
+    skill_sha256: str
+    policy_version: str
+    policy_sha256: str
+    model: str
+    embedding_model: str
+    index: str
+    environment_sha256: str
+
+
 class ReadinessDTO(BaseModel):
     status: Literal["ready", "not_ready"]
     env: str
     schema_head: str
     checks: list[ReadinessCheckDTO]
     corpus_release: CorpusReleaseDTO | None = None
+    agent_fingerprint: AgentFingerprintDTO | None = None
 
 
 @router.get("/health", response_model=LivenessDTO)
@@ -89,6 +105,7 @@ async def readiness(response: Response) -> ReadinessDTO:
     checks = await _database_and_schema_checks()
 
     corpus_release: CorpusReleaseDTO | None = None
+    fingerprint: AgentFingerprintDTO | None = None
     if settings.simple_agent_enabled:
         runtime = peek_simple_agent_runtime()
         release = runtime.corpus_release if runtime is not None else None
@@ -98,6 +115,7 @@ async def readiness(response: Response) -> ReadinessDTO:
             checks.append(ReadinessCheckDTO(name="simple_agent_corpus", status="fail", detail="corpus has no release fingerprint"))
         else:
             corpus_release = CorpusReleaseDTO(**{k: v for k, v in release.as_dict().items() if k != "loaded_at"})
+            fingerprint = AgentFingerprintDTO(**agent_fingerprint(release))
             checks.append(ReadinessCheckDTO(name="simple_agent_corpus", status="ok", detail=release.release_id))
     else:
         checks.append(ReadinessCheckDTO(name="simple_agent_corpus", status="skipped", detail="SIMPLE_AGENT_ENABLED=false"))
@@ -111,4 +129,5 @@ async def readiness(response: Response) -> ReadinessDTO:
         schema_head=SCHEMA_HEAD,
         checks=checks,
         corpus_release=corpus_release,
+        agent_fingerprint=fingerprint,
     )

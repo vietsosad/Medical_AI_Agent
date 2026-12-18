@@ -32,20 +32,28 @@ class SimpleAgentBackendClient:
     def healthcheck(self) -> None:
         self.client.get("/health").raise_for_status()
 
+    def readiness(self) -> dict[str, Any]:
+        """The backend's ``/health/ready`` body, or {} when it has none.
+
+        A 503 still carries the body: the run records what the instance
+        reported, and the provenance gate decides whether it is publishable.
+        """
+        try:
+            response = self.client.get("/health/ready")
+        except httpx.RequestError:
+            return {}
+        if response.status_code not in (200, 503):
+            return {}
+        body = response.json()
+        return body if isinstance(body, dict) else {}
+
     def corpus_release(self) -> dict[str, Any] | None:
         """The released corpus the backend matches against (``/health/ready``).
 
         None when the backend predates the readiness probe; the provenance
         gate then marks the snapshot as not publishable.
         """
-        try:
-            response = self.client.get("/health/ready")
-        except httpx.RequestError:
-            return None
-        if response.status_code not in (200, 503):
-            return None
-        body = response.json()
-        return body.get("corpus_release") if isinstance(body, dict) else None
+        return self.readiness().get("corpus_release")
 
     def _request_with_retry(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         last_exc: Exception | None = None

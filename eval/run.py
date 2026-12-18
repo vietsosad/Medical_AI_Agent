@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import subprocess
 import sys
 import time
@@ -226,6 +227,7 @@ def main(argv: list[str] | None = None) -> int:
         "ragas_llm_model": ragas_config.model,
         "ragas_embedding_model": ragas_config.embedding_model,
         "ragas_embedding_revision": ragas_config.embedding_revision,
+        "eval_environment": {"python": platform.python_version(), "platform": platform.system()},
     }
     evaluation_mode = "DETERMINISTIC_ONLY" if args.skip_ragas else "RAGAS"
     status = "COMPLETED"
@@ -239,6 +241,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.ragas_only:
+            # Re-scores an earlier run's observations: never a baseline itself.
+            metadata["run_scope"] = "RAGAS_ONLY"
             observations = _current_observations()
             metrics = compute_metrics(observations)
             ragas_results, ragas_errors = run_ragas(observations, ragas_config)
@@ -263,7 +267,10 @@ def main(argv: list[str] | None = None) -> int:
                 timeout_seconds=args.timeout_seconds,
             )
             client.healthcheck()
-            metadata["corpus_release"] = client.corpus_release()
+            readiness = client.readiness()
+            metadata["corpus_release"] = readiness.get("corpus_release")
+            metadata["agent_fingerprint"] = readiness.get("agent_fingerprint")
+            metadata["run_scope"] = "SINGLE_CASE" if args.case_id else "SMOKE_ONLY" if args.smoke_only else "FULL"
             metadata["case_count"] = len(execution) + (0 if args.smoke_only or args.case_id else len(remaining))
             metadata["smoke_case_count"] = sum(case.smoke for case in execution)
             observations = _run_cases(execution, client, identity, session_ids, profile_ids)

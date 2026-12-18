@@ -25,6 +25,8 @@ from src.services.schema_migrations import (
     applied_versions,
     apply_migrations,
 )
+from src.simple_agent.fingerprint import FINGERPRINT_KEYS
+from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
 
 
 @pytest_asyncio.fixture
@@ -140,3 +142,21 @@ async def test_readiness_requires_a_released_corpus_when_the_flow_is_enabled(pro
     assert response.status_code == 503
     corpus = next(check for check in response.json()["checks"] if check["name"] == "simple_agent_corpus")
     assert corpus == {"name": "simple_agent_corpus", "status": "fail", "detail": "runtime not configured"}
+
+
+@pytest.mark.asyncio
+async def test_readiness_reports_the_agent_build_it_serves(probe, engine, monkeypatch) -> None:
+    await _create_tables(engine)
+    async with engine.begin() as conn:
+        await apply_migrations(conn, "sqlite")
+    release = load_corpus_from_sql_bundle().release
+    monkeypatch.setattr(routes_ops, "get_settings", lambda: SimpleNamespace(app_env="test", simple_agent_enabled=True))
+    monkeypatch.setattr(routes_ops, "peek_simple_agent_runtime", lambda: SimpleNamespace(corpus_release=release))
+
+    response = await probe.get("/health/ready")
+
+    assert response.status_code == 200
+    fingerprint = response.json()["agent_fingerprint"]
+    assert set(fingerprint) == set(FINGERPRINT_KEYS)
+    assert fingerprint["index"] == release.release_id
+    assert all(len(fingerprint[key]) == 64 for key in FINGERPRINT_KEYS if key.endswith("_sha256"))

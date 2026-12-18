@@ -61,6 +61,7 @@ from .resource_estimate import estimate_resource_count
 from .session import Session
 from .tools import AgentToolbox
 from .emergency_screen import screen_patient_message
+from .fingerprint import EMBEDDING_MODEL
 from .tracing import (
     finish_trace_span,
     trace_span,
@@ -492,7 +493,7 @@ class SimpleTriageAgent:
         if self._embedder:
             return np.asarray(self._embedder(text), dtype=np.float32)
         logger.debug("EMBED call | text=%r", text)
-        model_name = "text-embedding-3-small"
+        model_name = EMBEDDING_MODEL
         with trace_span(
             "simple_agent.embedding",
             run_type="embedding",

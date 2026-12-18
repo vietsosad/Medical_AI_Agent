@@ -141,6 +141,10 @@ def write_snapshot(
         f"- Git commit: `{metadata.get('git_sha') or 'unknown'}`",
         f"- Dataset: `{metadata.get('cases_path')}` sha256 `{metadata.get('dataset_sha256') or 'unknown'}`",
         f"- Corpus release: `{(metadata.get('corpus_release') or {}).get('release_id', 'unknown')}`",
+        f"- Run scope: `{metadata.get('run_scope') or 'unknown'}`",
+        f"- Agent build: policy `{(metadata.get('agent_fingerprint') or {}).get('policy_version', 'unknown')}`, "
+        f"model `{(metadata.get('agent_fingerprint') or {}).get('model', 'unknown')}`, "
+        f"prompts `{((metadata.get('agent_fingerprint') or {}).get('prompt_sha256') or 'unknown')[:12]}`",
         f"- Publishable as a baseline: **{'yes' if not issues else 'no'}**",
         *[f"  - {issue}" for issue in issues],
         "",

@@ -32,6 +32,7 @@ COMPLETE_METADATA = {
     "dataset_sha256": "f" * 64,
     "case_count": 30,
     "corpus_release": {"release_id": "simple-corpus-73db27645967", "checksum": "7" * 64},
+    "run_scope": "FULL",
     "status": "COMPLETED",
     "written_at": "2026-12-05T00:00:00+00:00",
 }
@@ -141,19 +142,16 @@ def test_a_case_that_must_not_conclude_reports_any_decision_citation() -> None:
 # -- Provenance: a missing denominator blocks publication --------------------
 
 
-@open_finding("provenance with metrics=None")
 def test_a_run_without_its_metrics_file_is_not_publishable() -> None:
     assert any("metrics" in issue for issue in provenance_issues(COMPLETE_METADATA, None))
 
 
-@open_finding("provenance with metrics=None")
 def test_a_results_directory_without_metrics_is_not_publishable(tmp_path: Path) -> None:
     (tmp_path / "current_run_metadata.json").write_text(json.dumps(COMPLETE_METADATA), encoding="utf-8")
 
     assert check_results_dir(tmp_path)
 
 
-@open_finding("provenance without a case-count check")
 def test_a_run_that_scored_fewer_cases_than_it_declared_is_not_publishable() -> None:
     issues = provenance_issues(COMPLETE_METADATA, {"total_cases": 29, "classified_cases": 29})
 
