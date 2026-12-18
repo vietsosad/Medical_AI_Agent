@@ -23,11 +23,12 @@ from importlib import metadata as importlib_metadata
 from types import ModuleType
 from typing import Any
 
-from . import decision, emergency_screen, output_guard, prompts, skills
+from . import decision, emergency_screen, output_guard, prompts, proof, skills
 
 #: Bump with any intended change to the deterministic decision rules. The
 #: source hash next to it still changes when an edit forgets the bump.
-DECISION_POLICY_VERSION = "2026-12-17.p0"
+# 2026-12-18: a proposal whose proof fails the independent check is withheld (proof.py).
+DECISION_POLICY_VERSION = "2026-12-18.p0"
 #: The embedding model the corpus index was built with and queries use.
 EMBEDDING_MODEL = "text-embedding-3-small"
 DEFAULT_UNDERSTANDING_MODEL = "gpt-4.1-mini"
@@ -42,7 +43,7 @@ FINGERPRINT_KEYS = (
     "index",
     "environment_sha256",
 )
-_POLICY_MODULES: tuple[ModuleType, ...] = (decision, emergency_screen, output_guard)
+_POLICY_MODULES: tuple[ModuleType, ...] = (decision, emergency_screen, output_guard, proof)
 _ENVIRONMENT_PACKAGES = ("deepagents", "langgraph", "langchain-openai", "openai", "numpy", "fastapi", "sqlmodel")
 
 

@@ -29,6 +29,14 @@ One case, one proposal or none (plan P0-06, 17/12/2026):
 An open alert is stated in the situation of every kind (the "open flags" of
 plan §7.1); the alert's wording says what the screen detected, never an ESI.
 
+A concluded case's handoff is built once, when the case concludes, from the
+release it concluded against, and stored with its proof
+(``src/services/simple_decision_record.py``, plan P0-07). ``with_alert`` adds
+the live alert to that stored handoff exactly as ``build_simple_agent_sbar``
+adds it to a fresh one. A case concluded before records existed has nothing to
+read back: ``legacy_sbar`` names its stored level as unverified and cites
+nothing, rather than rebuilding grounds from today's corpus (plan T16).
+
 The assessment never copies the chat's closing message, and the
 recommendation says who does what without promising a time. Every clinical
 statement comes from the reported facts or a proven criterion; nothing here
@@ -46,14 +54,13 @@ from .corpus import Corpus
 from .decision import (
     MODEL_ESTIMATE,
     RESOURCE_COUNT_FACT_ID,
-    atom_status,
     awaiting_clinician_count,
     decision_facts,
-    describe_satisfied_branch,
     estimated_fact_ids,
     is_clinician_only,
     reported_facts,
 )
+from .proof import ProvenCriterion, proven_evidence
 from .session import Session
 
 __all__ = [
@@ -64,6 +71,10 @@ __all__ = [
     "UNVERIFIED_PROPOSAL",
     "CaseAlert",
     "build_simple_agent_sbar",
+    "conclusion_sbar",
+    "legacy_sbar",
+    "vietnam_clock",
+    "with_alert",
 ]
 
 SBAR_VERSION = 2
@@ -123,30 +134,16 @@ def _subject_for_staff(session: Session) -> str:
     return f"{label or 'người thân của người dùng'} (người dùng khai hộ)"
 
 
-def _proven_citations(corpus: Corpus, session: Session, level: int) -> list[dict[str, Any]]:
-    """The criteria proving ``level``: satisfied, at that level, nothing else."""
-    facts = decision_facts(session, corpus)
-    estimated = estimated_fact_ids(session)
-    citations: list[dict[str, Any]] = []
-    for atom_id in dict.fromkeys(session.seen_atom_ids):
-        atom = corpus.atom_by_id.get(atom_id)
-        if atom is None or (atom.get("decision_effect") or {}).get("candidate_esi") != level:
-            continue
-        contradicted, unmet = atom_status(atom, facts)
-        if contradicted or unmet:
-            continue
-        citations.append(
-            {
-                "atom_id": atom_id,
-                "decision_point": atom.get("decision_point"),
-                "criteria_text": (atom.get("retrieval") or {}).get("text"),
-                "source_document_id": atom.get("source_document_id"),
-                "authority_scope": atom.get("authority_scope"),
-                "status": "SATISFIED",
-                "satisfied_requirements": describe_satisfied_branch(atom, facts, corpus, estimated=estimated),
-            }
-        )
-    return citations
+def _citation(criterion: ProvenCriterion) -> dict[str, Any]:
+    return {
+        "atom_id": criterion.atom_id,
+        "decision_point": criterion.decision_point,
+        "criteria_text": criterion.criteria_text,
+        "source_document_id": criterion.source_document_id,
+        "authority_scope": criterion.authority_scope,
+        "status": "SATISFIED",
+        "satisfied_requirements": [condition.model_dump(mode="json") for condition in criterion.conditions],
+    }
 
 
 def _condition_text(requirement: dict[str, Any]) -> str:
@@ -179,19 +176,20 @@ def _pending_verification(
     return list(dict.fromkeys(items))
 
 
-def _clock(moment: datetime) -> str:
+def vietnam_clock(moment: datetime) -> str:
+    """A stored (naive UTC) moment as a handoff reads it in Vietnam."""
     local = moment + _VIETNAM_UTC_OFFSET
     return f"{local:%H} giờ {local:%M} ngày {local:%d/%m/%Y}"
 
 
 def _alert_sentence(alert: CaseAlert) -> str:
     seen = (
-        f"nhân viên y tế đã xác nhận thấy cảnh báo lúc {_clock(alert.seen_at)}"
+        f"nhân viên y tế đã xác nhận thấy cảnh báo lúc {vietnam_clock(alert.seen_at)}"
         if alert.seen_at is not None
         else "chưa có xác nhận tiếp nhận"
     )
     return (
-        f"Đã phát cảnh báo khẩn lúc {_clock(alert.raised_at)}: sàng lọc tự động phát hiện "
+        f"Đã phát cảnh báo khẩn lúc {vietnam_clock(alert.raised_at)}: sàng lọc tự động phát hiện "
         f"“{alert.label}” trong lời người dùng; {seen}."
     )
 
@@ -241,7 +239,13 @@ def _background(corpus: Corpus, session: Session) -> str:
 
 
 def _assessment(
-    corpus: Corpus, kind: str, level: int | None, citations: list[dict[str, Any]], awaiting: list[str]
+    corpus: Corpus,
+    kind: str,
+    level: int | None,
+    citations: list[dict[str, Any]],
+    awaiting: list[str],
+    *,
+    legacy: bool = False,
 ) -> str:
     if kind == PROPOSAL:
         # Several criteria can share a condition: each is stated once.
@@ -257,16 +261,19 @@ def _assessment(
             f"Căn cứ là tiêu chí phác đồ được chứng minh bởi: {grounds}. "
             "Đánh giá chỉ dựa trên lời kể qua ứng dụng, chưa có số đo hay thăm khám tại cơ sở."
         )
+    if kind == UNVERIFIED_PROPOSAL and legacy:
+        return (
+            f"Phiên đã ghi mức ESI {level} khi kết thúc, trước khi hệ thống lưu bản ghi căn cứ của từng ca. Căn cứ "
+            "của mức này chưa được xác minh và không được dựng lại bằng kho tiêu chí hiện tại. Không dùng mức này "
+            "như một đề xuất đã có căn cứ."
+        )
     if kind == UNVERIFIED_PROPOSAL:
         return (
             f"Phiên đã ghi mức ESI {level} khi kết thúc, nhưng dữ liệu của ca không còn chỉ ra tiêu chí nào chứng minh "
             "mức này theo quy tắc hiện hành. Không dùng mức này như một đề xuất đã có căn cứ."
         )
     if kind == ALERT_HANDOFF:
-        return (
-            "Cảnh báo dựa trên mô tả hiện tại của người dùng, do bộ sàng lọc tự động phát hiện; đây không phải "
-            "một mức ESI. Chưa xác lập mức ESI: trợ lý AI dừng phỏng vấn khi cảnh báo được bật."
-        )
+        return _ALERT_ASSESSMENT
     note = "Chưa xác lập mức ESI: thông tin đã khai chưa chứng minh đầy đủ tiêu chí nào của phác đồ."
     if awaiting:
         # No level and no numeral: an intake note must not read as a proposal.
@@ -275,6 +282,12 @@ def _assessment(
             f"“{_fact_name(corpus, RESOURCE_COUNT_FACT_ID)}”, trường chỉ nhân viên y tế xác định."
         )
     return note
+
+
+_ALERT_ASSESSMENT = (
+    "Cảnh báo dựa trên mô tả hiện tại của người dùng, do bộ sàng lọc tự động phát hiện; đây không phải "
+    "một mức ESI. Chưa xác lập mức ESI: trợ lý AI dừng phỏng vấn khi cảnh báo được bật."
+)
 
 
 def _recommendation(kind: str, level: int | None, pending: list[str], alert: CaseAlert | None) -> str:
@@ -295,23 +308,19 @@ def _recommendation(kind: str, level: int | None, pending: list[str], alert: Cas
     return f"Đề nghị điều dưỡng tiếp nhận ca và xác lập mức ưu tiên theo quy trình của cơ sở.{to_verify}"
 
 
-def build_simple_agent_sbar(
-    *, corpus: Corpus, session: Session, matched_esi_levels: list[int], alert: CaseAlert | None = None
+def _handoff(
+    corpus: Corpus, session: Session, matched_esi_levels: list[int], *, legacy: bool = False
 ) -> dict[str, Any]:
-    """Assemble the nurse handoff for a case from its persisted state.
+    """The handoff of the case's conclusion, before any alert is added.
 
-    ``matched_esi_levels`` is the case's stored proposal: one level, or an
-    older row's several, of which the most urgent is the proposal -- the same
-    reading as the nurse queue (``esi_from_matched_levels``). ``alert`` is the
-    case's current emergency alert, if it was flagged: without a proven
-    proposal the handoff is then the alert handoff (Mẫu A).
+    ``legacy``: the case concluded before its grounds were recorded. Nothing is
+    cited from the loaded corpus; a stored level is named as unverified.
     """
     stored_level = min(matched_esi_levels) if matched_esi_levels else None
-    citations = _proven_citations(corpus, session, stored_level) if stored_level is not None else []
+    evidence = proven_evidence(corpus, session, stored_level) if stored_level is not None and not legacy else []
+    citations = [_citation(criterion) for criterion in evidence]
     if citations:
         kind = PROPOSAL
-    elif alert is not None:
-        kind = ALERT_HANDOFF
     elif stored_level is None:
         kind = INTAKE
     else:
@@ -323,19 +332,67 @@ def build_simple_agent_sbar(
         "sbar_version": SBAR_VERSION,
         "kind": kind,
         "proposed_esi": stored_level if kind == PROPOSAL else None,
-        "situation": _situation(corpus, session, alert),
+        "situation": _situation(corpus, session, None),
         "background": _background(corpus, session),
-        "assessment": _assessment(corpus, kind, stored_level, citations, awaiting),
-        "recommendation": _recommendation(kind, stored_level, pending, alert),
+        "assessment": _assessment(corpus, kind, stored_level, citations, awaiting, legacy=legacy),
+        "recommendation": _recommendation(kind, stored_level, pending, None),
         "citations": citations,
         "pending_verification": pending,
-        "open_alert": (
-            {
-                "label": alert.label,
-                "raised_at": alert.raised_at.isoformat(),
-                "seen_at": alert.seen_at.isoformat() if alert.seen_at is not None else None,
-            }
-            if alert is not None
-            else None
-        ),
+        "open_alert": None,
     }
+
+
+def with_alert(handoff: dict[str, Any], alert: CaseAlert | None) -> dict[str, Any]:
+    """``handoff`` with the case's current alert, if it has one.
+
+    The alert is live state (who has seen it changes), so it is never part of
+    a stored handoff: it is added on every read, the same way for a stored
+    and a fresh one. The situation states it; without a proven proposal the
+    handoff becomes the alert handoff (Mẫu A).
+    """
+    result = dict(handoff)
+    if alert is None:
+        return result
+    result["situation"] = f"{handoff['situation']} {_alert_sentence(alert)}"
+    result["open_alert"] = {
+        "label": alert.label,
+        "raised_at": alert.raised_at.isoformat(),
+        "seen_at": alert.seen_at.isoformat() if alert.seen_at is not None else None,
+    }
+    if handoff["kind"] != PROPOSAL:
+        result.update(
+            kind=ALERT_HANDOFF,
+            proposed_esi=None,
+            citations=[],
+            assessment=_ALERT_ASSESSMENT,
+            recommendation=_recommendation(ALERT_HANDOFF, None, list(handoff["pending_verification"]), alert),
+        )
+    return result
+
+
+def conclusion_sbar(*, corpus: Corpus, session: Session, matched_esi_levels: list[int]) -> dict[str, Any]:
+    """The handoff to store when a case concludes, against the release it concluded on."""
+    return _handoff(corpus, session, matched_esi_levels)
+
+
+def legacy_sbar(
+    *, corpus: Corpus, session: Session, matched_esi_levels: list[int], alert: CaseAlert | None = None
+) -> dict[str, Any]:
+    """The handoff of a case concluded before its grounds were recorded (plan T16)."""
+    return with_alert(_handoff(corpus, session, matched_esi_levels, legacy=True), alert)
+
+
+def build_simple_agent_sbar(
+    *, corpus: Corpus, session: Session, matched_esi_levels: list[int], alert: CaseAlert | None = None
+) -> dict[str, Any]:
+    """Assemble the nurse handoff for a case from its persisted state.
+
+    ``matched_esi_levels`` is the case's stored proposal: one level, or an
+    older row's several, of which the most urgent is the proposal -- the same
+    reading as the nurse queue (``esi_from_matched_levels``). ``alert`` is the
+    case's current emergency alert, if it was flagged: without a proven
+    proposal the handoff is then the alert handoff (Mẫu A).
+
+    For a case still in progress; a concluded case is read from its record.
+    """
+    return with_alert(_handoff(corpus, session, matched_esi_levels), alert)
