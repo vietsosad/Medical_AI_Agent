@@ -39,6 +39,7 @@ from sqlalchemy import and_, or_
 
 from src.models.db_models import SimpleAgentChatSession, SimpleAgentNurseReview
 from src.simple_agent.emergency_screen import EmergencySignal
+from src.simple_agent.sbar import CaseAlert
 
 _HANDED_OFF = "HANDED_OFF"
 
@@ -86,6 +87,17 @@ def seen_at(chat: SimpleAgentChatSession, review: SimpleAgentNurseReview | None)
             if moment is not None and moment >= raised
         ]
     return min((moment for moment in moments if moment is not None), default=None)
+
+
+def case_alert(chat: SimpleAgentChatSession, review: SimpleAgentNurseReview | None) -> CaseAlert | None:
+    """The case's current alert as the SBAR states it; ``None`` if the case was never flagged."""
+    if not chat.attention_required or chat.attention_raised_at is None:
+        return None
+    return CaseAlert(
+        label=chat.attention_reason or "dấu hiệu nguy kịch",
+        raised_at=chat.attention_raised_at,
+        seen_at=seen_at(chat, review),
+    )
 
 
 def is_overdue(

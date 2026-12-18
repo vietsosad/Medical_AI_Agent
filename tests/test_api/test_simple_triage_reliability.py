@@ -693,6 +693,24 @@ async def test_a_flagged_message_to_staff_on_a_claimed_case_waits_for_its_own_ac
 
 
 @pytest.mark.asyncio
+async def test_the_handoff_of_a_flagged_case_is_the_alert_handoff(client, runtime) -> None:
+    session_id = (await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "handoff-1-0001"))).json()[
+        "session_id"
+    ]
+
+    before = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["sbar"]
+    await _acknowledge(client, session_id)
+    after = (await client.get(f"/api/v1/nurse-simple/cases/{session_id}")).json()["sbar"]
+
+    # Plan §7.2 Mẫu A: an urgent handoff, no proposal, receipt stated truthfully.
+    assert (before["kind"], before["proposed_esi"], before["citations"]) == ("ALERT_HANDOFF", None, [])
+    assert "chưa có xác nhận tiếp nhận" in before["situation"]
+    assert before["recommendation"].startswith("Đề nghị điều dưỡng trực xác nhận đã nhận cảnh báo ngay")
+    assert "đã xác nhận thấy cảnh báo" in after["situation"]
+    assert after["open_alert"]["seen_at"] is not None
+
+
+@pytest.mark.asyncio
 async def test_a_flag_raised_before_alerts_had_ids_is_acknowledged_without_one(client, runtime, maker) -> None:
     session_id = (await client.post("/api/v1/simple-triage/start", json=_start("con tôi ngất xỉu", "legacy-flag-0001"))).json()[
         "session_id"

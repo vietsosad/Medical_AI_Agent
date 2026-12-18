@@ -68,7 +68,7 @@ from src.models.db_models import (
     get_utc_now,
 )
 from src.services.sbar_pdf import SbarPdfData, build_sbar_pdf
-from src.services.simple_alert_lifecycle import RecordedSignal, record_signal, seen_at
+from src.services.simple_alert_lifecycle import RecordedSignal, case_alert, record_signal, seen_at
 from src.services.simple_nurse_dashboard import esi_from_matched_levels
 from src.simple_agent.case_events import (
     AI_PROPOSAL_RECORDED,
@@ -1166,6 +1166,7 @@ async def get_simple_triage_session(
                 corpus=runtime.corpus,
                 session=engine_session,
                 matched_esi_levels=chat_session.matched_esi_levels,
+                alert=case_alert(chat_session, await _review_row(session_id, session)),
             )
 
     review_info = (await _review_info_by_session(session, [session_id])).get(session_id)
@@ -1272,6 +1273,7 @@ async def export_simple_triage_pdf(
         corpus=runtime.corpus,
         session=engine_session,
         matched_esi_levels=chat_session.matched_esi_levels,
+        alert=case_alert(chat_session, await _review_row(session_id, session)),
     )
 
     profile = None

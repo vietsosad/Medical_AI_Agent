@@ -20,6 +20,14 @@ One case, one proposal or none (plan P0-06, 17/12/2026):
   proving it can be shown from the case's data today (a case saved under an
   older rule). The level is named as stored and unverified, nothing is cited,
   and the nurse assesses afresh.
+- ``ALERT_HANDOFF`` (plan §7.2, Mẫu A): the emergency screen flagged the case
+  and there is no proven proposal -- under ADR-0002 the AI interview stops at
+  the flag. A structured urgent handoff, not a proposal: the alert and
+  whether anyone has confirmed seeing it, no level, no citation, and one
+  action for the nurse on duty.
+
+An open alert is stated in the situation of every kind (the "open flags" of
+plan §7.1); the alert's wording says what the screen detected, never an ESI.
 
 The assessment never copies the chat's closing message, and the
 recommendation says who does what without promising a time. Every clinical
@@ -29,6 +37,8 @@ names a diagnosis.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 from .answer_hints import concept_display_label
@@ -46,12 +56,38 @@ from .decision import (
 )
 from .session import Session
 
-__all__ = ["INTAKE", "PROPOSAL", "SBAR_VERSION", "UNVERIFIED_PROPOSAL", "build_simple_agent_sbar"]
+__all__ = [
+    "ALERT_HANDOFF",
+    "INTAKE",
+    "PROPOSAL",
+    "SBAR_VERSION",
+    "UNVERIFIED_PROPOSAL",
+    "CaseAlert",
+    "build_simple_agent_sbar",
+]
 
 SBAR_VERSION = 2
 PROPOSAL = "PROPOSAL"
 INTAKE = "INTAKE"
 UNVERIFIED_PROPOSAL = "UNVERIFIED_PROPOSAL"
+ALERT_HANDOFF = "ALERT_HANDOFF"
+
+# Stored moments are naive UTC (get_utc_now); a handoff is read in Vietnam.
+_VIETNAM_UTC_OFFSET = timedelta(hours=7)
+
+
+@dataclass(frozen=True)
+class CaseAlert:
+    """The case's current emergency alert, as a handoff states it.
+
+    ``label`` is what the screen detected (``attention_reason``); ``seen_at``
+    is when a human first saw THIS alert (see
+    ``src/services/simple_alert_lifecycle.py``), ``None`` while nobody has.
+    """
+
+    label: str
+    raised_at: datetime
+    seen_at: datetime | None = None
 
 _OPERATOR_SYMBOLS = {"EQ": "=", "NEQ": "≠", "GT": ">", "GTE": "≥", "LT": "<", "LTE": "≤"}
 # The answers whose Vietnamese wording is unambiguous (see answer_hints); any
@@ -143,14 +179,32 @@ def _pending_verification(
     return list(dict.fromkeys(items))
 
 
-def _situation(corpus: Corpus, session: Session) -> str:
+def _clock(moment: datetime) -> str:
+    local = moment + _VIETNAM_UTC_OFFSET
+    return f"{local:%H} giờ {local:%M} ngày {local:%d/%m/%Y}"
+
+
+def _alert_sentence(alert: CaseAlert) -> str:
+    seen = (
+        f"nhân viên y tế đã xác nhận thấy cảnh báo lúc {_clock(alert.seen_at)}"
+        if alert.seen_at is not None
+        else "chưa có xác nhận tiếp nhận"
+    )
+    return (
+        f"Đã phát cảnh báo khẩn lúc {_clock(alert.raised_at)}: sàng lọc tự động phát hiện "
+        f"“{alert.label}” trong lời người dùng; {seen}."
+    )
+
+
+def _situation(corpus: Corpus, session: Session, alert: CaseAlert | None) -> str:
     problems = [
         label
         for concept_id in dict.fromkeys(session.concept_order or sorted(session.concepts))
         if concept_id in session.concepts and (label := concept_display_label(corpus, concept_id))
     ]
     stated = f"Vấn đề người dùng nêu: {', '.join(problems)}." if problems else "Chưa xác định được vấn đề cụ thể."
-    return f"Người được đánh giá: {_subject_for_staff(session)}. {stated}"
+    situation = f"Người được đánh giá: {_subject_for_staff(session)}. {stated}"
+    return f"{situation} {_alert_sentence(alert)}" if alert is not None else situation
 
 
 def _background(corpus: Corpus, session: Session) -> str:
@@ -208,6 +262,11 @@ def _assessment(
             f"Phiên đã ghi mức ESI {level} khi kết thúc, nhưng dữ liệu của ca không còn chỉ ra tiêu chí nào chứng minh "
             "mức này theo quy tắc hiện hành. Không dùng mức này như một đề xuất đã có căn cứ."
         )
+    if kind == ALERT_HANDOFF:
+        return (
+            "Cảnh báo dựa trên mô tả hiện tại của người dùng, do bộ sàng lọc tự động phát hiện; đây không phải "
+            "một mức ESI. Chưa xác lập mức ESI: trợ lý AI dừng phỏng vấn khi cảnh báo được bật."
+        )
     note = "Chưa xác lập mức ESI: thông tin đã khai chưa chứng minh đầy đủ tiêu chí nào của phác đồ."
     if awaiting:
         # No level and no numeral: an intake note must not read as a proposal.
@@ -218,8 +277,15 @@ def _assessment(
     return note
 
 
-def _recommendation(kind: str, level: int | None, pending: list[str]) -> str:
+def _recommendation(kind: str, level: int | None, pending: list[str], alert: CaseAlert | None) -> str:
     to_verify = f" Cần xác minh: {'; '.join(pending)}." if pending else ""
+    if kind == ALERT_HANDOFF:
+        first = (
+            "Đề nghị điều dưỡng trực xác nhận đã nhận cảnh báo ngay và đánh giá theo quy trình khẩn của cơ sở."
+            if alert is None or alert.seen_at is None
+            else "Đề nghị điều dưỡng phụ trách đánh giá ngay theo quy trình khẩn của cơ sở."
+        )
+        return f"{first} Ghi lại thời điểm liên hệ và kết quả tiếp nhận.{to_verify}"
     if kind == PROPOSAL and level in (1, 2):
         return f"Đề nghị điều dưỡng trực tiếp nhận ca ngay theo quy trình khẩn của cơ sở và chốt mức ưu tiên.{to_verify}"
     if kind == PROPOSAL:
@@ -229,19 +295,25 @@ def _recommendation(kind: str, level: int | None, pending: list[str]) -> str:
     return f"Đề nghị điều dưỡng tiếp nhận ca và xác lập mức ưu tiên theo quy trình của cơ sở.{to_verify}"
 
 
-def build_simple_agent_sbar(*, corpus: Corpus, session: Session, matched_esi_levels: list[int]) -> dict[str, Any]:
+def build_simple_agent_sbar(
+    *, corpus: Corpus, session: Session, matched_esi_levels: list[int], alert: CaseAlert | None = None
+) -> dict[str, Any]:
     """Assemble the nurse handoff for a case from its persisted state.
 
     ``matched_esi_levels`` is the case's stored proposal: one level, or an
     older row's several, of which the most urgent is the proposal -- the same
-    reading as the nurse queue (``esi_from_matched_levels``).
+    reading as the nurse queue (``esi_from_matched_levels``). ``alert`` is the
+    case's current emergency alert, if it was flagged: without a proven
+    proposal the handoff is then the alert handoff (Mẫu A).
     """
     stored_level = min(matched_esi_levels) if matched_esi_levels else None
     citations = _proven_citations(corpus, session, stored_level) if stored_level is not None else []
-    if stored_level is None:
-        kind = INTAKE
-    elif citations:
+    if citations:
         kind = PROPOSAL
+    elif alert is not None:
+        kind = ALERT_HANDOFF
+    elif stored_level is None:
+        kind = INTAKE
     else:
         kind = UNVERIFIED_PROPOSAL
     seen_atoms = [corpus.atom_by_id[atom_id] for atom_id in session.seen_atom_ids if atom_id in corpus.atom_by_id]
@@ -251,10 +323,19 @@ def build_simple_agent_sbar(*, corpus: Corpus, session: Session, matched_esi_lev
         "sbar_version": SBAR_VERSION,
         "kind": kind,
         "proposed_esi": stored_level if kind == PROPOSAL else None,
-        "situation": _situation(corpus, session),
+        "situation": _situation(corpus, session, alert),
         "background": _background(corpus, session),
         "assessment": _assessment(corpus, kind, stored_level, citations, awaiting),
-        "recommendation": _recommendation(kind, stored_level, pending),
+        "recommendation": _recommendation(kind, stored_level, pending, alert),
         "citations": citations,
         "pending_verification": pending,
+        "open_alert": (
+            {
+                "label": alert.label,
+                "raised_at": alert.raised_at.isoformat(),
+                "seen_at": alert.seen_at.isoformat() if alert.seen_at is not None else None,
+            }
+            if alert is not None
+            else None
+        ),
     }

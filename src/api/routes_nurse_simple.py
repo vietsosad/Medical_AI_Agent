@@ -47,7 +47,7 @@ from src.models.db_models import (
     User,
     get_utc_now,
 )
-from src.services.simple_alert_lifecycle import acknowledged_at, is_overdue, unseen_alert_clauses
+from src.services.simple_alert_lifecycle import acknowledged_at, case_alert, is_overdue, unseen_alert_clauses
 from src.services.simple_nurse_dashboard import (
     DEFAULT_WINDOW_DAYS,
     REVIEWABLE_CLAUSE,
@@ -676,6 +676,7 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
             corpus=runtime.corpus,
             session=engine_session,
             matched_esi_levels=chat.matched_esi_levels,
+            alert=case_alert(chat, review),
         )
 
     return {
