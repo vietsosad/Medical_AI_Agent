@@ -192,7 +192,6 @@ def _release(atom_order: list[str], vectors: dict[str, list[float]] = VECTORS) -
     return release.checksum
 
 
-@open_finding("checksum over load order")
 def test_the_checksum_ignores_the_order_records_were_loaded_in() -> None:
     assert _release(["a", "b", "c"]) == _release(["c", "a", "b"])
 

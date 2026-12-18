@@ -49,6 +49,9 @@ class CorpusReleaseDTO(BaseModel):
     includes_non_clinical_criteria: bool
     counts: dict[str, int]
     excluded_atoms_by_scope: dict[str, int]
+    checksum_algorithm: str
+    legacy_release_id: str | None = None
+    legacy_checksum: str | None = None
 
 
 class AgentFingerprintDTO(BaseModel):

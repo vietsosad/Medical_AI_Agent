@@ -319,15 +319,27 @@ docker compose exec backend python -m src.services.schema_migrations apply
 
 ```bash
 curl -s http://127.0.0.1:8000/health/ready | python -m json.tool
-# "corpus_release": {"release_id": "simple-corpus-73db27645967", ...}
+# "corpus_release": {"release_id": "simple-corpus-81fab0d75ee0",
+#                    "checksum_algorithm": "simple-corpus-checksum/v2",
+#                    "legacy_release_id": "simple-corpus-73db27645967", ...}
+# "agent_fingerprint": {"policy_version": ..., "prompt_sha256": ..., "index": ...}
 # bundle hiện tại: 1711 tiêu chí CLINICAL_AUTHORITY, loại 57 MOCK_SIMULATION_ONLY
 ```
+
+Từ 17/12/2026 checksum dùng thuật toán v2: băm từng cặp `(id, vector)` theo
+thứ tự ID nên cùng một bản dữ liệu đọc ra theo thứ tự dòng khác vẫn cùng vân
+tay. `legacy_release_id` là vân tay v1 của chính bản đó: ca cũ đóng dấu
+`simple-corpus-73db27645967` vẫn được nhận là cùng bản phát hành.
 
 **Số đánh giá** chỉ được trích khi qua cổng provenance:
 
 ```bash
 python -m eval.simple_runtime.provenance          # exit 0 = công bố được kèm mẫu số
 ```
+
+Cổng chặn khi: thiếu tệp chỉ số, số ca đã chấm khác số ca khai báo, phạm vi
+chạy không phải `FULL` (smoke, một ca hay chỉ chấm lại RAGAS), hoặc thiếu
+`agent_fingerprint` hay vân tay đó trỏ sang bản corpus khác.
 
 Snapshot `eval/results` hiện tại (2026-09-01) **không qua**, xem
 [eval/results/README.md](eval/results/README.md). Cần chạy lại baseline.
