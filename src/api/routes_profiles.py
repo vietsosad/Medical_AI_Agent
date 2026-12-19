@@ -13,7 +13,7 @@ from sqlmodel import select
 
 from src.api.dependencies import PatientUserDep, SessionDep
 from src.models.auth_schemas import StandardMessageResponseDTO
-from src.models.db_models import EHRProfile
+from src.models.db_models import EHRProfile, get_utc_now
 from src.models.profile_schemas import (
     AllergyDTO,
     CreateProfileRequestDTO,
@@ -252,6 +252,7 @@ async def update_profile_detail(
     update_data = payload.model_dump(exclude_unset=True)
     for field_name, val in update_data.items():
         setattr(profile, field_name, val)
+    profile.updated_at = get_utc_now()
 
     session.add(profile)
     await session.commit()
@@ -347,6 +348,7 @@ async def update_profile_ehr_lite(
     profile.chronic_conditions = payload.chronic_conditions
     profile.allergies = [a.model_dump() for a in payload.allergies]
     profile.daily_medications = [m.model_dump() for m in payload.current_medications]
+    profile.updated_at = get_utc_now()
 
     session.add(profile)
     await session.commit()

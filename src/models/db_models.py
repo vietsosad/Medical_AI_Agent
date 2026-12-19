@@ -742,6 +742,8 @@ class SimpleAgentSessionRecord(SQLModel, table=True):
     # atom_relevance_score/retrieval_query above.
     card_gender: str | None = Field(default=None)
     card_relationship: str | None = Field(default=None)
+    # The decision and content revision only. Resolve clinical values afresh on each turn.
+    profile_review: dict[str, str] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
     last_question: str | None = Field(default=None)
     stale_question_streak: int = Field(default=0)
