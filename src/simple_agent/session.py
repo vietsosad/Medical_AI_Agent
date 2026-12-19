@@ -29,6 +29,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .profile_context import ProfileContext
+
 
 @dataclass
 class Session:
@@ -115,7 +117,7 @@ class Session:
     # currently being asked about.
     history: list[tuple[str, str]] = field(default_factory=list)
 
-    # Set once, at session creation, from the EHR profile card the patient
+    # Refreshed on each non-emergency turn from the EHR profile card the patient
     # picked to open this conversation (see routes_simple_triage.py's /start
     # -- None for an anonymous/unlinked session). Deliberately NOT part of
     # _snapshot_active_subject/switch_subject: this describes the *card*
@@ -132,6 +134,15 @@ class Session:
     # male relative asked about on his behalf).
     card_gender: str | None = None
     card_relationship: str | None = None
+    # Rehydrate only after owner and revision checks. Never serialize the
+    # medical values into tool history, fact storage or parked subjects.
+    reviewed_profile: ProfileContext | None = field(default=None, repr=False)
+
+    @property
+    def active_profile(self) -> ProfileContext | None:
+        # SELF denotes the selected person, including a dependent's own
+        # card. A relation label alone cannot identify a different speaker.
+        return self.reviewed_profile if self.subject_type == "SELF" else None
 
     # Reset at the start of every process_turn call; lets the orchestrator
     # report what changed *this* turn without the toolbox returning a parallel

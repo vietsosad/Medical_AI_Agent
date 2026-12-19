@@ -188,7 +188,13 @@ export interface SimpleTriageMessageRowDTO {
   created_at: string;
 }
 
+export interface ProfileChoice {
+  revision: string;
+  action: "CONFIRM" | "SKIP";
+}
+
 export interface SimpleTriageSessionDetailDTO extends SimpleTriageSessionSummaryDTO {
+  profile_review_action?: ProfileChoice["action"] | null;
   messages: SimpleTriageMessageRowDTO[];
   // Patient-facing SBAR (see src/simple_agent/sbar.py's build_simple_agent_sbar),
   // computed at read-time only once the session is COMPLETED -- null before

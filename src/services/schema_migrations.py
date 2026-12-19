@@ -234,6 +234,10 @@ async def _m0006_decision_records(conn: AsyncConnection, dialect: str) -> None:
     )
 
 
+async def _m0007_profile_review(conn: AsyncConnection, dialect: str) -> None:
+    await add_columns(conn, dialect, "simple_agent_sessions", (("profile_review", "JSON"),))
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration("0001", "baseline additive columns (pre-versioning boot ALTERs)", _m0001_baseline_additive_columns),
     Migration("0002", "pilot reliability: idempotency, corpus provenance, alert ack", _m0002_pilot_reliability),
@@ -241,6 +245,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration("0004", "resource count hypothesis kept apart from patient facts", _m0004_resource_count_hypothesis),
     Migration("0005", "an id per emergency alert, named by its acknowledgement", _m0005_alert_ids),
     Migration("0006", "append-only record of each verified conclusion", _m0006_decision_records),
+    Migration("0007", "session-scoped review of the selected EHR revision", _m0007_profile_review),
 )
 SCHEMA_HEAD: str = MIGRATIONS[-1].version
 

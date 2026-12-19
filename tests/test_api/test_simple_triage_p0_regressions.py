@@ -30,6 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -41,9 +42,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 import src.api.routes_nurse_simple as routes_nurse_simple
 import src.api.routes_simple_triage as routes_simple_triage
+from src.agents.simple_agent_runtime import SimpleAgentRuntime
 from src.api.dependencies import get_current_nurse, get_current_patient
 from src.main import app
 from src.models.db_models import (
+    EHRProfile,
     SimpleAgentCaseEvent,
     SimpleAgentChatMessage,
     SimpleAgentChatSession,
@@ -52,6 +55,7 @@ from src.models.db_models import (
     User,
 )
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
+from src.simple_agent.agent import SimpleTriageAgent
 from src.simple_agent.outcome import status_for
 from src.simple_agent.session import Session
 from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
@@ -93,6 +97,8 @@ class FakeRuntime:
         self.corpus = load_corpus_from_sql_bundle()
         self.next_result: dict[str, Any] = _turn()
         self.exported = Session()
+        self.restored: Session | None = None
+        self.discarded: list[str] = []
         self.calls = 0
         # Run once while the model "answers": what staff do meanwhile (T15).
         self.during_turn: Callable[[], Awaitable[None]] | None = None
@@ -103,6 +109,11 @@ class FakeRuntime:
 
     async def process_turn(self, session_id: str, message: str, restore: Session | None = None) -> dict[str, Any]:
         self.calls += 1
+        self.restored = restore
+        if restore:
+            self.exported.reviewed_profile = restore.reviewed_profile
+            self.exported.card_gender = restore.card_gender
+            self.exported.card_relationship = restore.card_relationship
         if self.during_turn is not None:
             meanwhile, self.during_turn = self.during_turn, None
             await meanwhile()
@@ -115,7 +126,7 @@ class FakeRuntime:
         return True
 
     def discard_session(self, session_id: str) -> None:
-        return None
+        self.discarded.append(session_id)
 
 
 @pytest_asyncio.fixture
@@ -162,6 +173,168 @@ async def client(maker: async_sessionmaker[AsyncSession]) -> AsyncIterator[Async
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http_client:
         yield http_client
     app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def selected_card(maker):
+    async with maker() as db:
+        db.add_all([
+            EHRProfile(id="primary", user_id=PATIENT.id, is_primary=True, age=40, gender="MALE"),
+            EHRProfile(id="family", user_id=PATIENT.id, full_name="Bà An", relationship_type="PARENT",
+                       age=68, gender="FEMALE", height_cm=160, weight_kg=64, chronic_conditions=["Tăng huyết áp"],
+                       allergies=["Penicillin"], daily_medications=["Thuốc cũ"], phone_number="0900000000"),
+            EHRProfile(id="foreign", user_id=NURSE.id, full_name="Never disclose", age=50),
+        ])
+        await db.commit()
+    return {"message": "tôi bị đau họng", "profile_id": "family", "client_message_id": "first-message"}
+
+
+async def _review(client, url, body, *, changed=False, action="CONFIRM"):
+    response = await client.post(url, json=body)
+    assert response.status_code == 409, response.text
+    assert response.headers["cache-control"] == "no-store"
+    detail = response.json()["detail"]
+    assert detail["code"] == "PROFILE_REVIEW_REQUIRED" and detail["changed"] is changed
+    assert detail["name"] == "Bà An" and "0900000000" not in response.text
+    return detail["context"], {**body, "profile_review": {"revision": detail["revision"], "action": action}}
+
+
+async def _edit_ehr(client, *, dosage="10 mg"):
+    response = await client.put("/api/v1/profiles/family/ehr-lite", json={
+        "patient_id": "family", "age": 69, "height_cm": 160, "weight_kg": 60,
+        "chronic_conditions": ["Hen suyễn"], "allergies": [{"type": "FOOD", "name": "Lạc", "severity": "HIGH"}],
+        "current_medications": [{"name": "Thuốc mới", "dosage": dosage, "frequency": "Buổi sáng"}],
+    })
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_real_runtime_refreshes_the_question_writer_after_an_ehr_edit(client, runtime, selected_card, monkeypatch):
+    # Keep the patient route, session persistence, corpus, tools and decision
+    # engine real. Stub only the external model calls.
+    prompts = []
+
+    def understand(tools, message):
+        tools.search_clinical_concepts(message)
+        tools.record_concept(concept_id="concept:abdominal_pain", subject="SELF", status="ASSERTED")
+        tools.finish_turn(intent="TRIAGE")
+
+    def phrase(kind, context):
+        assert kind == "question"
+        prompts.append(context["profile_hints"])
+        return "Bạn mô tả thêm cơn đau được không?"
+
+    agent = SimpleTriageAgent(
+        corpus=runtime.corpus, embedder=lambda _: np.zeros(1536, dtype=np.float32),
+        understanding_fn=understand, phraser=phrase,
+    )
+    real_runtime = SimpleAgentRuntime(agent)
+    monkeypatch.setattr(routes_simple_triage, "get_simple_agent_runtime", lambda: real_runtime)
+    start = "/api/v1/simple-triage/start"
+    _, body = await _review(client, start, {**selected_card, "message": "Tôi đau bụng"})
+    sid = (await client.post(start, json=body)).json()["session_id"]
+    assert real_runtime.export_session(sid).reviewed_profile is None
+    await _edit_ehr(client)
+    chat = f"/api/v1/simple-triage/chat/{sid}"
+    _, next_body = await _review(client, chat, {"message": "Tôi còn đau bụng"}, changed=True)
+    assert len(prompts) == 1
+    assert (await client.post(chat, json=next_body)).status_code == 200
+    assert [prompt["age_years"] for prompt in prompts] == [68, 69]
+    assert [prompt["history_topics"] for prompt in prompts] == [["hypertension"], ["asthma_or_copd"]]
+    assert "Thuốc mới" not in str(prompts) and "Bà An" not in str(prompts)
+    assert real_runtime.export_session(sid).facts == {}
+
+
+@pytest.mark.asyncio
+async def test_review_is_bound_to_the_selected_card_and_rechecked_even_on_a_warm_worker(client, runtime, selected_card):
+    start = "/api/v1/simple-triage/start"
+    context, body = await _review(client, start, selected_card)
+    assert runtime.calls == 0 and context["bmi"] == 25 and context["age"] == 68
+    assert context["allergies"] == ["Penicillin"]
+    opened = (await client.post(start, json=body)).json()
+    sid = opened["session_id"]
+    assert "profile_review" not in opened["decision"]
+    assert runtime.restored.active_profile.age == 68 and runtime.restored.card_relationship == "PARENT"
+    assert runtime.restored.facts == {}
+    chat = f"/api/v1/simple-triage/chat/{sid}"
+    assert (await client.post(chat, json={"message": "Từ hôm qua"})).status_code == 200
+    assert runtime.restored.active_profile.age == 68
+    await _edit_ehr(client)
+    turn = {"message": "Còn hơi mệt", "client_message_id": "second-report"}
+    changed, retry = await _review(client, chat, turn, changed=True)
+    assert changed["daily_medications"] == ["Thuốc mới (10 mg, Buổi sáng)"]
+    assert changed["allergies"] == ["Lạc (mức cao)"] and changed["age"] == 69
+    await _edit_ehr(client, dosage="20 mg")
+    _, retry = await _review(client, chat, retry, changed=True)
+    assert runtime.calls == 2
+    assert (await client.post(chat, json=retry)).status_code == 200
+    assert runtime.restored.active_profile.daily_medications == ("Thuốc mới (20 mg, Buổi sáng)",)
+    assert (await client.post(chat, json=retry)).status_code == 200
+    assert runtime.calls == 3
+    detail = (await client.get(f"/api/v1/simple-triage/sessions/{sid}")).json()
+    assert detail["profile_review_action"] == "CONFIRM" and detail["turn_count"] == 3
+    assert len(detail["messages"]) == 6 and "Thuốc mới" not in str(detail["messages"])
+
+
+@pytest.mark.asyncio
+async def test_stale_during_generation_drops_turn_and_skip_never_restores_old_gender(client, runtime, selected_card):
+    start = "/api/v1/simple-triage/start"
+    _, body = await _review(client, start, selected_card)
+    sid = (await client.post(start, json=body)).json()["session_id"]
+    chat = f"/api/v1/simple-triage/chat/{sid}"
+    runtime.during_turn = lambda: _edit_ehr(client)
+    _, retry = await _review(client, chat, {"message": "Từ sáng", "client_message_id": "edit-in-flight"},
+                             changed=True, action="SKIP")
+    assert runtime.discarded == [sid]
+    assert (await client.get(f"/api/v1/simple-triage/sessions/{sid}")).json()["turn_count"] == 1
+    assert (await client.post(chat, json=retry)).status_code == 200
+    assert runtime.restored.active_profile is None and runtime.restored.card_gender is None
+    runtime.has_hot_session = lambda _sid: False
+    assert (await client.post(chat, json={"message": "Vẫn mệt"})).status_code == 200
+    assert runtime.restored.active_profile is None and runtime.restored.card_relationship is None
+    assert (await client.get(f"/api/v1/simple-triage/sessions/{sid}")).json()["profile_review_action"] == "SKIP"
+
+
+@pytest.mark.asyncio
+async def test_foreign_anonymous_removed_and_emergency_cards(client, runtime, selected_card, maker):
+    start = "/api/v1/simple-triage/start"
+    foreign = {**selected_card, "profile_id": "foreign"}
+    denied = await client.post(start, json=foreign)
+    assert denied.status_code == 404 and "Never disclose" not in denied.text and runtime.calls == 0
+    assert (await client.post(start, json={"message": "Đau họng"})).status_code == 200
+    assert runtime.restored is None
+    _, body = await _review(client, start, selected_card)
+    sid = (await client.post(start, json=body)).json()["session_id"]
+    async with maker() as db:
+        await db.delete(await db.get(EHRProfile, "family"))
+        await db.commit()
+    assert (await client.post(f"/api/v1/simple-triage/chat/{sid}", json={"message": "Từ sáng"})).status_code == 200
+    assert runtime.restored.active_profile is None and runtime.restored.card_gender is None
+    assert (await client.get(f"/api/v1/simple-triage/sessions/{sid}")).json()["profile_id"] is None
+    for card in ("primary", "foreign"):
+        urgent = await client.post(start, json={
+            "message": "con tôi ngất xỉu", "profile_id": card, "profile_review": {"revision": "expired"},
+        })
+        assert urgent.status_code == 200 and "115" in urgent.json()["message"]
+    assert runtime.calls == 3
+
+
+@pytest.mark.asyncio
+async def test_confirmed_history_is_frozen_in_background_and_live_nurse_view_is_separate(client, runtime, selected_card):
+    start = "/api/v1/simple-triage/start"
+    _, body = await _review(client, start, selected_card)
+    runtime.exported = _breathless_session()
+    runtime.next_result = _turn("RETURN_MATCH", [2])
+    sid = (await client.post(start, json=body)).json()["session_id"]
+    path = f"/api/v1/nurse-simple/cases/{sid}"
+    before = (await client.get(path)).json()
+    assert "Thuốc cũ" in before["sbar"]["background"]
+    assert "Thuốc cũ" not in str(before["sbar"]["citations"])
+    await _edit_ehr(client)
+    after = (await client.get(path)).json()
+    assert after["sbar"] == before["sbar"]
+    assert after["patient"]["profile"]["daily_medications"] == ["Thuốc mới (10 mg, Buổi sáng)"]
+    assert after["patient"]["profile"]["allergies"] == ["Lạc (mức cao)"]
 
 
 async def _events(maker: async_sessionmaker[AsyncSession], session_id: str) -> list[str]:

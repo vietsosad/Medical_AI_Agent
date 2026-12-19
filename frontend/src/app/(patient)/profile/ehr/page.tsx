@@ -20,10 +20,15 @@ export const metadata: Metadata = {
   ],
 };
 
-export default function ClinicalProfileEhrPage() {
+export default async function ClinicalProfileEhrPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ for?: string }>;
+}) {
+  const { for: profileId } = await searchParams;
   return (
     <div className="w-full text-foreground">
-      <ClinicalProfileDashboard />
+      <ClinicalProfileDashboard key={profileId} initialProfileId={profileId} />
     </div>
   );
 }

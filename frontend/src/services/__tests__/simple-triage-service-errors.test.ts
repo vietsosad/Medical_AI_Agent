@@ -5,7 +5,7 @@ const client = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
 
 vi.mock("@/lib/api/axios.client", () => ({ axiosClient: client }));
 
-const { SimpleTriageApiError, isPilotUnavailableError, simpleTriageService } = await import(
+const { ProfileReviewRequired, SimpleTriageApiError, isPilotUnavailableError, simpleTriageService } = await import(
   "@/services/simple-triage.service"
 );
 
@@ -36,6 +36,22 @@ async function failureOf(error: unknown): Promise<InstanceType<typeof SimpleTria
 
 describe("lỗi của dịch vụ sàng lọc", () => {
   afterEach(() => client.post.mockReset());
+
+  it("phân biệt đúng phiên bản hồ sơ, bỏ qua nội dung 409 sai cấu trúc", async () => {
+    const detail = {
+      code: "PROFILE_REVIEW_REQUIRED", changed: true, name: "An", relationship: "SELF", revision: "f".repeat(64),
+      context: {
+        age: 22, gender: null, blood_type: null, height_cm: null, weight_kg: null, bmi: null,
+        chronic_conditions: [], allergies: [], daily_medications: [],
+      },
+    };
+    client.post.mockRejectedValueOnce(httpError(409, { detail }));
+    await expect(simpleTriageService.start("Mệt", "family")).rejects.toBeInstanceOf(ProfileReviewRequired);
+    client.post.mockRejectedValueOnce(httpError(409, { detail: { ...detail, revision: "" } }));
+    const choice = { action: "SKIP", revision: detail.revision } as const;
+    await expect(simpleTriageService.chat("sid", "Mệt", "same-message", choice)).rejects.toBeInstanceOf(SimpleTriageApiError);
+    expect(client.post.mock.calls[1][1]).toEqual({ message: "Mệt", client_message_id: "same-message", profile_review: choice });
+  });
 
   it("503 được nhận diện theo loại lỗi, không phải theo tên cờ cấu hình", async () => {
     const error = await failureOf(httpError(503, { detail: "simple_agent pilot is disabled (set SIMPLE_AGENT_ENABLED=true)" }));

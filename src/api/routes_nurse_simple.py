@@ -71,6 +71,7 @@ from src.simple_agent.case_events import (
 )
 from src.simple_agent.follow_ups import FOLLOW_UP_WINDOW_DAYS, follow_up_closes_at, follow_up_to_dict
 from src.simple_agent.persistence import deserialize_session
+from src.simple_agent.profile_context import clinical_labels
 from src.simple_agent.realtime import (
     EVENT_MESSAGE_CREATED,
     SIMPLE_STAFF_QUEUE_TOPIC,
@@ -206,7 +207,9 @@ async def _patient_contact_block(session: AsyncSession, chat: SimpleAgentChatSes
     profile: EHRProfile | None = None
     if chat.profile_id:
         profile = (
-            await session.execute(select(EHRProfile).where(EHRProfile.id == chat.profile_id))
+            await session.execute(select(EHRProfile).where(
+                EHRProfile.id == chat.profile_id, EHRProfile.user_id == chat.patient_id,
+            ))
         ).scalars().first()
 
     return {
@@ -226,8 +229,9 @@ async def _patient_contact_block(session: AsyncSession, chat: SimpleAgentChatSes
             "gender": profile.gender,
             "phone_number": profile.phone_number,
             "blood_type": profile.blood_type,
-            "chronic_conditions": profile.chronic_conditions or [],
-            "allergies": profile.allergies or [],
+            "chronic_conditions": clinical_labels(profile.chronic_conditions),
+            "allergies": clinical_labels(profile.allergies, details=("severity",)),
+            "daily_medications": clinical_labels(profile.daily_medications, details=("dosage", "frequency")),
             "emergency_contact_name": profile.emergency_contact_name,
             "emergency_contact_phone": profile.emergency_contact_phone,
         },

@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SimpleTriageApiError } from "@/services/simple-triage.service";
+import { ProfileReviewRequired, SimpleTriageApiError } from "@/services/simple-triage.service";
 import { useTriageStore } from "@/store/useTriageStore";
 
 const queries = vi.hoisted(() => ({
@@ -20,7 +20,6 @@ vi.mock("@/queries/useSimpleTriageQueries", () => queries);
 
 // Các thẻ phụ bên dưới kết quả tự gọi API riêng; ở đây chỉ kiểm tra khung trang.
 vi.mock("@/components/profile/StickyProfileContextBar", () => ({ default: () => null }));
-vi.mock("@/components/chat/VerifiedClinicalContextHeader", () => ({ VerifiedClinicalContextHeader: () => null }));
 vi.mock("@/components/chat/NearbyFacilitiesCard", () => ({ NearbyFacilitiesCard: () => null }));
 vi.mock("@/components/chat/SimpleCareTeamDock", () => ({ SimpleCareTeamDock: () => null }));
 vi.mock("@/components/chat/SimplePilotSbarAccordion", () => ({ SimplePilotSbarAccordion: () => null }));
@@ -28,9 +27,10 @@ vi.mock("@/components/chat/SimpleMatchedProtocolsCard", () => ({ SimpleMatchedPr
 vi.mock("@/components/chat/SimplePilotNurseDecisionSummary", () => ({ SimplePilotNurseDecisionSummary: () => null }));
 vi.mock("@/components/chat/SimplePilotProfileSelector", () => ({
   SimplePilotProfileSelector: ({ onProfileChosen }: { onProfileChosen: (id: string | null) => void }) => (
-    <button type="button" onClick={() => onProfileChosen(null)}>
-      Khám ẩn danh
-    </button>
+    <>
+      <button type="button" onClick={() => onProfileChosen(null)}>Khám ẩn danh</button>
+      <button type="button" onClick={() => onProfileChosen("family")}>Chọn mẹ</button>
+    </>
   ),
 }));
 
@@ -95,7 +95,64 @@ function unrecordedReply(sessionId: string | null) {
   };
 }
 
+function reviewError(changed: boolean) {
+  return new ProfileReviewRequired({
+    code: "PROFILE_REVIEW_REQUIRED",
+    name: "Bà An",
+    relationship: "PARENT",
+    revision: (changed ? "b" : "a").repeat(64),
+    changed,
+    context: {
+      age: 68, gender: "FEMALE", height_cm: 160, weight_kg: 64, blood_type: null, bmi: 25,
+      allergies: ["Lạc"], chronic_conditions: ["Tăng huyết áp"], daily_medications: [changed ? "Thuốc mới" : "Thuốc cũ"],
+    },
+  });
+}
+
 describe("trang sàng lọc Triage Agent", () => {
+  it("mở đúng hồ sơ và chỉ gửi lại lựa chọn cùng mã tin khi đã kiểm tra", async () => {
+    nav.search = "";
+    const mutateAsync = vi.fn().mockRejectedValueOnce(reviewError(false))
+      .mockResolvedValueOnce({ session_id: "new-case", decision: {}, message: "Được rồi" });
+    queries.useStartSimpleTriage.mockReturnValue({ mutateAsync });
+    queries.useSimpleTriageSessionDetail.mockReturnValue({ data: undefined, isError: false, isLoading: false });
+    const user = userEvent.setup();
+    render(<TriagePilotPage />);
+    await user.click(screen.getByRole("button", { name: "Chọn mẹ" }));
+    await user.type(screen.getByRole("textbox"), "Đau họng");
+    await user.click(screen.getByRole("button", { name: "Gửi câu trả lời" }));
+    expect(await screen.findByText("Thuốc cũ")).toBeVisible();
+    expect(screen.getByText("Bà An")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Cập nhật hồ sơ/ })).toHaveAttribute("href", "/profile/ehr?for=family");
+    expect(nav.push).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Dùng hồ sơ và gửi" }));
+    expect(mutateAsync.mock.calls[1][0]).toEqual({
+      ...mutateAsync.mock.calls[0][0], profileReview: { revision: "a".repeat(64), action: "CONFIRM" },
+    });
+    expect(nav.push).toHaveBeenCalledWith("/triage-pilot?session_id=new-case");
+  });
+
+  it("cho xem bản mới trong phiên, bỏ qua và giữ nguyên tin nhắn khi gửi lại", async () => {
+    const session = activeSession(undefined);
+    queries.useSimpleTriageSessionDetail.mockReturnValue({
+      ...session, data: { ...session.data, profile_id: "family", profile_review_action: "CONFIRM", turn_count: 1 },
+    });
+    const mutateAsync = vi.fn().mockRejectedValueOnce(reviewError(true))
+      .mockResolvedValueOnce({ session_id: "session-1", decision: {}, message: "Được rồi" });
+    queries.useSubmitSimpleTriageChat.mockReturnValue({ mutateAsync });
+    const user = userEvent.setup();
+    render(<TriagePilotPage />);
+    await user.type(screen.getByRole("textbox"), "Từ hôm qua");
+    await user.click(screen.getByRole("button", { name: "Gửi câu trả lời" }));
+    expect(await screen.findByText("Hồ sơ vừa thay đổi")).toBeVisible();
+    expect(screen.getByText("Thuốc mới")).toBeVisible();
+    expect(screen.getByRole("textbox")).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Bỏ qua và gửi" }));
+    expect(mutateAsync.mock.calls[1][0]).toEqual({
+      ...mutateAsync.mock.calls[0][0], profileReview: { revision: "b".repeat(64), action: "SKIP" },
+    });
+  });
+
   it("khi dịch vụ tắt: nói điều người bệnh làm được, không nói về cờ cấu hình", () => {
     queries.useSimpleTriageSessionDetail.mockReturnValue({
       data: undefined,

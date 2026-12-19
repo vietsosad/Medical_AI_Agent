@@ -1,16 +1,15 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ClipboardList, Droplet, TriangleAlert } from "lucide-react";
+import { ClipboardList, Droplet, Pill, TriangleAlert } from "lucide-react";
 
 import { riseIn } from "@/components/clinical/nurse-simple/case/case-motion";
 import type { SimpleNursePatientContactDTO } from "@/types/simple-nurse";
 
 type CaseProfile = NonNullable<SimpleNursePatientContactDTO["profile"]>;
 
-/** Có gì đáng nêu lên đầu màn không: chỉ dị ứng và bệnh nền, vì đó là thứ đổi quyết định. */
 export function hasProfileNotes(profile: CaseProfile | null): profile is CaseProfile {
-  return Boolean(profile && (profile.allergies.length > 0 || profile.chronic_conditions.length > 0));
+  return Boolean(profile && (profile.allergies.length || profile.chronic_conditions.length || profile.daily_medications?.length));
 }
 
 /**
@@ -27,7 +26,7 @@ export function ProfileNotesStrip({ profile, delay = 0.05 }: { profile: CaseProf
       aria-label="Lưu ý từ hồ sơ sức khỏe"
       className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-border bg-card px-4 py-2"
     >
-      <span className="text-sm font-bold text-foreground">Lưu ý từ hồ sơ</span>
+      <span className="text-sm font-bold text-foreground">Hồ sơ hiện tại · Cần đối chiếu</span>
       {profile.allergies.length > 0 && (
         <span className="flex flex-wrap items-center gap-2 text-sm">
           <span className="inline-flex items-center gap-1 font-semibold text-rose-800 dark:text-rose-200">
@@ -51,6 +50,15 @@ export function ProfileNotesStrip({ profile, delay = 0.05 }: { profile: CaseProf
             Bệnh nền:
           </span>
           {profile.chronic_conditions.join(", ")}
+        </span>
+      )}
+      {profile.daily_medications && profile.daily_medications.length > 0 && (
+        <span className="flex flex-wrap items-center gap-2 text-sm text-foreground wrap-anywhere">
+          <span className="inline-flex items-center gap-1 font-semibold">
+            <Pill className="size-4 text-muted-foreground" aria-hidden="true" />
+            Thuốc đang dùng
+          </span>
+          {profile.daily_medications.join(", ")}
         </span>
       )}
       {profile.blood_type && (

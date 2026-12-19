@@ -289,6 +289,7 @@ export const simpleNursePatientContactSchema = z.object({
       blood_type: z.string().nullable(),
       chronic_conditions: z.array(z.string()),
       allergies: z.array(z.string()),
+      daily_medications: z.array(z.string()).optional(),
       emergency_contact_name: z.string().nullable(),
       emergency_contact_phone: z.string().nullable(),
     })

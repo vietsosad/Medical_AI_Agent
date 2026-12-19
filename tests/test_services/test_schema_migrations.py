@@ -117,6 +117,18 @@ async def test_the_resource_hypothesis_columns_reach_a_table_created_before_them
     assert row == ('{"fact_target:resource_count": 1}', None)
 
 
+@pytest.mark.asyncio
+async def test_profile_review_is_nullable_on_existing_sessions(engine) -> None:
+    step = next(migration.step for migration in MIGRATIONS if migration.version == "0007")
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE TABLE simple_agent_sessions (session_id TEXT PRIMARY KEY)"))
+        await conn.execute(text("INSERT INTO simple_agent_sessions VALUES ('before-review')"))
+        await step(conn, "sqlite")
+        await step(conn, "sqlite")
+        row = (await conn.execute(text("SELECT session_id, profile_review FROM simple_agent_sessions"))).one()
+    assert tuple(row) == ("before-review", None)
+
+
 async def _m0004(conn) -> None:
     step = next(migration.step for migration in MIGRATIONS if migration.version == "0004")
     await step(conn, "sqlite")

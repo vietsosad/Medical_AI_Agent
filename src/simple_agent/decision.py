@@ -536,7 +536,13 @@ def rank_question_targets(
             return 1
         return 0
 
+    # Only break ties within the eligible set. A history entry cannot add a
+    # symptom, clear an unanswered question or change the urgency of a rule.
+    profile = session.active_profile
     return sorted(
         candidates,
-        key=lambda fid: (precision_rank(fid), urgency_rank(fid), decisiveness(fid), recency_rank(fid)),
+        key=lambda fid: (
+            precision_rank(fid), urgency_rank(fid), decisiveness(fid), recency_rank(fid),
+            0 if profile and profile.related_to(corpus.fact_by_id[fid]) else 1,
+        ),
     )

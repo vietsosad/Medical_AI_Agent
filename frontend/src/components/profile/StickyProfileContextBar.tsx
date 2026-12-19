@@ -55,10 +55,9 @@ export default function StickyProfileContextBar({ lockedProfileId }: { lockedPro
   const { activeProfileId, setActiveProfileId, isProfileSwitcherOpen, toggleProfileSwitcher } = useActiveProfileStore();
 
   // Xác định hồ sơ đang được chọn (hoặc fallback chính chủ)
-  const currentProfile = profiles?.find((p) => p.id === lockedProfileId)
-    || profiles?.find((p) => p.id === activeProfileId)
-    || profiles?.find((p) => p.is_primary)
-    || profiles?.[0];
+  const currentProfile = lockedProfileId
+    ? profiles?.find((p) => p.id === lockedProfileId)
+    : profiles?.find((p) => p.id === activeProfileId) ?? profiles?.find((p) => p.is_primary) ?? profiles?.[0];
   const isProfileLocked = Boolean(lockedProfileId);
 
   if (!currentProfile) return null;

@@ -219,6 +219,8 @@ def _background(corpus: Corpus, session: Session) -> str:
     ]
     unknown = [_fact_name(corpus, fid) for fid in sorted(session.unknown_facts) if not is_clinician_only(corpus, fid)]
     parts: list[str] = []
+    if session.active_profile:
+        parts.append(session.active_profile.handoff())
     if statements:
         parts.append("Người dùng cho biết: " + "; ".join(statements) + ".")
     if observations:

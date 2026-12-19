@@ -4,7 +4,7 @@ import { simpleTriageService } from "@/services/simple-triage.service";
 import { SIMPLE_TRIAGE_QUERY_KEYS } from "@/queries/simple-triage-query-keys";
 import { useClinicalSocket } from "@/lib/realtime/useClinicalSocket";
 import type { SubmitFollowUpRequestDTO } from "@/types/simple-follow-up";
-import type { SimpleTriageSessionDetailDTO } from "@/types/simple-triage";
+import type { ProfileChoice, SimpleTriageSessionDetailDTO } from "@/types/simple-triage";
 
 export { SIMPLE_TRIAGE_QUERY_KEYS } from "@/queries/simple-triage-query-keys";
 
@@ -18,11 +18,13 @@ export function useStartSimpleTriage() {
       message,
       profileId,
       clientMessageId,
+      profileReview,
     }: {
       message: string;
       profileId?: string | null;
       clientMessageId?: string;
-    }) => simpleTriageService.start(message, profileId, clientMessageId),
+      profileReview?: ProfileChoice;
+    }) => simpleTriageService.start(message, profileId, clientMessageId, profileReview),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: SIMPLE_TRIAGE_QUERY_KEYS.sessions() });
     },
@@ -32,8 +34,12 @@ export function useStartSimpleTriage() {
 export function useSubmitSimpleTriageChat() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ sessionId, message, clientMessageId }: { sessionId: string; message: string; clientMessageId?: string }) =>
-      simpleTriageService.chat(sessionId, message, clientMessageId),
+    mutationFn: ({ sessionId, message, clientMessageId, profileReview }: {
+      sessionId: string;
+      message: string;
+      clientMessageId?: string;
+      profileReview?: ProfileChoice;
+    }) => simpleTriageService.chat(sessionId, message, clientMessageId, profileReview),
     onSettled: (_data, _error, variables) => {
       void queryClient.invalidateQueries({
         queryKey: SIMPLE_TRIAGE_QUERY_KEYS.session(variables.sessionId),

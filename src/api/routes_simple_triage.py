@@ -53,7 +53,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
-from src.agents.simple_agent_runtime import get_simple_agent_runtime
+from src.agents.simple_agent_runtime import SimpleAgentRuntime, get_simple_agent_runtime
 from src.api.dependencies import PatientUserDep, SessionDep
 from src.config import get_settings
 from src.models.db_models import (
@@ -77,6 +77,7 @@ from src.services.simple_decision_record import (
     stage_decision_record,
 )
 from src.services.simple_nurse_dashboard import esi_from_matched_levels
+from src.services.simple_profile_review import Card, ProfileChoice, read_card
 from src.simple_agent.case_events import (
     AI_PROPOSAL_RECORDED,
     CASE_FLAGGED,
@@ -164,9 +165,21 @@ _turn_locks = KeyedLocks()
 
 class SimpleTriageMessageRequest(BaseModel):
     message: str = Field(min_length=1, max_length=_MAX_MESSAGE_LENGTH)
+    profile_review: ProfileChoice | None = None
     # Minted by the client once per outgoing message and reused on every
     # retry of that same message: the server's idempotency key.
     client_message_id: str | None = Field(default=None, min_length=8, max_length=64)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ignore_review_for_emergency(cls, data: Any) -> Any:
+        # Even a malformed review token from an old client must not introduce
+        # a new validation barrier for an otherwise valid urgent message.
+        if isinstance(data, dict) and "profile_review" in data:
+            message = data.get("message")
+            if isinstance(message, str) and len(message) <= _MAX_MESSAGE_LENGTH and screen_patient_message(message):
+                return {**data, "profile_review": None}
+        return data
 
     @field_validator("message")
     @classmethod
@@ -494,10 +507,34 @@ async def _stage_flag(
     )
 
 
-def _conclude(result: dict[str, Any], record: SimpleAgentSessionRecord, corpus: Any, session_id: str) -> Conclusion | None:
-    """Verify a concluding turn against the release it ran on, before anything stores it."""
-    engine_session = deserialize_session(_record_to_session_dict(record))
-    return conclude(result=result, engine_session=engine_session, corpus=corpus, session_id=session_id)
+async def _finish_model_turn(
+    session: SessionDep, result: dict[str, Any], record: SimpleAgentSessionRecord,
+    runtime: SimpleAgentRuntime, card: Card | None, choice: dict[str, str] | None,
+) -> Conclusion | None:
+    """Validate the read set before committing a turn, including its immutable handoff."""
+    session_id = record.session_id
+    if card is not None:
+        try:
+            current = await read_card(session, card.owner, card.profile_id, lock=True)
+            if current.revision != card.revision:
+                raise current.request_review(changed=True)
+        except Exception:
+            runtime.discard_session(session_id)
+            raise
+    record.profile_review = choice
+    if choice:
+        result["decision"]["profile_review"] = choice
+    engine = runtime.export_session(session_id)
+    _apply_session_dict_to_record(record, serialize_session(engine))
+    snapshot = deserialize_session(_record_to_session_dict(record))
+    snapshot.reviewed_profile = engine.active_profile
+    # A warm worker has no need to retain these transient health fields.
+    engine.reviewed_profile = None
+    return _conclude(result, snapshot, runtime.corpus, session_id)
+
+
+def _conclude(result: dict[str, Any], snapshot: Session, corpus: Any, session_id: str) -> Conclusion | None:
+    return conclude(result=result, engine_session=snapshot, corpus=corpus, session_id=session_id)
 
 
 async def _stage_outcome(
@@ -869,34 +906,30 @@ def _chat_session_summary(
 # -- turns -----------------------------------------------------------------------
 
 
-async def _initial_engine_session(
-    session: SessionDep, current_user: User, profile_id: str | None
-) -> Session | None:
-    """Engine seed from the chosen EHR card; 404 for a card that is not the user's."""
-    if not profile_id:
-        return None
-    profile = (
-        await session.execute(
-            select(EHRProfile).where(EHRProfile.id == profile_id, EHRProfile.user_id == current_user.id)
-        )
-    ).scalars().first()
-    if profile is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hồ sơ y tế tương thích.")
-    return Session(card_gender=profile.gender, card_relationship=profile.relationship_type)
-
-
 async def _start_once(
     payload: StartSimpleTriageRequest, current_user: User, session: SessionDep, signal: EmergencySignal | None
 ) -> dict[str, Any]:
     runtime = get_simple_agent_runtime()
-    initial_session = await _initial_engine_session(session, current_user, payload.profile_id)
+    initial_session = None
+    card = None
+    choice = None
+    profile_id = payload.profile_id or None
+    if profile_id and signal is not None:
+        # A missing or stale selection must never block emergency guidance.
+        profile_id = (await session.execute(select(EHRProfile.id).where(
+            EHRProfile.id == profile_id, EHRProfile.user_id == current_user.id,
+        ))).scalar_one_or_none()
+    elif profile_id:
+        card = await read_card(session, current_user.id, profile_id)
+        initial_session = Session()
+        choice = card.apply(initial_session, None, payload.profile_review)
     session_id = str(uuid.uuid4())
     stamp = _release_stamp(runtime)
     chat_session = SimpleAgentChatSession(
         session_id=session_id,
         patient_id=current_user.id,
         initial_message=payload.message,
-        profile_id=payload.profile_id,
+        profile_id=profile_id,
         start_submission_id=payload.client_message_id,
         corpus_release_id=stamp["release_id"] if stamp else None,
         corpus_checksum=stamp["checksum"] if stamp else None,
@@ -940,9 +973,8 @@ async def _start_once(
     except Exception:
         logger.exception("simple_agent /start turn failed | session=%s", session_id)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
-    _apply_session_dict_to_record(record, serialize_session(runtime.export_session(session_id)))
     _stamp_result(result, stamp)
-    conclusion = _conclude(result, record, runtime.corpus, session_id)
+    conclusion = await _finish_model_turn(session, result, record, runtime, card, choice)
     _apply_turn_outcome_to_chat_session(chat_session, result)
     session.add_all([record, chat_session, patient_row])
     session.add(_agent_row(session_id=session_id, turn_index=0, result=result))
@@ -1091,7 +1123,30 @@ async def _continue_once(
         await _announce_quietly(events, patient_id=current_user.id)
         return {"session_id": session_id, **reply}
 
-    restore = None if runtime.has_hot_session(session_id) else deserialize_session(_record_to_session_dict(record))
+    card = None
+    choice = None
+    restore = None
+    unlinked = False
+    if chat_session.profile_id:
+        # Even a warm worker may have an obsolete card or a newer consent
+        # decision on another worker. Start with the last committed state.
+        restore = deserialize_session(_record_to_session_dict(record))
+        try:
+            card = await read_card(session, current_user.id, chat_session.profile_id)
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            # A dependent may be removed between turns. Never fall back to
+            # the primary card or strand the patient in the interview.
+            restore.card_gender = restore.card_relationship = None
+            restore.confirmation_offered = False
+            if "SELF" in restore.parked_subjects:
+                restore.parked_subjects["SELF"]["confirmation_offered"] = False
+            unlinked = True
+        else:
+            choice = card.apply(restore, record.profile_review, payload.profile_review)
+    elif not runtime.has_hot_session(session_id):
+        restore = deserialize_session(_record_to_session_dict(record))
     stamp = _release_stamp(runtime)
     try:
         result = await runtime.process_turn(session_id, payload.message, restore=restore)
@@ -1122,9 +1177,10 @@ async def _continue_once(
         await _announce_quietly(events, patient_id=current_user.id)
         return {"session_id": session_id, **reply}
 
-    _apply_session_dict_to_record(record, serialize_session(runtime.export_session(session_id)))
+    if unlinked:
+        chat_session.profile_id = None
     _stamp_result(result, stamp)
-    conclusion = _conclude(result, record, runtime.corpus, session_id)
+    conclusion = await _finish_model_turn(session, result, record, runtime, card, choice)
     _apply_turn_outcome_to_chat_session(chat_session, result)
     session.add_all([record, chat_session, patient_row])
     session.add(_agent_row(session_id=session_id, turn_index=turn_index, result=result))
@@ -1259,13 +1315,16 @@ async def get_simple_triage_session(
     # from the case's decision record (plan P0-07). None while still
     # ACTIVE/ABANDONED.
     sbar: dict[str, Any] | None = None
-    if chat_session.status == "COMPLETED":
+    profile_action = None
+    if chat_session.status == "COMPLETED" or chat_session.profile_id:
         record = (
             await session.execute(
                 select(SimpleAgentSessionRecord).where(SimpleAgentSessionRecord.session_id == session_id)
             )
         ).scalars().first()
-        if record is not None:
+        if record is not None and record.profile_review:
+            profile_action = record.profile_review.get("action")
+        if record is not None and chat_session.status == "COMPLETED":
             sbar = await _case_handoff(session, chat_session, record)
 
     review_info = (await _review_info_by_session(session, [session_id])).get(session_id)
@@ -1273,6 +1332,7 @@ async def get_simple_triage_session(
     follow_up_info = (await _follow_up_info_by_session(session, [session_id])).get(session_id)
     return {
         **_chat_session_summary(chat_session, review_info, unread_map.get(session_id, 0), follow_up_info),
+        "profile_review_action": profile_action,
         "sbar": sbar,
         "messages": [
             {
@@ -1370,7 +1430,9 @@ async def export_simple_triage_pdf(
     profile = None
     if chat_session.profile_id:
         profile = (
-            await session.execute(select(EHRProfile).where(EHRProfile.id == chat_session.profile_id))
+            await session.execute(select(EHRProfile).where(
+                EHRProfile.id == chat_session.profile_id, EHRProfile.user_id == current_user.id,
+            ))
         ).scalars().first()
 
     review_info = (await _review_info_by_session(session, [session_id])).get(session_id)

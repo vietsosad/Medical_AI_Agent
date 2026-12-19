@@ -29,5 +29,6 @@ describe("thanh chờ trên bảng ca và dải lưu ý của màn thẩm địn
     expect(hasProfileNotes(profile)).toBe(false);
     expect(hasProfileNotes({ ...profile, allergies: ["Penicillin"] })).toBe(true);
     expect(hasProfileNotes({ ...profile, chronic_conditions: ["Tăng huyết áp"] })).toBe(true);
+    expect(hasProfileNotes({ ...profile, daily_medications: ["Thuốc A"] })).toBe(true);
   });
 });
