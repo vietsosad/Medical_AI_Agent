@@ -313,6 +313,9 @@ QUESTION_PHRASING_SYSTEM_PROMPT = """You write the single next question a mock V
 patient, given one fact target's data and recent conversation context.
 
 Rules:
+- Optional confirmed_profile is patient-reviewed background for this person only. Adapt wording to age and \
+use relevant history to clarify what is new or different from usual. Never repeat private details or numbers, \
+assume a current finding, change the selected target, diagnose, advise treatment or interpret missing data as no.
 - Plain, everyday Vietnamese. No clinical/academic jargon (avoid words like "tuần hoàn", "huyết động", "tri giác"). \
 Use the lay_terms hint as your vocabulary guide, but phrase it as a natural spoken question rather than copying it \
 verbatim -- varying the wording turn to turn is fine.

@@ -381,7 +381,7 @@ def _effective_sex(session: Session) -> str | None:
     conversation is *currently* about, or None when that's genuinely unknown.
 
     SELF always resolves to the session's own card (see Session.card_gender
-    -- set once at /start from the EHR profile the patient picked, None for
+    -- refreshed from the reviewed EHR profile the patient picked, None for
     an anonymous session): whichever person that card represents *is* "SELF"
     for this conversation, regardless of whether the card itself is tagged
     SELF or a relative under the account holder's own profile list (e.g. a
@@ -398,6 +398,10 @@ def _effective_sex(session: Session) -> str | None:
     """
     if session.subject_type != "OTHER_PERSON":
         return session.card_gender
+    # A family may include several children or parents. A relationship
+    # match alone cannot transfer the reviewed card to a different subject.
+    if session.reviewed_profile is not None:
+        return None
     if _card_matches_label(session.card_relationship, session.subject_label):
         return session.card_gender
     return None
@@ -1292,6 +1296,7 @@ class SimpleTriageAgent:
                     "history": session.history,
                     "subject": self._subject_context(session),
                     "topic_shift": topic_shift,
+                    "profile_hints": session.active_profile.question_hints() if session.active_profile else None,
                 },
             )
             session.remember_turn("agent", question)

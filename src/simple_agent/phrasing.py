@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 def _call(client: OpenAI, kind: str, system_prompt: str, payload: dict[str, Any], model: str | None) -> str:
     model_name = model or os.getenv("DEEP_TRIAGE_MODEL", "gpt-4.1-mini")
-    logger.debug("PHASE C %s input (model=%s) | %s", kind, model_name, json.dumps(payload, ensure_ascii=False))
+    logger.debug("PHASE C %s input (model=%s) | fields=%s", kind, model_name, sorted(payload))
     response = client.chat.completions.create(
         model=model_name,
         temperature=0.3,
@@ -33,7 +33,7 @@ def _call(client: OpenAI, kind: str, system_prompt: str, payload: dict[str, Any]
         ],
     )
     text = (response.choices[0].message.content or "").strip()
-    logger.debug("PHASE C %s output | %r", kind, text)
+    logger.debug("PHASE C %s output | length=%d", kind, len(text))
     return text
 
 
@@ -45,6 +45,7 @@ def phrase_question(
     history: list[tuple[str, str]],
     subject: dict[str, Any] | None = None,
     topic_shift: bool = False,
+    profile_hints: dict[str, Any] | None = None,
     model: str | None = None,
 ) -> str:
     payload = {
@@ -62,6 +63,8 @@ def phrase_question(
         # instead of sounding like a non-sequitur.
         "topic_shift": topic_shift,
     }
+    if profile_hints:
+        payload["confirmed_profile"] = profile_hints
     return _call(client, "phrase_question", QUESTION_PHRASING_SYSTEM_PROMPT, payload, model)
 
 
