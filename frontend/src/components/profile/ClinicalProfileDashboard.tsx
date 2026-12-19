@@ -12,6 +12,7 @@ import { useEhrLite, EMPTY_EHR_LITE } from "@/queries/use-clinical-profile";
 import { useUpdateEhrLite } from "@/queries/use-profile-mutations";
 import { EhrLiteSchema, type EhrLiteFormValues } from "@/schemas/clinical-profile.schema";
 import { useActiveProfileStore } from "@/store/useActiveProfileStore";
+import { useGetProfiles } from "@/queries/useProfileQueries";
 
 // Import toàn bộ các component con của Hồ sơ Lâm sàng (Nhóm 2)
 import { VitalsBmiCard } from "@/components/profile/VitalsBmiCard";
@@ -31,6 +32,7 @@ import { toast } from "sonner";
 // ============================================================================
 export interface ClinicalProfileDashboardProps {
   className?: string;
+  initialProfileId?: string;
 }
 
 type DashboardTab = "EHR" | "SOS";
@@ -62,14 +64,33 @@ const TABS: Array<{ value: DashboardTab; label: string; icon: typeof Activity }>
 /**
  * Hồ sơ sức khỏe để người dùng tự khai báo và rà soát thông tin của mình.
  */
-export const ClinicalProfileDashboard: React.FC<ClinicalProfileDashboardProps> = ({ className }) => {
+export function ClinicalProfileDashboard({ initialProfileId, className }: ClinicalProfileDashboardProps) {
+  return initialProfileId
+    ? <SelectedProfileEditor profileId={initialProfileId} className={className} />
+    : <ProfileEditor className={className} />;
+}
+
+// Open the exact family member from the interview. Do not mount the editor
+// on the default card while verifying an incoming link.
+function SelectedProfileEditor({ profileId, className }: { profileId: string; className?: string }) {
+  const { data, isLoading } = useGetProfiles();
+  const selected = data?.find((profile) => profile.id === profileId);
+  if (isLoading) return <p role="status">Đang tải hồ sơ…</p>;
+  if (!selected) return <p role="alert">Không tìm thấy hồ sơ đã chọn. Vui lòng quay lại cuộc trò chuyện.</p>;
+  return <ProfileEditor lockedProfile={selected} className={className} />;
+}
+
+function ProfileEditor({ className, lockedProfile }: {
+  className?: string;
+  lockedProfile?: { id: string; full_name: string };
+}) {
   // Tab State
   const [activeTab, setActiveTab] = useState<DashboardTab>("EHR");
   const activeProfileId = useActiveProfileStore((state) => state.activeProfileId);
 
   // TanStack Query & Mutation Hooks cho EHR Lite
-  const { data: ehrData, isLoading, isError, refetch } = useEhrLite();
-  const updateMutation = useUpdateEhrLite();
+  const { data: ehrData, isLoading, isError, refetch } = useEhrLite(lockedProfile?.id);
+  const updateMutation = useUpdateEhrLite(lockedProfile?.id);
 
   // Thiết lập React Hook Form cho EHR Lite
   const form = useForm<EhrLiteFormValues>({
@@ -169,11 +190,13 @@ export const ClinicalProfileDashboard: React.FC<ClinicalProfileDashboardProps> =
             {/* Trang hồ sơ là quầy tiếp đón của lượt khám: phòng 01. */}
             <RoomPlaque stage={1}>
               <h1 className="text-2xl font-extrabold tracking-tight text-foreground md:text-3xl">
-                Thông tin sức khỏe của bạn
+                {lockedProfile ? `Hồ sơ sức khỏe của ${lockedProfile.full_name}` : "Thông tin sức khỏe của bạn"}
               </h1>
             </RoomPlaque>
             <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-              Lưu những thông tin bạn biết để tiện chia sẻ khi cần. Bạn có thể cập nhật bất cứ lúc nào.
+              {lockedProfile
+                ? "Sau khi lưu, quay lại thẻ trò chuyện. Trợ lý sẽ hỏi lại trước khi dùng thông tin mới."
+                : "Lưu những thông tin bạn biết để tiện chia sẻ khi cần. Bạn có thể cập nhật bất cứ lúc nào."}
             </p>
           </div>
 
@@ -183,7 +206,7 @@ export const ClinicalProfileDashboard: React.FC<ClinicalProfileDashboardProps> =
             aria-label="Chọn nhóm thông tin y khoa"
             className="flex w-full items-center rounded-2xl border border-border bg-muted md:w-auto"
           >
-            {TABS.map((tab) => {
+            {TABS.filter((tab) => !lockedProfile || tab.value === "EHR").map((tab) => {
               const selected = activeTab === tab.value;
               const Icon = tab.icon;
               return (
@@ -220,16 +243,16 @@ export const ClinicalProfileDashboard: React.FC<ClinicalProfileDashboardProps> =
         {/* BỘ CHỌN NGƯỜI TRONG GIA ĐÌNH (cùng hàng vòng tròn với trang Hồ sơ)  */}
         {/* =================================================================== */}
         <WayfindingBand stations={RECEPTION_STATIONS} className="max-w-xl" />
-        <FamilyProfilePills />
-        <DeclarationProgress />
+        {!lockedProfile && <FamilyProfilePills />}
+        {!lockedProfile && <DeclarationProgress />}
 
         {/* =================================================================== */}
         {/* NỘI DUNG CỦA NGƯỜI ĐANG CHỌN                                         */}
         {/* =================================================================== */}
         <div
           id={EHR_SUBJECT_PANEL_ID}
-          role="tabpanel"
-          aria-labelledby={activeProfileId ? `ehr-subject-${activeProfileId}` : undefined}
+          role={lockedProfile ? undefined : "tabpanel"}
+          aria-labelledby={!lockedProfile && activeProfileId ? `ehr-subject-${activeProfileId}` : undefined}
         >
           <AnimatePresence mode="wait" initial={false}>
             {activeTab === "EHR" ? (

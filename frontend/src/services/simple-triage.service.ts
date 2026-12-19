@@ -2,12 +2,15 @@ import axios, { AxiosError } from "axios";
 import { ZodError } from "zod";
 import { axiosClient } from "@/lib/api/axios.client";
 import type {
+  ProfileChoice,
   SimpleTriageSessionDetailDTO,
   SimpleTriageSessionSummaryDTO,
   SimpleTriageTurnResponseDTO,
 } from "@/types/simple-triage";
 import type { SimpleCareTeamThreadDTO, SimpleStaffConversationDTO } from "@/types/simple-care-team";
 import {
+  profileReviewSchema,
+  type ProfileReview,
   simpleTriageSessionDetailSchema,
   simpleTriageSessionSummarySchema,
   simpleTriageTurnResponseSchema,
@@ -60,6 +63,12 @@ export type SimpleTriageErrorKind =
   | "CONTRACT"
   | "UNKNOWN";
 
+export class ProfileReviewRequired extends Error {
+  constructor(readonly review: ProfileReview) {
+    super("Vui lòng kiểm tra hồ sơ trước khi gửi.");
+  }
+}
+
 export class SimpleTriageApiError extends Error {
   readonly kind: SimpleTriageErrorKind;
 
@@ -89,6 +98,10 @@ const PILOT_ERROR_MESSAGES: Record<Exclude<SimpleTriageErrorKind, "REJECTED" | "
 const handlePilotApiError = (error: unknown, fallbackMessage: string): never => {
   if (axios.isAxiosError(error)) {
     const axiosErr = error as AxiosError<{ detail?: unknown; message?: unknown }>;
+    if (axiosErr.response?.status === 409) {
+      const parsed = profileReviewSchema.safeParse(axiosErr.response.data?.detail);
+      if (parsed.success) throw new ProfileReviewRequired(parsed.data);
+    }
     if (axiosErr.code === AxiosError.ECONNABORTED || axiosErr.code === AxiosError.ETIMEDOUT) {
       throw new SimpleTriageApiError("TIMEOUT", PILOT_ERROR_MESSAGES.TIMEOUT);
     }
@@ -144,11 +157,13 @@ export const simpleTriageService = {
     message: string,
     profileId?: string | null,
     clientMessageId?: string,
+    profileReview?: ProfileChoice,
   ): Promise<SimpleTriageTurnResponseDTO> => {
     try {
       const response = await axiosClient.post(
         "/api/v1/simple-triage/start",
-        { message, profile_id: profileId ?? null, client_message_id: clientMessageId ?? null },
+        { message, profile_id: profileId ?? null, client_message_id: clientMessageId ?? null,
+          ...(profileReview && { profile_review: profileReview }) },
         { timeout: TURN_TIMEOUT_MS },
       );
       return simpleTriageTurnResponseSchema.parse(response.data);
@@ -162,11 +177,13 @@ export const simpleTriageService = {
    * per outgoing message and reused on every retry of it, so a retry after a
    * timeout replays the recorded turn instead of running it twice.
    */
-  chat: async (sessionId: string, message: string, clientMessageId?: string): Promise<SimpleTriageTurnResponseDTO> => {
+  chat: async (
+    sessionId: string, message: string, clientMessageId?: string, profileReview?: ProfileChoice,
+  ): Promise<SimpleTriageTurnResponseDTO> => {
     try {
       const response = await axiosClient.post(
         `/api/v1/simple-triage/chat/${encodeURIComponent(sessionId)}`,
-        { message, client_message_id: clientMessageId ?? null },
+        { message, client_message_id: clientMessageId ?? null, ...(profileReview && { profile_review: profileReview }) },
         { timeout: TURN_TIMEOUT_MS },
       );
       return simpleTriageTurnResponseSchema.parse(response.data);

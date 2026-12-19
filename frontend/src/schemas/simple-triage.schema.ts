@@ -5,6 +5,27 @@ import { simpleAgentSbarSchema, simpleReviewStatusSchema, simpleSatisfiedRequire
 // Mức ESI luôn là số nguyên 1-5; 2.5 hay 0 là dữ liệu hỏng, không phải một mức.
 const esiNumberSchema = z.number().int().min(1).max(5);
 
+export const profileReviewSchema = z.object({
+  code: z.literal("PROFILE_REVIEW_REQUIRED"),
+  changed: z.boolean(),
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  name: z.string(),
+  relationship: z.string(),
+  context: z.object({
+    age: z.number().int().nullable(),
+    gender: z.enum(["MALE", "FEMALE", "OTHER"]).nullable(),
+    height_cm: z.number().nullable(),
+    weight_kg: z.number().nullable(),
+    bmi: z.number().nullable(),
+    blood_type: z.string().nullable(),
+    chronic_conditions: z.array(z.string()),
+    allergies: z.array(z.string()),
+    daily_medications: z.array(z.string()),
+  }),
+});
+
+export type ProfileReview = z.infer<typeof profileReviewSchema>;
+
 /**
  * Zod schemas validating `/api/v1/simple-triage/*` responses at the network
  * boundary -- same purpose as `triage-stream.schema.ts`, but for the much
@@ -135,6 +156,7 @@ export const simpleTriageMessageRowSchema = z.object({
 });
 
 export const simpleTriageSessionDetailSchema = simpleTriageSessionSummarySchema.extend({
+  profile_review_action: z.enum(["CONFIRM", "SKIP"]).nullish(),
   messages: z.array(simpleTriageMessageRowSchema),
   sbar: simpleAgentSbarSchema.nullable(),
 });

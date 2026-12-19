@@ -35,7 +35,7 @@ import {
 // Read-only, account-level profile display -- neither component touches
 // TriageCase/production triage state, safe to reuse directly (see plan).
 import StickyProfileContextBar from "@/components/profile/StickyProfileContextBar";
-import { VerifiedClinicalContextHeader } from "@/components/chat/VerifiedClinicalContextHeader";
+import { EditHealthProfile, ProfileReviewPanel } from "@/components/chat/pilot/ProfileReviewPanel";
 import { ReviewTimeline } from "@/components/patient/journey/ReviewTimeline";
 import { RoomPlate } from "@/components/patient/wayfinding/RoomPlaque";
 import { WayfindingBand } from "@/components/patient/wayfinding/WayfindingBand";
@@ -47,9 +47,10 @@ import {
   useStartSimpleTriage,
   useSubmitSimpleTriageChat,
 } from "@/queries/useSimpleTriageQueries";
-import { isPilotUnavailableError } from "@/services/simple-triage.service";
+import { isPilotUnavailableError, ProfileReviewRequired } from "@/services/simple-triage.service";
+import type { ProfileReview } from "@/schemas/simple-triage.schema";
 import type { EsiLevel } from "@/types/clinical-history";
-import type { SimpleTriageTurnResponseDTO } from "@/types/simple-triage";
+import type { ProfileChoice, SimpleTriageTurnResponseDTO } from "@/types/simple-triage";
 
 /**
  * Màn sàng lọc của `src/simple_agent`, tách riêng khỏi `/triage` (xem
@@ -93,6 +94,7 @@ interface Outgoing {
    * bấm "gửi lại", nên máy chủ trả lại lượt đã ghi thay vì tạo ca/lượt thứ hai.
    */
   clientMessageId: string;
+  profileReview?: ProfileChoice;
 }
 
 /** Bản nháp nhận qua `?draft=` dài tối đa chừng này (bằng giới hạn ghi chú theo dõi). */
@@ -107,9 +109,14 @@ function unrecordedGuidanceOf(result: SimpleTriageTurnResponseDTO): string | nul
 }
 
 export default function TriagePilotPage() {
+  const sessionId = useSearchParams().get("session_id");
+  // Never carry a pending turn or health summary into another conversation.
+  return <PilotConversation key={sessionId ?? "new"} sessionId={sessionId} />;
+}
+
+function PilotConversation({ sessionId }: { sessionId: string | null }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const sessionId = searchParams.get("session_id");
 
   const sessionQuery = useSimpleTriageSessionDetail(sessionId);
   const startMutation = useStartSimpleTriage();
@@ -122,6 +129,7 @@ export default function TriagePilotPage() {
   // Tin nhắn hiện ngay khi bấm gửi, và ở lại ngay dưới chỗ người bệnh vừa gõ
   // nếu gửi lỗi (kèm nút gửi lại) -- không chỉ là một toast ở góc màn hình.
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
+  const [review, setReview] = useState<ProfileReview | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   // Lời hướng dẫn khẩn của một lượt máy chủ không lưu được (ADR-0002): hiện
   // thay cho thẻ lỗi thường, vì hội thoại tải lại sẽ không có câu trả lời này.
@@ -135,7 +143,7 @@ export default function TriagePilotPage() {
   // Dòng thật của lượt vừa gửi đã về thì bong bóng tạm nhường chỗ cho nó (cùng
   // khóa nên không nháy); trước đó trợ lý vẫn "đang soạn".
   const showOutgoing = outgoing !== null && confirmedTurns <= outgoing.turn;
-  const awaitingReply = showOutgoing && lastError === null;
+  const awaitingReply = showOutgoing && lastError === null && !review;
 
   const isCompleted = session?.status === "COMPLETED";
   // Mức nặng nhất trong các mức khớp -- cùng cách thu hẹp với matched_atoms của
@@ -161,7 +169,7 @@ export default function TriagePilotPage() {
   // người nhận, hay quá hạn mà chưa ai nhận (nhánh "không ai trực" -> 115).
   const attentionActive = Boolean(session?.attention_required);
 
-  const quickReply = awaitingReply || lastError ? null : pendingQuickReply(session);
+  const quickReply = showOutgoing || lastError ? null : pendingQuickReply(session);
   const recorded = recordedSnapshot(session);
   const lastAgentSnapshot = session?.messages.findLast((row) => row.sender === "AGENT")?.decision_snapshot;
   const freshFactIds = useMemo(() => new Set(lastAgentSnapshot?.accepted_fact_ids ?? []), [lastAgentSnapshot]);
@@ -196,7 +204,8 @@ export default function TriagePilotPage() {
     const trimmed = content.trim();
     if (!trimmed || chosenProfileId === undefined) return;
     const clientMessageId = retryOf?.clientMessageId ?? crypto.randomUUID();
-    setOutgoing({ content: trimmed, turn: 0, clientMessageId });
+    setOutgoing({ content: trimmed, turn: 0, clientMessageId, profileReview: retryOf?.profileReview });
+    setReview(null);
     setLastError(null);
     setUnrecordedGuidance(null);
     try {
@@ -204,6 +213,7 @@ export default function TriagePilotPage() {
         message: trimmed,
         profileId: chosenProfileId,
         clientMessageId,
+        profileReview: retryOf?.profileReview,
       });
       const guidance = unrecordedGuidanceOf(result);
       if (guidance !== null) {
@@ -214,6 +224,7 @@ export default function TriagePilotPage() {
       }
       router.push(`/triage-pilot?session_id=${result.session_id}`);
     } catch (error: unknown) {
+      if (error instanceof ProfileReviewRequired) return setReview(error.review);
       const message = error instanceof Error ? error.message : "Khởi tạo phiên sàng lọc thất bại.";
       setLastError(message);
       toast.error(message);
@@ -224,34 +235,40 @@ export default function TriagePilotPage() {
     const trimmed = content.trim();
     if (!sessionId || !trimmed) return;
     const clientMessageId = retryOf?.clientMessageId ?? crypto.randomUUID();
-    setOutgoing({ content: trimmed, turn: retryOf?.turn ?? confirmedTurns, clientMessageId });
+    setOutgoing({ content: trimmed, turn: retryOf?.turn ?? confirmedTurns, clientMessageId, profileReview: retryOf?.profileReview });
+    setReview(null);
     setLastError(null);
     setUnrecordedGuidance(null);
     setComposerHint(undefined);
     try {
-      const result = await chatMutation.mutateAsync({ sessionId, message: trimmed, clientMessageId });
+      const result = await chatMutation.mutateAsync({
+        sessionId, message: trimmed, clientMessageId, profileReview: retryOf?.profileReview,
+      });
       const guidance = unrecordedGuidanceOf(result);
       if (guidance !== null) {
         setUnrecordedGuidance(guidance);
         setLastError(UNRECORDED_TURN_ERROR);
       }
     } catch (error: unknown) {
+      if (error instanceof ProfileReviewRequired) return setReview(error.review);
       const message = error instanceof Error ? error.message : "Gửi thông điệp thất bại.";
       setLastError(message);
       toast.error(message);
     }
   };
 
-  const handleRetry = () => {
+  const retryTurn = (choice?: ProfileChoice) => {
     if (!outgoing) return;
+    const retry = choice ? { ...outgoing, profileReview: choice } : outgoing;
     // Same key as the failed attempt: if the server did record it, the retry
     // replays that turn instead of asking the model (or creating a case) twice.
     if (sessionId) {
-      void handleSend(outgoing.content, outgoing);
+      void handleSend(retry.content, retry);
     } else {
-      void handleStart(outgoing.content, outgoing);
+      void handleStart(retry.content, retry);
     }
   };
+  const handleRetry = () => retryTurn();
 
   const handleWantToAdd = () => {
     setComposerHint("Bạn muốn bổ sung điều gì?");
@@ -270,7 +287,7 @@ export default function TriagePilotPage() {
   const resultRef = useRef<HTMLDivElement>(null);
   const hasAutoScrolledRef = useRef(false);
   useEffect(() => {
-    if (transcript.length === 0 && !outgoing) return;
+    if (review || (transcript.length === 0 && !outgoing)) return;
     // Lần đầu vào phiên thì nhảy thẳng, các lượt sau thì cuộn mượt.
     const behavior: ScrollBehavior = hasAutoScrolledRef.current ? "smooth" : "auto";
     hasAutoScrolledRef.current = true;
@@ -282,7 +299,7 @@ export default function TriagePilotPage() {
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [transcript.length, outgoing, awaitingReply, isCompleted, displayedEsiLevel, quickReply?.kind]);
+  }, [transcript.length, outgoing, awaitingReply, isCompleted, displayedEsiLevel, quickReply?.kind, review]);
 
   // -- 503: dịch vụ tắt ở môi trường này -----------------------------------
   // Người bệnh không bật được cờ nào ở máy chủ, nên màn này không nói về cấu
@@ -464,8 +481,23 @@ export default function TriagePilotPage() {
               <>
                 {/* "Đang khám cho ai": chỉ hiện khi có thẻ hồ sơ. Ẩn danh thì bỏ
                     hẳn -- truyền null sẽ tự rơi về hồ sơ chính chủ, gây hiểu lầm. */}
-                {activeProfileId && <StickyProfileContextBar lockedProfileId={activeProfileId} />}
-                <VerifiedClinicalContextHeader profileId={activeProfileId} />
+                {activeProfileId && !review && (
+                  <div>
+                    <StickyProfileContextBar lockedProfileId={activeProfileId} />
+                    {!isCompleted && !attentionActive && (
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm text-muted-foreground">
+                        <p>
+                          {session?.profile_review_action === "CONFIRM"
+                            ? "Bạn đã xác nhận hồ sơ ở lượt trước. Trợ lý sẽ hỏi lại nếu hồ sơ thay đổi."
+                            : session?.profile_review_action === "SKIP"
+                              ? "Bạn đã chọn bỏ qua hồ sơ khi trò chuyện."
+                              : "Bạn có thể kiểm tra thông tin sức khỏe trước khi trợ lý sử dụng."}
+                        </p>
+                        <EditHealthProfile profileId={activeProfileId} />
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {sessionId && sessionQuery.isError && !isPilotUnavailableError(sessionQuery.error) ? (
                   <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center dark:border-rose-900 dark:bg-rose-950/40">
@@ -521,12 +553,16 @@ export default function TriagePilotPage() {
                         <PatientBubble
                           key={patientKey(outgoing.turn)}
                           content={outgoing.content}
-                          state={lastError ? "failed" : "sending"}
+                          state={lastError ? "failed" : review ? "sent" : "sending"}
                         />
                       )}
                       {awaitingReply && <SimpleProcessingIndicator key="typing" />}
                     </AnimatePresence>
                   </ol>
+                )}
+
+                {review && showOutgoing && activeProfileId && !isCompleted && (
+                  <ProfileReviewPanel review={review} profileId={activeProfileId} onChoose={retryTurn} />
                 )}
 
                 {lastError &&
@@ -656,7 +692,8 @@ export default function TriagePilotPage() {
               isProcessing={awaitingReply}
               disabled={sessionId ? sessionQuery.isLoading || isCompleted : false}
               placeholder={
-                composerHint ?? (sessionId ? "Hoặc gõ câu trả lời của bạn…" : "Ví dụ: tôi bị đau bụng từ sáng nay…")
+                review ? "Gửi tin khác để thay tin đang chờ…" :
+                  composerHint ?? (sessionId ? "Hoặc gõ câu trả lời của bạn…" : "Ví dụ: tôi bị đau bụng từ sáng nay…")
               }
             />
           </div>
