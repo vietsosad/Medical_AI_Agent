@@ -376,6 +376,7 @@ export interface SimpleNursePatientContactDTO {
     blood_type: string | null;
     chronic_conditions: string[];
     allergies: string[];
+    daily_medications?: string[];
     emergency_contact_name: string | null;
     emergency_contact_phone: string | null;
   } | null;
