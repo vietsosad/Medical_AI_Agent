@@ -18,9 +18,11 @@ index_dir)`` constructor. ``corpus.py`` itself has no idea Postgres exists
 from __future__ import annotations
 
 from collections.abc import Sequence
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
+from sqlalchemy import Text, cast
 from sqlmodel import Session, select
 
 from src.models.db_models import (
@@ -93,15 +95,52 @@ def load_corpus_from_postgres(
     blocking query here never touches the event loop.
     """
     with Session(engine) as db:
-        concept_rows = db.exec(select(SimpleAgentClinicalConcept)).all()
+        concept_rows = _rows_with_vectors(db, SimpleAgentClinicalConcept, "concept_id")
         relation_rows = db.exec(select(SimpleAgentConceptRelation)).all()
-        atom_rows = db.exec(select(SimpleAgentProtocolAtom)).all()
+        atom_rows = _rows_with_vectors(db, SimpleAgentProtocolAtom, "atom_id")
         fact_rows = db.exec(select(SimpleAgentFactTarget)).all()
-        fact_embedding_rows = db.exec(select(SimpleAgentFactTargetEmbedding)).all()
+        fact_embedding_rows = _rows_with_vectors(db, SimpleAgentFactTargetEmbedding, "fact_target_id")
 
     return corpus_from_rows(
         concept_rows, relation_rows, atom_rows, fact_rows, fact_embedding_rows, allowed_scopes=allowed_scopes
     )
+
+
+# Rows fetched per round trip while vectors are read: enough to keep Neon's
+# latency out of the way, small enough that the driver's buffer stays tiny.
+_VECTOR_BATCH_ROWS = 256
+
+
+def parse_vector(text: str | None) -> np.ndarray | None:
+    """pgvector's text form, ``[0.1,0.2,...]``, as a float32 array."""
+    if text is None:
+        return None
+    return np.array(text.strip("[] ").split(","), dtype=np.float32)
+
+
+def _rows_with_vectors(db: Session, model: Any, key: str) -> list[SimpleNamespace]:
+    """A table's rows with ``embedding`` as a float32 array, read without the ORM.
+
+    Through the ORM each 1536-dim vector arrives as a Python list of floats --
+    about 49 KB per row against 6 KB as float32 -- and every row is held at
+    once: loading the corpus that way peaked around 270 MB above the app's
+    baseline, enough on its own to kill a 512 MB instance at startup. Here the
+    other columns come back as plain values (JSON already decoded), and the
+    vectors are read as text in batches and parsed straight to float32, so
+    the corpus built from them is the same one, checksum included.
+    """
+    table = model.__table__
+    vectors = {
+        row_key: parse_vector(text)
+        for row_key, text in db.execute(
+            select(table.c[key], cast(table.c.embedding, Text)).execution_options(yield_per=_VECTOR_BATCH_ROWS)
+        )
+    }
+    columns = [column for column in table.c if column.name != "embedding"]
+    return [
+        SimpleNamespace(**row._asdict(), embedding=vectors.get(getattr(row, key)))
+        for row in db.execute(select(*columns))
+    ]
 
 
 def corpus_from_rows(
