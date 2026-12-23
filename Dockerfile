@@ -4,7 +4,16 @@ FROM python:3.11-slim AS builder
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir --user -r requirements.txt
+# The app never imports torch, transformers, sentence-transformers or
+# langchain-huggingface: only offline scripts and the RAGAS evaluator do, and
+# CI already installs without them (ci-backend.yml). Installed, they still cost
+# memory: langchain_core imports transformers -- and with it torch -- as soon as
+# the package is present, ~170 MB resident at startup, which alone pushes the
+# app past a 512 MB instance. The image leaves them out; requirements.txt keeps
+# them for local scripts.
+RUN grep -vE '^(torch|transformers|sentence-transformers|langchain-huggingface|--extra-index-url)' \
+        requirements.txt > requirements-runtime.txt \
+    && pip install --no-cache-dir --user -r requirements-runtime.txt
 
 # ---- Stage 2: Production ----
 FROM python:3.11-slim
@@ -23,6 +32,9 @@ RUN useradd -m appuser
 # Copy installed packages from builder to appuser's home directory
 COPY --from=builder --chown=appuser:appuser /root/.local /home/appuser/.local
 ENV PATH=/home/appuser/.local/bin:$PATH
+# Fewer glibc malloc arenas: a small instance keeps less fragmented, unreturned
+# memory after the corpus is loaded at startup.
+ENV MALLOC_ARENA_MAX=2
 
 # Copy application code with ownership
 COPY --chown=appuser:appuser . .

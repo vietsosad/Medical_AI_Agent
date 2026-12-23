@@ -46,9 +46,9 @@ jobs:
           cache-dependency-path: requirements.txt
 
       - name: Install the full dependency set
-        # The *full* set, torch included -- unlike CI, which excludes the ML
-        # stack for speed. This job has to audit what production actually
-        # installs from the Dockerfile, not the trimmed set the tests need.
+        # The *full* set, torch included. The Docker image and CI both leave
+        # the ML stack out, but local scripts still install it from
+        # requirements.txt, so the audit covers that superset.
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
