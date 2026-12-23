@@ -118,7 +118,12 @@ export function LoginScreen() {
 
           <GuestGuard>
             <RoleSwitch side={side} onSelect={selectSide} disabled={welcome !== null} />
-            <LoginForm side={side} onSignedIn={handleSignedIn} locked={welcome !== null} />
+            <LoginForm
+              side={side}
+              onSignedIn={handleSignedIn}
+              locked={welcome !== null}
+              onSideChange={selectSide}
+            />
           </GuestGuard>
 
           {welcome ? <LoginSuccessOverlay kind={welcome} /> : null}

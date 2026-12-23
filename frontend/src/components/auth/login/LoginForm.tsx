@@ -16,6 +16,8 @@ import { textLinkClass } from "@/components/auth/auth-styles";
 import { cn } from "@/lib/utils";
 import { authService, type AuthResponseDTO } from "@/services/auth.service";
 
+import { DemoAccountPicker } from "./DemoAccountPicker";
+import { isDemoLoginEnabled, type DemoAccount } from "./demo-accounts";
 import { SIDE_COPY, type LoginSide } from "./login-roles";
 
 const loginSchema = z.object({
@@ -57,6 +59,8 @@ interface LoginFormProps {
   onSignedIn: (session: AuthResponseDTO) => void;
   /** Đã đăng nhập xong, đang chuyển trang: khoá mọi thao tác. */
   locked?: boolean;
+  /** Đã điền sẵn một tài khoản dùng thử: màn cha chuyển sang phía của nó. */
+  onSideChange?: (side: LoginSide) => void;
 }
 
 /**
@@ -64,7 +68,7 @@ interface LoginFormProps {
  * lệnh gọi `authService.login`, và trang đích luôn theo vai trò trong tài
  * khoản.
  */
-export function LoginForm({ side, onSignedIn, locked = false }: LoginFormProps) {
+export function LoginForm({ side, onSignedIn, locked = false, onSideChange }: LoginFormProps) {
   const copy = SIDE_COPY[side];
   const staff = side === "staff";
   const reduceMotion = useReducedMotion() ?? false;
@@ -90,11 +94,19 @@ export function LoginForm({ side, onSignedIn, locked = false }: LoginFormProps) 
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "" },
   });
+
+  const fillDemoAccount = (account: DemoAccount) => {
+    setErrorMessage(null);
+    setValue("email", account.email, { shouldValidate: true, shouldDirty: true });
+    setValue("password", account.password, { shouldValidate: true, shouldDirty: true });
+    onSideChange?.(account.side);
+  };
 
   const onSubmit = async (data: LoginFormValues) => {
     setIsSubmitting(true);
@@ -153,6 +165,14 @@ export function LoginForm({ side, onSignedIn, locked = false }: LoginFormProps) 
         title={copy.title}
         description={copy.description}
       />
+
+      {isDemoLoginEnabled() ? (
+        <DemoAccountPicker
+          className="login-rise mt-6"
+          onPick={fillDemoAccount}
+          disabled={busy}
+        />
+      ) : null}
 
       {/* noValidate: lỗi định dạng email hiện bằng câu tiếng Việt ngay dưới ô
           (theo đúng schema ở trên) thay vì bong bóng mặc định của trình duyệt. */}
