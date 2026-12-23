@@ -240,4 +240,49 @@ describe("login screen", () => {
     await waitFor(() => expect(window.location.hash).toBe("#google-consent"));
     expect(authService.getOAuthUrl).toHaveBeenCalledWith("google");
   });
+
+  describe("demo accounts", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("stays hidden unless the deployment turns the demo on", () => {
+      render(<LoginPage />);
+
+      expect(screen.queryByRole("region", { name: "Tài khoản dùng thử" })).not.toBeInTheDocument();
+    });
+
+    it("fills the patient account; signing in still takes the user's own click", async () => {
+      vi.stubEnv("NEXT_PUBLIC_DEMO_LOGIN", "YES");
+      vi.mocked(authService.login).mockResolvedValue(session("PATIENT"));
+      const user = userEvent.setup();
+      render(<LoginPage />);
+
+      await user.click(screen.getByRole("button", { name: "Điền sẵn tài khoản bệnh nhân dùng thử" }));
+
+      expect(screen.getByLabelText("Email")).toHaveValue("demo.patient@ai20k.local");
+      expect(screen.getByLabelText("Mật khẩu")).toHaveValue("DemoPatient123!");
+      expect(authService.login).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
+      await waitFor(() =>
+        expect(authService.login).toHaveBeenCalledWith({
+          email: "demo.patient@ai20k.local",
+          password: "DemoPatient123!",
+        }),
+      );
+    });
+
+    it("fills the nurse account and moves to the staff side", async () => {
+      vi.stubEnv("NEXT_PUBLIC_DEMO_LOGIN", "YES");
+      const user = userEvent.setup();
+      render(<LoginPage />);
+
+      await user.click(screen.getByRole("button", { name: "Điền sẵn tài khoản điều dưỡng dùng thử" }));
+
+      expect(screen.getByRole("button", { name: "Nhân viên y tế" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByLabelText("Email công việc")).toHaveValue("demo.nurse@ai20k.local");
+      expect(screen.getByLabelText("Mật khẩu")).toHaveValue("DemoNurse123!");
+    });
+  });
 });
