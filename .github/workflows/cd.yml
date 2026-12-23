@@ -70,9 +70,10 @@ jobs:
           push: false
           load: true
           tags: triage-api:ci
-          # The Dockerfile installs the full requirements.txt, torch included,
-          # so a cold build is slow and expensive. The layer cache is what keeps
-          # this affordable on a metered account -- do not remove it.
+          # The Dockerfile installs requirements.txt without the ML stack (torch
+          # and friends, which the app never imports), yet a cold build is
+          # still slow. The layer cache is what keeps this affordable on a
+          # metered account -- do not remove it.
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
