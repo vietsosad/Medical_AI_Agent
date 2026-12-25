@@ -111,6 +111,10 @@ class Session:
     # decided -- recorded here rather than re-read from settings, so a later
     # policy change never re-decides an old case. See decision.decision_facts.
     resource_count_hypothesis_used: bool = False
+    # The count staff entered for a finished case (routes_nurse_simple.py). It
+    # is never in ``facts`` either: the patient did not say it. It replaces the
+    # hypothesis wherever a decision reads the count.
+    staff_resource_count: int | None = None
 
     # Shared across every subject in this conversation, never parked/reset:
     # the transcript is one continuous conversation regardless of who is
@@ -214,6 +218,7 @@ class Session:
             "resource_count_estimated": self.resource_count_estimated,
             "resource_count_hypothesis": self.resource_count_hypothesis,
             "resource_count_hypothesis_used": self.resource_count_hypothesis_used,
+            "staff_resource_count": self.staff_resource_count,
         }
 
     def _load_subject_snapshot(self, snapshot: dict[str, Any]) -> None:
@@ -238,6 +243,7 @@ class Session:
         # .get(): parked before the hypothesis existed -- no estimate kept.
         self.resource_count_hypothesis = snapshot.get("resource_count_hypothesis")
         self.resource_count_hypothesis_used = bool(snapshot.get("resource_count_hypothesis_used"))
+        self.staff_resource_count = snapshot.get("staff_resource_count")
 
     def switch_subject(self, subject_type: str, subject_label: str = "") -> bool:
         """Make ``subject_type``/``subject_label`` the active subject.
@@ -275,4 +281,5 @@ class Session:
             self.resource_count_estimated = False
             self.resource_count_hypothesis = None
             self.resource_count_hypothesis_used = False
+            self.staff_resource_count = None
         return True

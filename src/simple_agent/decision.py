@@ -22,15 +22,17 @@ independently to cross-check the labels:
   optional.
 
 What a condition may be proven with (plan P0-04) is ``decision_facts``: what
-the patient reported, never a clinician-only value, and the model's resource
-estimate only where the deployment's estimate policy accepted it for the
-case. Without an authoritative resource count an ESI 3-5 criterion stays
-unproven, and the case goes to the nurse as insufficient evidence.
+the patient reported, the resource count staff entered for the case, and the
+model's resource estimate only where the deployment's estimate policy accepted
+it. Without an authoritative resource count an ESI 3-5 criterion stays
+unproven, and the case goes to the nurse as insufficient evidence; the nurse
+can then enter the count and have the same rules decide again
+(``decide_with_staff_count``).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import numpy as np
@@ -194,6 +196,7 @@ CLINICIAN_ONLY = "CLINICIAN_ONLY"
 # Where a proven condition's value came from, on every described requirement.
 PATIENT_REPORT = "PATIENT_REPORT"
 MODEL_ESTIMATE = "MODEL_ESTIMATE"
+STAFF_ENTRY = "STAFF_ENTRY"
 
 
 def resource_count_is_required(atom: dict[str, Any]) -> bool:
@@ -213,19 +216,46 @@ def is_clinician_only(corpus: Corpus, fact_id: str) -> bool:
 def reported_facts(session: Session, corpus: Corpus) -> dict[str, Any]:
     """What the patient, or whoever speaks for them, actually reported.
 
-    A clinician-only value is never one of them. Nothing in the pilot may
-    write one (tools.py refuses the model, and no staff entry feeds the
-    session), so a value found in ``facts`` is residue from before that rule:
-    kept in storage for audit, never shown as reported, never proof.
+    A clinician-only value is never one of them. Nothing may write one here
+    (tools.py refuses the model, and what staff enter is kept apart in
+    ``staff_resource_count``), so a value found in ``facts`` is residue from
+    before that rule: kept in storage for audit, never shown as reported,
+    never proof.
     """
     return {fact_id: value for fact_id, value in session.facts.items() if not is_clinician_only(corpus, fact_id)}
 
 
-def estimated_fact_ids(session: Session) -> frozenset[str]:
-    """The facts a decision took from the model's estimate (see ``decision_facts``)."""
+def fact_origins(session: Session) -> dict[str, str]:
+    """Whose value a decision took, for the facts that are not the patient's report.
+
+    Only the resource count can be one: what staff entered for the case, or
+    else the model's estimate where the policy accepted it.
+    """
+    if session.staff_resource_count is not None:
+        return {RESOURCE_COUNT_FACT_ID: STAFF_ENTRY}
     if session.resource_count_hypothesis_used and session.resource_count_hypothesis is not None:
-        return frozenset({RESOURCE_COUNT_FACT_ID})
-    return frozenset()
+        return {RESOURCE_COUNT_FACT_ID: MODEL_ESTIMATE}
+    return {}
+
+
+def criteria_in_play(corpus: Corpus, session: Session) -> list[dict[str, Any]]:
+    """The criteria a case is evaluated against: those found for it, then those always in play.
+
+    The second group (corpus.py's fallback, vital-sign and self-safety sets)
+    is there for *evaluation* only, whatever this case's searches ranked
+    first. An id the loaded release no longer has is skipped.
+    """
+    atom_ids = dict.fromkeys(
+        [
+            *session.seen_atom_ids,
+            # sorted: a frozenset of str iterates in a per-process hash
+            # order, and atom order breaks ranking ties further down.
+            *sorted(corpus.generic_fallback_atom_ids),
+            *sorted(corpus.vital_sign_decisive_atom_ids),
+            *sorted(corpus.self_safety_decisive_atom_ids),
+        ]
+    )
+    return [corpus.atom_by_id[atom_id] for atom_id in atom_ids if atom_id in corpus.atom_by_id]
 
 
 def awaiting_clinician_count(atoms: list[dict[str, Any]], facts: dict[str, Any]) -> list[str]:
@@ -256,14 +286,18 @@ def awaiting_clinician_count(atoms: list[dict[str, Any]], facts: dict[str, Any])
 def decision_facts(session: Session, corpus: Corpus) -> dict[str, Any]:
     """The values a criterion may be proven with.
 
-    The reported facts, plus the model's resource estimate only where the
-    estimate policy accepted it for this case. That acceptance is recorded on
-    the session when the case is decided, so a later policy change never
-    re-decides an old case. Phase B, question ranking, the model's protocol
-    search and SBAR citations all read this one view.
+    The reported facts, plus one resource count: what staff entered for the
+    case, or else the model's estimate where the estimate policy accepted it.
+    That acceptance is recorded on the session when the case is decided, so a
+    later policy change never re-decides an old case. Phase B, question
+    ranking, the model's protocol search and SBAR citations all read this one
+    view.
     """
     facts = reported_facts(session, corpus)
-    if estimated_fact_ids(session):
+    origin = fact_origins(session).get(RESOURCE_COUNT_FACT_ID)
+    if origin == STAFF_ENTRY:
+        facts[RESOURCE_COUNT_FACT_ID] = session.staff_resource_count
+    elif origin == MODEL_ESTIMATE:
         facts[RESOURCE_COUNT_FACT_ID] = session.resource_count_hypothesis
     return facts
 
@@ -347,18 +381,19 @@ def atom_status(atom: dict[str, Any], facts: dict[str, Any]) -> tuple[bool, list
 
 
 def describe_satisfied_branch(
-    atom: dict[str, Any], facts: dict[str, Any], corpus: Corpus, *, estimated: frozenset[str] = frozenset()
+    atom: dict[str, Any], facts: dict[str, Any], corpus: Corpus, *, origins: Mapping[str, str] | None = None
 ) -> list[dict[str, Any]]:
-    """The first satisfied branch's proven conditions, each with the patient's
-    own reported value -- e.g. "Mức độ đau (>= 8): bạn báo cáo 9".
+    """The first satisfied branch's proven conditions, each with the value that
+    proved it -- e.g. "Mức độ đau (>= 8): bạn báo cáo 9".
 
     Walks the same branch evaluation as ``atom_status``, so what is shown as
     the grounds of a match is exactly what made it match: never an optional
     condition that was skipped, never a branch the matching engine would not
     accept. Returns ``[]`` when no branch is satisfied -- callers check status
-    first. ``origin`` says whose value proved each condition: a fact in
-    ``estimated`` is the model's estimate, never something the patient said.
+    first. ``origin`` says whose value proved each condition: the patient's,
+    unless ``origins`` (see ``fact_origins``) names another source.
     """
+    origins = origins or {}
     for contradicted, unmet, proven in _evaluate_branches(atom, facts):
         if contradicted or unmet:
             continue
@@ -373,7 +408,7 @@ def describe_satisfied_branch(
                     "operator": requirement.get("operator", "EQ"),
                     "expected_value": requirement.get("expected_value"),
                     "actual_value": facts[fact_id],
-                    "origin": MODEL_ESTIMATE if fact_id in estimated else PATIENT_REPORT,
+                    "origin": origins.get(fact_id, PATIENT_REPORT),
                 }
             )
         return described
@@ -409,6 +444,48 @@ def evaluate_atoms(
     excluded_levels = {atom["decision_effect"].get("candidate_esi") for atom in exclude_supported}
     supported = [atom for atom in assign_supported if atom["decision_effect"].get("candidate_esi") not in excluded_levels]
     return supported, missing, exclude_supported
+
+
+def criteria_by_level(supported: list[dict[str, Any]]) -> dict[int, list[str]]:
+    """The proven criteria's ids under the level each assigns; the proposal is the smallest key."""
+    by_level: dict[int, list[str]] = {}
+    for atom in supported:
+        level = atom.get("decision_effect", {}).get("candidate_esi")
+        if level is not None:
+            by_level.setdefault(int(level), []).append(atom["atom_id"])
+    return by_level
+
+
+def remember_deciding(session: Session, supported: list[dict[str, Any]]) -> None:
+    """Keep the criteria that decided an outcome with the case: the proof and the handoff cite from this list."""
+    session.seen_atom_ids = list(dict.fromkeys([*session.seen_atom_ids, *(atom["atom_id"] for atom in supported)]))
+
+
+def awaits_staff_count(corpus: Corpus, session: Session) -> bool:
+    """Whether a resource count from staff is what this case is missing.
+
+    True when the patient's report proves no level by itself and at least one
+    ESI 3-5 criterion is proven but for the count. It stays true after a count
+    was entered, so staff can correct it, and where the simulation policy let
+    the model's estimate stand in for one.
+    """
+    facts = reported_facts(session, corpus)
+    criteria = criteria_in_play(corpus, session)
+    supported, _missing, _excluded = evaluate_atoms(criteria, facts)
+    return not supported and bool(awaiting_clinician_count(criteria, facts))
+
+
+def decide_with_staff_count(corpus: Corpus, session: Session, count: int) -> int | None:
+    """Decide a finished case again with the resource count staff entered.
+
+    The same criteria, the same evaluation and the same rule as the end of an
+    interview: the most urgent proven level, or none. Changes ``session`` as
+    that ending does, so the proof and the handoff can cite what decided it.
+    """
+    session.staff_resource_count = count
+    supported, _missing, _excluded = evaluate_atoms(criteria_in_play(corpus, session), decision_facts(session, corpus))
+    remember_deciding(session, supported)
+    return min(criteria_by_level(supported), default=None)
 
 
 def gate_satisfied(fact_id: str, session: Session, corpus: Corpus) -> bool:

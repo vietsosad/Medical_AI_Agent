@@ -72,6 +72,7 @@ def serialize_session(session: Session) -> dict[str, Any]:
         "resource_count_estimated": session.resource_count_estimated,
         "resource_count_hypothesis": session.resource_count_hypothesis,
         "resource_count_hypothesis_used": session.resource_count_hypothesis_used,
+        "staff_resource_count": session.staff_resource_count,
         "history": [[speaker, text] for speaker, text in session.history],
         "tool_log_tail": session.tool_log[-TOOL_LOG_TAIL_LENGTH:],
         "card_gender": session.card_gender,
@@ -111,6 +112,7 @@ def deserialize_session(data: dict[str, Any]) -> Session:
         # proof by decision.decision_facts -- no provenance is invented for it.
         resource_count_hypothesis=data.get("resource_count_hypothesis"),
         resource_count_hypothesis_used=bool(data.get("resource_count_hypothesis_used")),
+        staff_resource_count=data.get("staff_resource_count"),
         history=[(speaker, text) for speaker, text in data["history"]],
         card_gender=data.get("card_gender"),
         card_relationship=data.get("card_relationship"),

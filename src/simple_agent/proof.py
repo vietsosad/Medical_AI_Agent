@@ -32,10 +32,11 @@ from pydantic import BaseModel, ConfigDict
 from .corpus import Corpus
 from .decision import (
     MODEL_ESTIMATE,
+    PATIENT_REPORT,
     atom_status,
     decision_facts,
     describe_satisfied_branch,
-    estimated_fact_ids,
+    fact_origins,
     matches,
 )
 from .session import Session
@@ -66,6 +67,8 @@ BRANCH_NOT_SATISFIED = "BRANCH_NOT_SATISFIED"
 """The criterion has no fully satisfied branch on the case's facts."""
 ESTIMATE_NOT_ALLOWED = "ESTIMATE_NOT_ALLOWED"
 """A condition is proven by a model estimate the case's policy did not accept."""
+WRONG_ORIGIN = "WRONG_ORIGIN"
+"""A condition says someone other than its real source gave the value (patient, staff or model)."""
 NOT_THE_MOST_URGENT = "NOT_THE_MOST_URGENT"
 """The case's facts prove a more urgent level than the one proposed (P0-06)."""
 
@@ -95,7 +98,7 @@ class ProvenCondition(BaseModel):
     operator: str
     expected_value: Any = None
     actual_value: Any = None
-    #: ``PATIENT_REPORT`` or ``MODEL_ESTIMATE`` (decision.py).
+    #: ``PATIENT_REPORT``, ``STAFF_ENTRY`` or ``MODEL_ESTIMATE`` (decision.py).
     origin: str
 
 
@@ -147,7 +150,7 @@ def proven_evidence(corpus: Corpus, session: Session, level: int) -> list[Proven
     with the same view of the facts the decision used.
     """
     facts = decision_facts(session, corpus)
-    estimated = estimated_fact_ids(session)
+    origins = fact_origins(session)
     evidence: list[ProvenCriterion] = []
     for atom_id in dict.fromkeys(session.seen_atom_ids):
         atom = corpus.atom_by_id.get(atom_id)
@@ -167,7 +170,7 @@ def proven_evidence(corpus: Corpus, session: Session, level: int) -> list[Proven
                 criterion_sha256=criterion_sha256(atom),
                 conditions=tuple(
                     ProvenCondition(**condition)
-                    for condition in describe_satisfied_branch(atom, facts, corpus, estimated=estimated)
+                    for condition in describe_satisfied_branch(atom, facts, corpus, origins=origins)
                 ),
             )
         )
@@ -241,7 +244,7 @@ def verify_decision_proof(proof: DecisionProof, *, corpus: Corpus, session: Sess
         return tuple(dict.fromkeys(problems))
     if not proof.evidence:
         problems.append(NO_EVIDENCE)
-    estimated = estimated_fact_ids(session)
+    origins = fact_origins(session)
     for criterion in proof.evidence:
         atom = corpus.atom_by_id.get(criterion.atom_id)
         if atom is None:
@@ -261,8 +264,8 @@ def verify_decision_proof(proof: DecisionProof, *, corpus: Corpus, session: Sess
                 or not matches(condition.actual_value, condition.operator, condition.expected_value)
             ):
                 problems.append(CONDITION_NOT_MET)
-            if condition.origin == MODEL_ESTIMATE and fact_id not in estimated:
-                problems.append(ESTIMATE_NOT_ALLOWED)
+            if condition.origin != origins.get(fact_id, PATIENT_REPORT):
+                problems.append(ESTIMATE_NOT_ALLOWED if condition.origin == MODEL_ESTIMATE else WRONG_ORIGIN)
         if atom_status(atom, facts) != (False, []):
             problems.append(BRANCH_NOT_SATISFIED)
     proven = _proven_levels(corpus, session)

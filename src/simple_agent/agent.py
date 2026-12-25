@@ -47,12 +47,15 @@ from .decision import (
     STALE_QUESTION_LIMIT,
     atom_status,
     awaiting_clinician_count,
+    criteria_by_level,
+    criteria_in_play,
     decision_facts,
     describe_satisfied_branch,
-    estimated_fact_ids,
     evaluate_atoms,
+    fact_origins,
     gate_satisfied,
     rank_question_targets,
+    remember_deciding,
     reported_facts,
     retrieve_atoms_scored,
 )
@@ -1007,17 +1010,7 @@ class SimpleTriageAgent:
         # ESI 1/2 vital-sign atoms (corpus.py's vital_sign_decisive_atom_ids)
         # join for the same reason and on the same terms: a reported SpO2 of
         # 78 must reach decision.py whatever this turn's query ranked first.
-        atom_ids_in_play = list(
-            dict.fromkeys(
-                retrieved_atom_ids
-                # sorted: a frozenset of str iterates in a per-process hash
-                # order, and atom order breaks ranking ties further down.
-                + sorted(self.corpus.generic_fallback_atom_ids)
-                + sorted(self.corpus.vital_sign_decisive_atom_ids)
-                + sorted(self.corpus.self_safety_decisive_atom_ids)
-            )
-        )
-        atoms = [self.corpus.atom_by_id[atom_id] for atom_id in atom_ids_in_play]
+        atoms = criteria_in_play(self.corpus, session)
         with trace_span(
             "simple_agent.phase_b_evaluate_protocol_atoms",
             inputs={
@@ -1388,24 +1381,18 @@ class SimpleTriageAgent:
 
         subject_context = self._subject_context(session)
         if supported:
-            # Persist here, not where atom_ids_in_play was built above: a
-            # generic fallback atom can only be proven once the final facts
+            # Persist here, not where the criteria in play were listed above:
+            # a generic fallback atom can only be proven once the final facts
             # are in, so only atoms that genuinely decided this outcome get
             # remembered -- the handoff cites from this list.
-            session.seen_atom_ids = list(
-                dict.fromkeys(session.seen_atom_ids + [atom["atom_id"] for atom in supported])
-            )
+            remember_deciding(session, supported)
         # One proposal or none (plan P0-06): the most urgent level a proven
         # criterion supports. A less urgent level proven alongside it is never
         # a second answer -- not in the chat, not in the stored proposal, not
         # in the nurse's assessment. It is kept for the audit trail only, with
         # the reason it lost (rejected_candidates).
-        proven_by_level: dict[int, list[str]] = {}
-        for atom in supported:
-            level = atom.get("decision_effect", {}).get("candidate_esi")
-            if level is not None:
-                proven_by_level.setdefault(int(level), []).append(atom["atom_id"])
-        proposed_esi = min(proven_by_level) if proven_by_level else None
+        proven_by_level = criteria_by_level(supported)
+        proposed_esi = min(proven_by_level, default=None)
         rejected_candidates = [
             {"esi": level, "atom_ids": atom_ids, "reason": "LESS_URGENT_THAN_PROPOSED"}
             for level, atom_ids in sorted(proven_by_level.items())
@@ -1420,7 +1407,7 @@ class SimpleTriageAgent:
             # criteria_text is the corpus's English clinical-register sentence,
             # shown as-is (no reviewed translation), same as the handoff.
             proof_facts = decision_facts(session, self.corpus)
-            estimated = estimated_fact_ids(session)
+            origins = fact_origins(session)
             matched_atoms = [
                 {
                     "atom_id": atom["atom_id"],
@@ -1441,7 +1428,7 @@ class SimpleTriageAgent:
                     "satisfied_requirements": [
                         requirement
                         for requirement in describe_satisfied_branch(
-                            atom, proof_facts, self.corpus, estimated=estimated
+                            atom, proof_facts, self.corpus, origins=origins
                         )
                         if requirement["origin"] != MODEL_ESTIMATE
                     ],

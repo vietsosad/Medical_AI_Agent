@@ -47,6 +47,10 @@ QUESTION_BUDGET_REACHED = "QUESTION_BUDGET_REACHED"
 PROOF_NOT_VERIFIED = "PROOF_NOT_VERIFIED"
 """A level was proposed, but its proof failed the independent check; it is withheld (proof.py)."""
 
+# -- why a finished case was decided again --------------------------------------
+RESOURCE_COUNT_ENTERED = "RESOURCE_COUNT_ENTERED"
+"""Staff entered the resource count, and the same criteria were evaluated again with it."""
+
 
 def status_for(route: str, action: str, proposed_esi: int | None) -> str:
     """The ``status_v2`` of an agent turn from its legacy route/action.

@@ -45,6 +45,12 @@ INSUFFICIENT_EVIDENCE_RECORDED = "INSUFFICIENT_EVIDENCE_RECORDED"
 
 Kept apart from ``AI_PROPOSAL_RECORDED`` so nothing counts it as a proposal --
 not the timeline, not the nurse's override rate. ``status_reasons`` says why."""
+RESOURCE_COUNT_RECORDED = "RESOURCE_COUNT_RECORDED"
+"""Staff entered the resource count of a finished case, and the same criteria decided again.
+
+The payload has the count, the level before and after, and the version of the
+decision record written with it. Staff-internal: the patient reads the
+nurse's decision, not the steps to it."""
 ALERT_ACKNOWLEDGED = "ALERT_ACKNOWLEDGED"
 CASE_CLAIMED = "CASE_CLAIMED"
 CASE_RELEASED = "CASE_RELEASED"
@@ -63,6 +69,7 @@ KNOWN_CASE_EVENTS = frozenset(
         MODEL_FALLBACK_SERVED,
         AI_PROPOSAL_RECORDED,
         INSUFFICIENT_EVIDENCE_RECORDED,
+        RESOURCE_COUNT_RECORDED,
         ALERT_ACKNOWLEDGED,
         CASE_CLAIMED,
         CASE_RELEASED,
