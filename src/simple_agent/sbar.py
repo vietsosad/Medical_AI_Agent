@@ -51,6 +51,7 @@ from typing import Any
 
 from .answer_hints import concept_display_label
 from .corpus import Corpus
+from .criterion_scope import fits, written_for
 from .decision import (
     MODEL_ESTIMATE,
     RESOURCE_COUNT_FACT_ID,
@@ -254,6 +255,13 @@ def _background(corpus: Corpus, session: Session) -> str:
     return " ".join(parts) if parts else "Chưa ghi nhận thông tin nền nào."
 
 
+def _written_for_another(session: Session, citations: list[dict[str, Any]]) -> list[str]:
+    """The complaints the cited criteria are written for, when this case has none of them."""
+    if any(fits(citation["atom_id"], session) for citation in citations):
+        return []
+    return list(dict.fromkeys(label for citation in citations if (label := written_for(citation["atom_id"]))))
+
+
 def _assessment(
     corpus: Corpus,
     kind: str,
@@ -261,6 +269,7 @@ def _assessment(
     citations: list[dict[str, Any]],
     awaiting: list[str],
     *,
+    written_for_another: list[str],
     legacy: bool = False,
 ) -> str:
     if kind == PROPOSAL:
@@ -283,6 +292,11 @@ def _assessment(
             f"AI đề xuất ESI {level}, chờ điều dưỡng thẩm định. "
             f"Căn cứ là tiêu chí phác đồ được chứng minh bởi: {grounds}. "
             f"{basis}, chưa có số đo hay thăm khám tại cơ sở."
+        ) + (
+            f" Lưu ý: tiêu chí được trích viết cho than phiền “{'”, “'.join(written_for_another)}”, ca này không ghi "
+            "nhận vấn đề đó. Các điều kiện nêu trên đúng với ca, nhưng điều dưỡng cần cân nhắc lại mức."
+            if written_for_another
+            else ""
         )
     if kind == UNVERIFIED_PROPOSAL and legacy:
         return (
@@ -357,7 +371,10 @@ def _handoff(
         "proposed_esi": stored_level if kind == PROPOSAL else None,
         "situation": _situation(corpus, session, None),
         "background": _background(corpus, session),
-        "assessment": _assessment(corpus, kind, stored_level, citations, awaiting, legacy=legacy),
+        "assessment": _assessment(
+            corpus, kind, stored_level, citations, awaiting,
+            written_for_another=_written_for_another(session, citations), legacy=legacy,
+        ),
         "recommendation": _recommendation(kind, stored_level, pending, None),
         "citations": citations,
         "pending_verification": pending,

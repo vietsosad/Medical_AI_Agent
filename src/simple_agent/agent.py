@@ -38,6 +38,7 @@ from . import skills
 from .answer_hints import question_input, recorded_facts, recorded_symptoms
 from .confirmation_intent import classify_confirmation_reply
 from .corpus import REPO_ROOT, Corpus, CorpusError, fold, validate_fact
+from .criterion_scope import fits, ids_to_cite
 from .danger_reader import DangerReading, read_for_danger
 from .decision import (
     MAX_ASKED_FACTS_PER_SESSION,
@@ -1404,14 +1405,17 @@ class SimpleTriageAgent:
             # which specific atom(s) produced the proposal, so the UI can show
             # "matched protocol criteria" instead of a bare ESI number.
             # criteria_text is the corpus's English clinical-register sentence,
-            # shown as-is (no reviewed translation), same as the handoff.
+            # shown as-is (no reviewed translation), same as the handoff. One
+            # written for another complaint is left out, or without its
+            # sentence when nothing else proves the level (criterion_scope).
             proof_facts = decision_facts(session, self.corpus)
             origins = fact_origins(session)
+            cited = set(ids_to_cite(proven_by_level[proposed_esi], session))
             matched_atoms = [
                 {
                     "atom_id": atom["atom_id"],
                     "decision_point": atom.get("decision_point"),
-                    "criteria_text": atom.get("retrieval", {}).get("text"),
+                    "criteria_text": atom.get("retrieval", {}).get("text") if fits(atom["atom_id"], session) else None,
                     # Provenance of the criterion itself -- which source
                     # document and authority scope it was released under, so
                     # every proposal traces back to a reviewable source.
@@ -1433,7 +1437,7 @@ class SimpleTriageAgent:
                     ],
                 }
                 for atom in supported
-                if atom.get("decision_effect", {}).get("candidate_esi") == proposed_esi
+                if atom["atom_id"] in cited
             ]
             if proposed_esi in (1, 2):
                 message_out = emergency_outcome_message(proposed_esi, subject_context)

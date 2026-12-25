@@ -1246,7 +1246,9 @@ def test_reported_danger_zone_vitals_reach_esi_1_without_help_from_retrieval() -
     assert result["decision"]["matched_esi_levels"][0] == 1
     matched_ids = {atom["atom_id"] for atom in result["decision"]["matched_atoms"]}
     assert matched_ids <= agent.corpus.vital_sign_decisive_atom_ids
-    assert "atom:esi_1_severe_hypoxemia" in matched_ids
+    # "Severe hypoxemia in a poisoning ... patient" proves it too, but is written for somebody else (criterion_scope.py).
+    assert "atom:esi_1_critical_hypoxemia_v2" in matched_ids
+    assert "atom:esi_1_severe_hypoxemia" not in matched_ids
 
 
 def test_vital_sign_atoms_never_decide_what_gets_asked() -> None:

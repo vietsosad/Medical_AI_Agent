@@ -1,0 +1,4880 @@
+{
+ "scored_at": "2026-12-24T17:19:27.046382+00:00",
+ "commit": "f68ea9fde7f3929830ac2311c430735e96373c6c",
+ "policy_version": "2026-12-24.every-criterion",
+ "corpus_release": {
+  "release_id": "simple-corpus-81fab0d75ee0",
+  "checksum": "81fab0d75ee0208c7f86af5518bbe7a0fe1116de63350e83054aa067bfc32606",
+  "allowed_authority_scopes": [
+   "CLINICAL_AUTHORITY"
+  ],
+  "counts": {
+   "clinical_concepts": 1132,
+   "concept_relations": 4247,
+   "protocol_atoms": 1711,
+   "fact_targets": 238
+  },
+  "excluded_atoms_by_scope": {
+   "MOCK_SIMULATION_ONLY": 57
+  },
+  "loaded_at": "2026-12-24T17:19:23.929626+00:00",
+  "checksum_algorithm": "simple-corpus-checksum/v2",
+  "legacy_release_id": "simple-corpus-73db27645967",
+  "legacy_checksum": "73db2764596778f0e59260086be8deea99997d7947f56be8e45d70b21a2ccb07",
+  "includes_non_clinical_criteria": false
+ },
+ "inputs": {
+  "eval/generated_mock_v2/train.jsonl": "1822f19761d373a809272fe6ba21bc8c7dd77869cf7ff778b38a04633ca1a199",
+  "eval/generated_mock_v2/validation.jsonl": "b49d741aa2a78268d74936a6cfea5ea0c85b9fdd1c3478c9b7a9b08374925ec3",
+  "eval/generated_mock_v2/test.jsonl": "aabad6c8916b8aa8ae4e188af1bcf1fcfb8736eefc96f6c96ea4d95f59d3fbf4",
+  "eval/generated_mock_v2/needs_medical_review.jsonl": "d17877ba89389a62c4238962d45e91635e638f2cc2c70e5eeabe916924f9b14e"
+ },
+ "cases_with_a_merged_fact": 61,
+ "labels_computed_again": {
+  "same": 590
+ },
+ "arms": {
+  "patient_report": {
+   "all": {
+    "cases": 506,
+    "match": 459,
+    "no_proposal": 47,
+    "match_rate": 0.9071
+   },
+   "train": {
+    "cases": 306,
+    "match": 302,
+    "no_proposal": 4,
+    "match_rate": 0.9869
+   },
+   "validation": {
+    "cases": 66,
+    "match": 65,
+    "no_proposal": 1,
+    "match_rate": 0.9848
+   },
+   "test": {
+    "cases": 67,
+    "match": 66,
+    "no_proposal": 1,
+    "match_rate": 0.9851
+   },
+   "needs_medical_review": {
+    "cases": 67,
+    "match": 26,
+    "no_proposal": 41,
+    "match_rate": 0.3881
+   }
+  },
+  "with_count": {
+   "all": {
+    "cases": 506,
+    "match": 499,
+    "no_proposal": 7,
+    "match_rate": 0.9862
+   },
+   "train": {
+    "cases": 306,
+    "match": 305,
+    "no_proposal": 1,
+    "match_rate": 0.9967
+   },
+   "validation": {
+    "cases": 66,
+    "match": 65,
+    "no_proposal": 1,
+    "match_rate": 0.9848
+   },
+   "test": {
+    "cases": 67,
+    "match": 66,
+    "no_proposal": 1,
+    "match_rate": 0.9851
+   },
+   "needs_medical_review": {
+    "cases": 67,
+    "match": 63,
+    "no_proposal": 4,
+    "match_rate": 0.9403
+   }
+  }
+ },
+ "cases_without_a_label": {
+  "cases": 84,
+  "proposals": 0
+ },
+ "proofs_after_a_count": {
+  "cases": 40,
+  "verified": 40
+ },
+ "grounds": {
+  "proposals": 499,
+  "criteria_proving_the_level": 1363,
+  "criteria_cited": 1134,
+  "proposals_with_one_written_for_another_complaint": 130,
+  "proposals_still_citing_one": 10
+ },
+ "clinical_review": "NONE",
+ "cases_detail": [
+  {
+   "case_id": "mv2-00905fc1",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-019fa8e1",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0254d446",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-02689f1f",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-02afd3d9",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-02d9614f",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-03487ec9",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-03ea6d66",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-04466069",
+   "split": "train",
+   "label": 3,
+   "renamed": true,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-0475219f",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-047564b5",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-04d6b16b",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-061a7176",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-061be591",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-078a58f7",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-093c7d52",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-097fdc6b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0a242a6a",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0b12ee66",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0b6b9dfc",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0babfadc",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0bf96d0e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0df34959",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0e358cb5",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0efbd5c1",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-105f54fa",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-10626366",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-112a9cb9",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-12b77467",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-12fa1a97",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-1360f43c",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-13aeee51",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-13f91bc2",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-140e5cf5",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1449d960",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-1617ce9d",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-16b6c139",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-17510340",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-17cdfa02",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1889eacd",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1a68fa06",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1a7bb350",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1b0e805d",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1b2ee78a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1beb263f",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1c2062f6",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1d8a3f05",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1dc7a407",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1ded88a4",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-1e5fde14",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1f89d5e4",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-20a473cd",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-20fd62d3",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-21500164",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-22a4047a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-23ae0cd5",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-249e1968",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-25014fe9",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-258fa118",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-264a36e4",
+   "split": "train",
+   "label": 3,
+   "renamed": true,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-26da6ace",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-273098e9",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2760c2a6",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-28233dfd",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2a07605d",
+   "split": "train",
+   "label": null,
+   "renamed": true,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-2a314c58",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2bfc3eac",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2c154f66",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2c49a25b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2ddc3ded",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2fab3f1c",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3000091d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-30b02ce7",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-31da078a",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-32958286",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3394164e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3470ed7d",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-34ae8a72",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-380375a4",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-3861afeb",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-38a8392d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-38f73de2",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-398bfa8a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3ad470cd",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3c5a74f1",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3cb294d4",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3d86e318",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3da5d923",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 3,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-3e1db54a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3e4bb4f8",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-4048b7e8",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-42c90ac6",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-42f92b6a",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-43435378",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-4352934d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-43aad496",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-43ff6d4c",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-444531f7",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-444fc9db",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-45ef4791",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-463b7b2d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-46612956",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-46805084",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-477c0a35",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-47e2b63a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-490e6acd",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-49209252",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-49386938",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-49d06c8a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-4a4dc0de",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-4b1035b7",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-4bde374f",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-4d339400",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-4ed98b02",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-4ff4ae90",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5088c53a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-50be3505",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-515f0083",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-518083f6",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-519310cc",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-51b29cd0",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-532b998e",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-537f7925",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-53d8f9e5",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-54211d1e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-54c28584",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-56d1a47d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-56d71be7",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-571daf81",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-57a7eb4c",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5ab3c907",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5ab5ee93",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5acf1a5b",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5b3a02c9",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5b996ac8",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5c31c69f",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-5c4c09c4",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5c7e4836",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-5cb9f532",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-5d9c4900",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5dca0c99",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5e45ad32",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5e759b9c",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5f33612e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5f45ce68",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-6048096e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-65385a9b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-661f2067",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-6768cab1",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-69117fbf",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-691f0722",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-6abde3b4",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-6da258be",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-6ee838c8",
+   "split": "train",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-703576a6",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-704ec565",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-7056e5c6",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-72146b92",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-721c65ea",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-726b9578",
+   "split": "train",
+   "label": null,
+   "renamed": true,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-72ae6d1f",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-731146be",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-759c4534",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-7621af26",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-77707764",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-777b2128",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-77be5ecd",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-784cbcb9",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-78b3106d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-7d27cbe6",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-7d6c158b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-7d9e4886",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-7dca82f2",
+   "split": "train",
+   "label": null,
+   "renamed": true,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-8062881c",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-8098a5ea",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8397c93a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-843b2314",
+   "split": "train",
+   "label": null,
+   "renamed": true,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-84fbff2a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-85128982",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-8584170b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-85d0f8a5",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-860918f6",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-863c6769",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-866d6e01",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-86ef3e57",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-87ff6453",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-882e3ed4",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8a9f884d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8aaad17a",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-8b372faa",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8b6c57c6",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8bde3d9e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8c6dce9b",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-8de2d48a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9062d25b",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-90b221d0",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-90c1858c",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-9122f7ae",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-91679888",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-91d41e41",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-92d33fe7",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-93d2705a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-952ae016",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-962e0404",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-965fc956",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-986b0a8b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-989a92e2",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-99b75534",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9b704f4e",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-9bc6cbe9",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9bcefdd0",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9beae354",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9c331b18",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9c532574",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-9da459f2",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9ed5a39c",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9f1459d8",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-9fbf8690",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a001a4ab",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a0b29a54",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a0d7eda9",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-a33f2e1c",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a51b1a97",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a5aa9a7d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a5b72f8a",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a63dad4a",
+   "split": "train",
+   "label": null,
+   "renamed": true,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-a7751091",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-a8017664",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-a9a31a04",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a9ec657f",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ad202018",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ae317358",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-ae5a84b6",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-af0a0f8e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-af2e1dfd",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-af40aec2",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-afec1e25",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b15a07e9",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b2d930f7",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b3d55ada",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b4077e99",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b422fe6e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b629a3e8",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b7070201",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b78d025d",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-b7e4d15f",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b8b05b7b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-bb47adc4",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-bb7a44c3",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-bb9e2dad",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-be2b3970",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-bf43de87",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-c0228e21",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c0542062",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c05b3e97",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c2df5112",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c33cfe8e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c434efed",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c46596a2",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c6d45509",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c7e8e7ab",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-c8962886",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-c99d86cd",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c9c05739",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-cab834b0",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-caf94163",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-cb766469",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-cbdda105",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-cbeac9b1",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-cc569f8f",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-cc8c71cb",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ce882d6b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-cf6713ab",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-cf939f1d",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-cf98bf39",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-d06ebe3d",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-d0941274",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-d1db445b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-d1e4de5b",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-d245d60f",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-d24f6e56",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-d27d9e2a",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-d330a09e",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-d4565fa6",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-d4593deb",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-d5ae5a31",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-d5e72a9a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-dbd947ff",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-dcccbb68",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-dd67ad57",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-dfb04155",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-dff90b58",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e134c08e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e1b82005",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e1da2787",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e30f1f67",
+   "split": "train",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-e4c8561f",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e4ec19d9",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e4f0fdde",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e5861902",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e6583810",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e68250dc",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e6af2fcb",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e6cd4fcf",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e7338063",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e85c142e",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e8feb7e4",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e9549139",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e968c017",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e9e230f2",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ea29636a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-eaa469b8",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-eb7333fb",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ebce2b80",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ecbd1c75",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ecc33572",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-eda78617",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-edb53d5d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-eed136a4",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ef2b0807",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-efdce568",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f22235df",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f2dde09d",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f42c60d8",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-f49ced03",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f6245e3a",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f64a8977",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f75af563",
+   "split": "train",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-f765bdba",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f7984b0d",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-f8c4a455",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fa10ba19",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fb3be8a3",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-fcb1d7f6",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fda18915",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fdd149be",
+   "split": "train",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fea46999",
+   "split": "train",
+   "label": 3,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 3,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-fea4a2f0",
+   "split": "train",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fff0b4b7",
+   "split": "train",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-004b199b",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-04dd7327",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-04fcf054",
+   "split": "validation",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-0f44ab69",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-18e405e3",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1cd81e89",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1d14a3e4",
+   "split": "validation",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-1d9020e9",
+   "split": "validation",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-1f9275b0",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-221f57a0",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-271a4761",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2dfe1c9d",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-30112a66",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-31ea9d7a",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-328c2541",
+   "split": "validation",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-34933a8a",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-34bed34d",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-34d8e7a3",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3b54664f",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3fb156ba",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-40e54c93",
+   "split": "validation",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-4b545c99",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-4c49aeb7",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-50bf6768",
+   "split": "validation",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-54e190f0",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-578893a6",
+   "split": "validation",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5ad69e3a",
+   "split": "validation",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5e193299",
+   "split": "validation",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-6423b913",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-64d2a49a",
+   "split": "validation",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-66b12692",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-6735ecd9",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-73be28f3",
+   "split": "validation",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-745f75de",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-7bb1f046",
+   "split": "validation",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-7ec8ae12",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-82cda74f",
+   "split": "validation",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-84fce22b",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-859b6510",
+   "split": "validation",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-8a1058c2",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8ddef8e8",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8f3a4608",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9781fe46",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-980621cb",
+   "split": "validation",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-9ad3b27c",
+   "split": "validation",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a05d86e9",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a760e972",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a87d1919",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a9d0babe",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-aa6f6309",
+   "split": "validation",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-ab9c7762",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ac897805",
+   "split": "validation",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b2008514",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b32b303b",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b50ffdda",
+   "split": "validation",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-b7b07a10",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b9ec9193",
+   "split": "validation",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-c607a9f4",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-cbe4a2e8",
+   "split": "validation",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-d439f9ed",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e5d7aa88",
+   "split": "validation",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-e9751589",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-eb50a17d",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ed468d71",
+   "split": "validation",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-eeb1906c",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f17fa0d1",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f1aa9b09",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f3299855",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f383240f",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f666ac11",
+   "split": "validation",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f72aaf77",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fb68f197",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fba3e0df",
+   "split": "validation",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0398c2d8",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-046e15d7",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-04726876",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-057b1a5a",
+   "split": "test",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-05e2d1b3",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0659cea1",
+   "split": "test",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-0c124b44",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0eca390f",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-0f551afc",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-10e96102",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-15ed2cdc",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-162a1602",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-177f81c2",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-194430c2",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1a35fa34",
+   "split": "test",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-2a3a409e",
+   "split": "test",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2db36ac9",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-36204475",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-392d991a",
+   "split": "test",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-3b87def9",
+   "split": "test",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-3e3bd59a",
+   "split": "test",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-3e5e4e7c",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-46c33180",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-49a6e2d6",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-507728a0",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-50b0c5d6",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5136c638",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5713aabe",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5b59afb1",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5c939875",
+   "split": "test",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-5ddb7e52",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-631ab95b",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-64ca51e4",
+   "split": "test",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-6a482c0d",
+   "split": "test",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-6d86c325",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-73aea3d6",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-7ac50a9d",
+   "split": "test",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-7bfbca56",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-7da8fdaf",
+   "split": "test",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8973feb2",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8b0c1ecb",
+   "split": "test",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-8f6acf3f",
+   "split": "test",
+   "label": null,
+   "renamed": true,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-91af6828",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9310492c",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-934b15a1",
+   "split": "test",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-98568c6c",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9865a2c6",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-991f7b85",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9f92f7ad",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a0494e7e",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a2583cf3",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-abd237f3",
+   "split": "test",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-ad96ca18",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b0c6dfa2",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b18c976d",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b1c26bff",
+   "split": "test",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-b4b79310",
+   "split": "test",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-b4d7917a",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-bdc0cc5d",
+   "split": "test",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-bf076bd5",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c5634a11",
+   "split": "test",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-c58cbaf9",
+   "split": "test",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-d8dba3d2",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-dd357658",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e044194f",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-e393dc09",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-ebc22a5c",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-eda56813",
+   "split": "test",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-eddaab05",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f0b3a30e",
+   "split": "test",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-f527c792",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f89a5d84",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fa5ba5f0",
+   "split": "test",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fd40102a",
+   "split": "test",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-011c0967",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-01765453",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-02d01652",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-08ea3f2e",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-0b4efba4",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-1282d069",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-14821df7",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-1587c10a",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-18876281",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-1989ee51",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-19b9fc71",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-1be9c181",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-1cf2ac70",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-1deee745",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-22859da6",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-24b50a90",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-26f17492",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-2960cda0",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-2e5f2917",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-2fdcfacf",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-30297cca",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-308c33dc",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-30ee0749",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-33f2f2fa",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-34eac7a3",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-353c73db",
+   "split": "needs_medical_review",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-35d74227",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-372708c9",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-3b8d4b98",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-3d06276e",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-3f20ed87",
+   "split": "needs_medical_review",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-4280c26c",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": true,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-4330d15f",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-43461cbe",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-48af56eb",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-48c7489a",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-4f2e99c1",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-50859d55",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": true,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-50ad2cd7",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-5288d57d",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-53125064",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-59dc5415",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-5b12c408",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-5c18f490",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-5c87bb30",
+   "split": "needs_medical_review",
+   "label": 3,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 3,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-5e99541d",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-5ed1b85c",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-5f6007c8",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-634ff991",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 2,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-6377f3a8",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-63ef2215",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-6533c7d4",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-654a87b0",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-6634546a",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-6a7628bb",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-6b30c6c9",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-6b6eb101",
+   "split": "needs_medical_review",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-6b8abeac",
+   "split": "needs_medical_review",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-74b41546",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-778538aa",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-779974f9",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-7dc177ec",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-7fa95d69",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-80db3577",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-863b83b8",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-8bffc94d",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-9041a948",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-9b5261f3",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-9e8adf58",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-a510844e",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-a6db2c09",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-a7a6d7a8",
+   "split": "needs_medical_review",
+   "label": 3,
+   "renamed": true,
+   "patient_report": null,
+   "with_count": 3,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-aaf629d9",
+   "split": "needs_medical_review",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-ad950a96",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b088b559",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-b0c93e4d",
+   "split": "needs_medical_review",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-b1793056",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-b254e964",
+   "split": "needs_medical_review",
+   "label": 1,
+   "renamed": false,
+   "patient_report": 1,
+   "with_count": 1
+  },
+  {
+   "case_id": "mv2-b462c798",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-b4b0a96c",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-b865271a",
+   "split": "needs_medical_review",
+   "label": 3,
+   "renamed": false,
+   "patient_report": 3,
+   "with_count": 3
+  },
+  {
+   "case_id": "mv2-b8f07c02",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-bdec788d",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-be6f0877",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-c38660e0",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-c3b30cd2",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-c3c36558",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-c5504453",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-c6a2ab3c",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-ca6befae",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-cb4a8a44",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-d262be7a",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-d8fe58d6",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-dd104648",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": true,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-df465ae6",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-ed76ad9d",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-f19f87ec",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-f36c1a69",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-f3eb639a",
+   "split": "needs_medical_review",
+   "label": 3,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 3,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-f4b5fb27",
+   "split": "needs_medical_review",
+   "label": 5,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 5,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-f7142d34",
+   "split": "needs_medical_review",
+   "label": null,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": null
+  },
+  {
+   "case_id": "mv2-f8218bcd",
+   "split": "needs_medical_review",
+   "label": 4,
+   "renamed": false,
+   "patient_report": null,
+   "with_count": 4,
+   "verified_with_count": true
+  },
+  {
+   "case_id": "mv2-fdf004c6",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  },
+  {
+   "case_id": "mv2-fe655fc2",
+   "split": "needs_medical_review",
+   "label": 2,
+   "renamed": false,
+   "patient_report": 2,
+   "with_count": 2
+  }
+ ]
+}

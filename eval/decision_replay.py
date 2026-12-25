@@ -113,6 +113,16 @@ def percentiles(seconds: list[float]) -> dict[str, float]:
     }
 
 
+def compare_with_label(rows: list[dict[str, Any]], arm: str, splits: tuple[str, ...]) -> dict[str, Any]:
+    chosen = [row for row in rows if row["split"] in splits and row["label"] is not None]
+    results = Counter(
+        "no_proposal" if row[arm] is None else "match" if row[arm] == row["label"]
+        else "more_urgent_than_label" if row[arm] < row["label"] else "less_urgent_than_label"
+        for row in chosen
+    )
+    return {"cases": len(chosen), **dict(sorted(results.items())), "match_rate": round(results["match"] / len(chosen), 4)}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
@@ -196,15 +206,6 @@ def main() -> None:
                 row["searched_only"] = level_of(evaluate_atoms(criteria_in_play(corpus, gated), facts)[0])
             rows.append(row)
 
-    def summary(arm: str, splits: tuple[str, ...]) -> dict[str, Any]:
-        chosen = [row for row in rows if row["split"] in splits and row["label"] is not None]
-        results = Counter(
-            "no_proposal" if row[arm] is None else "match" if row[arm] == row["label"]
-            else "more_urgent_than_label" if row[arm] < row["label"] else "less_urgent_than_label"
-            for row in chosen
-        )
-        return {"cases": len(chosen), **dict(sorted(results.items())), "match_rate": round(results["match"] / len(chosen), 4)}
-
     unlabelled = [row for row in rows if row["label"] is None]
     proposals = [row for row in rows if row["patient_report"] is not None]
     by_count = [row for row in rows if "verified_with_count" in row]
@@ -215,7 +216,8 @@ def main() -> None:
         "corpus_release": corpus.release.as_dict(),
         "inputs": inputs,
         "arms": {
-            arm: {"all": summary(arm, SPLITS)} | {split: summary(arm, (split,)) for split in SPLITS}
+            arm: {"all": compare_with_label(rows, arm, SPLITS)}
+            | {split: compare_with_label(rows, arm, (split,)) for split in SPLITS}
             for arm in ("searched_only", "patient_report", "with_count")
         },
         "cases_without_a_label": {"cases": len(unlabelled), "proposals": sum(r["patient_report"] is not None for r in unlabelled)},

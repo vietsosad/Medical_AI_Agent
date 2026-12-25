@@ -30,6 +30,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from .corpus import Corpus
+from .criterion_scope import ids_to_cite
 from .decision import (
     MODEL_ESTIMATE,
     PATIENT_REPORT,
@@ -147,18 +148,22 @@ def proven_evidence(corpus: Corpus, session: Session, level: int) -> list[Proven
     """The case's criteria proving ``level``: satisfied, at that level, nothing else.
 
     Reads the criteria the case recorded as deciding it (``seen_atom_ids``),
-    with the same view of the facts the decision used.
+    with the same view of the facts the decision used. A criterion written for
+    another complaint is left out while one that fits the case remains
+    (``criterion_scope``).
     """
     facts = decision_facts(session, corpus)
     origins = fact_origins(session)
+    proving = [
+        atom_id
+        for atom_id in dict.fromkeys(session.seen_atom_ids)
+        if (atom := corpus.atom_by_id.get(atom_id)) is not None
+        and _level(atom) == level
+        and atom_status(atom, facts) == (False, [])
+    ]
     evidence: list[ProvenCriterion] = []
-    for atom_id in dict.fromkeys(session.seen_atom_ids):
-        atom = corpus.atom_by_id.get(atom_id)
-        if atom is None or _level(atom) != level:
-            continue
-        contradicted, unmet = atom_status(atom, facts)
-        if contradicted or unmet:
-            continue
+    for atom_id in ids_to_cite(proving, session):
+        atom = corpus.atom_by_id[atom_id]
         evidence.append(
             ProvenCriterion(
                 atom_id=atom_id,

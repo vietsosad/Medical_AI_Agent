@@ -40,6 +40,18 @@ trong mức ESI.
 loại nguồn lực. Trước đây chỉ tiêu chí ESI 3–5 mới làm hiện ô nhập số nguồn lực, nên
 một người 68 tuổi sốt, thở 22 lần/phút không có đường lên ESI 2. Nay có.
 
+**E5 — Căn cứ được trích phải nói về đúng than phiền của ca.**
+Vài chục tiêu chí nêu tên một than phiền trong câu chữ nhưng không kiểm tra nó: "đau
+bụng nhẹ, chỉ cần một nguồn lực" chỉ đòi đau ≤ 4 và một nguồn lực, nên một ca đứt tay
+cũng đủ. Mức vẫn đúng, vì tiêu chí ESI 4 chung cho cùng kết quả, nhưng căn cứ thì lạc
+đề. `criterion_scope.py` ghi mỗi tiêu chí như vậy viết cho than phiền nào.
+
+- Tiêu chí viết cho than phiền khác không được trích khi còn tiêu chí khác chứng minh mức đó.
+- Nếu không còn tiêu chí nào khác, mức vẫn giữ và phiếu SBAR nói rõ tiêu chí ấy viết cho ai.
+- Bảng này không bao giờ bỏ một mức. Ca không có mức sẽ đứng cuối hàng đợi, nên bỏ đi là
+  làm người bệnh chờ lâu hơn chỉ vì một câu chữ.
+- Người đọc và lập bảng là lập trình viên, chưa có người lâm sàng duyệt.
+
 ## Kết quả đo
 
 `python -m eval.decision_replay`, trên 506 ca có nhãn của `eval/generated_mock_v2`,
@@ -51,6 +63,15 @@ dùng dữ kiện chuẩn đã có cấu trúc
 | Chỉ xét tiêu chí tìm được (cũ) | 404 (79,8%) | 99 | 0 | 3 |
 | Mọi tiêu chí, chỉ lời khai | 459 (90,7%) | 47 | 0 | 0 |
 | Thêm số nguồn lực điều dưỡng nhập | 499 (98,6%) | 7 | 0 | 0 |
+
+Kho đang chạy trên web là bản phát hành sau, đã gộp năm dữ kiện và đổi cách ghi 75 tiêu
+chí. `python -m eval.decision_shipped` tính lại nhãn trên chính kho đó: 590/590 nhãn giữ
+nguyên, và agent cho cùng kết quả 459 rồi 499 trên 506
+([kết quả](../../eval/results/decision_shipped_20261224.json)).
+
+Trong 499 ca có mức, 130 ca có ít nhất một tiêu chí viết cho than phiền khác. Sau E5 còn
+10 ca phải trích tiêu chí như vậy vì không có tiêu chí nào khác, và phiếu của các ca đó có
+ghi chú.
 
 Nhãn được tính từ chính kho tiêu chí bằng một bản cài đặt độc lập. Con số này nói
 rằng máy áp dụng đúng tiêu chí, không nói tiêu chí đúng về lâm sàng. Bảy ca còn lại
