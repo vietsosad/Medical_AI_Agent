@@ -1,0 +1,227 @@
+{
+ "mv2-9c331b18": {
+  "fact_target:post_trauma_awareness_change": {
+   "value": "NONE",
+   "reading": "right",
+   "why": "cháu tỉnh táo"
+  }
+ },
+ "mv2-43aad496": {
+  "fact_target:cyanosis_present": {
+   "value": "YES",
+   "reading": "wrong",
+   "why": "vết bầm ở bìu, không phải tím tái"
+  },
+  "fact_target:lower_extremity_problem_present": {
+   "value": "YES",
+   "reading": "wrong",
+   "why": "đi dạng chân vì đau bìu, không phải bệnh ở chân"
+  }
+ },
+ "mv2-5e759b9c": {
+  "fact_target:feeding_intake_level": {
+   "value": "REFUSES_OR_UNABLE",
+   "reading": "wrong",
+   "why": "vẫn ăn vài thìa cháo mỗi ngày"
+  },
+  "fact_target:activity_level": {
+   "value": "VERY_INACTIVE",
+   "reading": "right",
+   "why": "nằm lì trong phòng hơn một tuần"
+  }
+ },
+ "mv2-b4077e99": {
+  "fact_target:activity_level": {
+   "value": "LESS_ACTIVE",
+   "reading": "wrong",
+   "why": "chỉ nói bé quấy"
+  }
+ },
+ "mv2-3c5a74f1": {
+  "fact_target:symptom_trend": {
+   "value": "WORSENING",
+   "reading": "right",
+   "why": "nôn, chướng bụng thêm từ trưa tới chiều"
+  }
+ },
+ "mv2-1360f43c": {
+  "fact_target:symptom_trend": {
+   "value": "INTERMITTENT",
+   "reading": "right",
+   "why": "đau quặn từng cơn"
+  }
+ },
+ "mv2-ef2b0807": {
+  "fact_target:voiding_ability": {
+   "value": "NORMAL",
+   "reading": "right",
+   "why": "vẫn đi tiểu được"
+  }
+ },
+ "mv2-fea46999": {
+  "fact_target:fever_present": {
+   "value": "NO",
+   "reading": "right",
+   "why": "đo 37,5 độ"
+  },
+  "fact_target:symptom_trend": {
+   "value": "WORSENING",
+   "reading": "right",
+   "why": "lúc đầu âm ỉ, giờ đau hơn"
+  }
+ },
+ "mv2-703576a6": {
+  "fact_target:symptom_trend": {
+   "value": "INTERMITTENT",
+   "reading": "right",
+   "why": "nghỉ thì đỡ, gắng sức lại bị"
+  }
+ },
+ "mv2-726b9578": {
+  "fact_target:pregnancy_status": {
+   "value": "POSTPARTUM",
+   "reading": "wrong",
+   "why": "bé mới sinh, không phải mẹ sau sinh"
+  }
+ },
+ "mv2-73be28f3": {
+  "fact_target:respiratory_distress_symptoms": {
+   "value": "NONE",
+   "reading": "right",
+   "why": "không khó thở, không khò khè"
+  }
+ },
+ "mv2-04d6b16b": {
+  "fact_target:vomiting_or_feeding_problem_present": {
+   "value": "YES",
+   "reading": "right",
+   "why": "ăn uống kém hẳn"
+  }
+ },
+ "mv2-f75af563": {
+  "fact_target:symptom_trend": {
+   "value": "CONSTANT",
+   "reading": "right",
+   "why": "mắc tiểu liên tục từ tối qua"
+  },
+  "fact_target:associated_systemic_symptoms": {
+   "value": "NONE",
+   "reading": "right",
+   "why": "không sốt, người vẫn khoẻ"
+  }
+ },
+ "mv2-99b75534": {
+  "fact_target:symptom_trend": {
+   "value": "INTERMITTENT",
+   "reading": "right",
+   "why": "đau quặn từng cơn"
+  }
+ },
+ "mv2-5b3a02c9": {
+  "fact_target:rash_or_skin_finding_present": {
+   "value": "YES",
+   "reading": "right",
+   "why": "mảng da trắng bệch sau bỏng"
+  },
+  "fact_target:mucosal_involvement_present": {
+   "value": "NO",
+   "reading": "wrong",
+   "why": "không nói gì về niêm mạc"
+  }
+ },
+ "mv2-3470ed7d": {
+  "fact_target:bite_or_sting_present": {
+   "value": "YES",
+   "reading": "wrong",
+   "why": "đập kiến ba khoang trên cổ, không bị đốt"
+  },
+  "fact_target:burn_location": {
+   "value": "FACE_OR_NECK",
+   "reading": "wrong",
+   "why": "rát như bị bỏng, không phải bỏng"
+  },
+  "fact_target:burn_extent_estimate": {
+   "value": "SMALL_LOCALIZED_AREA",
+   "reading": "wrong",
+   "why": "rát như bị bỏng, không phải bỏng"
+  },
+  "fact_target:burn_skin_appearance": {
+   "value": "BLISTERED",
+   "reading": "wrong",
+   "why": "rát như bị bỏng, không phải bỏng"
+  }
+ },
+ "mv2-b9ec9193": {
+  "fact_target:burn_skin_appearance": {
+   "value": "PALE_OR_WHITE",
+   "reading": "wrong",
+   "why": "người bệnh đính chính: màu trắng là lớp kem"
+  }
+ },
+ "mv2-e68250dc": {
+  "fact_target:activity_level": {
+   "value": "LESS_ACTIVE",
+   "reading": "right",
+   "why": "mệt"
+  }
+ },
+ "mv2-a51b1a97": {
+  "fact_target:shivering_status": {
+   "value": "PRESENT",
+   "reading": "right",
+   "why": "rét run"
+  }
+ },
+ "mv2-a0b29a54": {
+  "fact_target:noisy_breathing_present": {
+   "value": "NO",
+   "reading": "right",
+   "why": "vẫn thở bình thường"
+  }
+ },
+ "mv2-9ad3b27c": {
+  "fact_target:upper_extremity_problem_present": {
+   "value": "YES",
+   "reading": "right",
+   "why": "bỏng mu bàn tay"
+  }
+ },
+ "mv2-77707764": {
+  "fact_target:urinary_symptom_present": {
+   "value": "YES",
+   "reading": "right",
+   "why": "buồn tiểu mà không tiểu được"
+  },
+  "fact_target:lower_extremity_problem_present": {
+   "value": "YES",
+   "reading": "right",
+   "why": "đau lan xuống hai chân"
+  }
+ },
+ "mv2-1449d960": {
+  "fact_target:bleeding_present": {
+   "value": "NO",
+   "reading": "right",
+   "why": "tai không chảy máu"
+  }
+ },
+ "mv2-0babfadc": {
+  "fact_target:limb_neurologic_symptoms": {
+   "value": "WEAKNESS",
+   "reading": "unclear",
+   "why": "không nhấc được chân, có thể do đau"
+  }
+ },
+ "mv2-952ae016": {
+  "fact_target:neck_stiffness_present": {
+   "value": "YES",
+   "reading": "wrong",
+   "why": "đau cổ, không nói cứng"
+  },
+  "fact_target:upper_extremity_problem_present": {
+   "value": "YES",
+   "reading": "right",
+   "why": "hai tay yếu"
+  }
+ }
+}

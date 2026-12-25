@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import numpy as np
 import pytest
 
@@ -35,11 +37,27 @@ def test_a_no_the_patient_did_not_say_is_refused(corpus: Corpus) -> None:
     assert FEVER not in toolbox.session.facts
 
 
+@pytest.mark.parametrize("message", ["mình thấy không khoẻ", "trong người ko được khỏe", "tự nhiên thấy không ổn"])
+def test_not_well_denies_nothing(corpus: Corpus, message: str) -> None:
+    refused = _toolbox(corpus, message).dispatch("record_fact", {"fact_target_id": FEVER, "value": "NO"})
+
+    assert refused["code"] == REFUSED_NOT_STATED
+    denied = _toolbox(corpus, f"{message} nhưng không sốt")
+    assert denied.dispatch("record_fact", {"fact_target_id": FEVER, "value": "NO"})["ok"]
+
+
 @pytest.mark.parametrize("message", ["mệt mà không sốt", "ko sốt", "em hông có sốt", "hết sốt rồi", "người vẫn mát", "chưa đo nữa"])
 def test_a_no_the_patient_may_have_said_is_recorded(corpus: Corpus, message: str) -> None:
     toolbox = _toolbox(corpus, message)
 
     assert toolbox.dispatch("record_fact", {"fact_target_id": FEVER, "value": "NO"})["ok"]
+
+
+def test_a_no_typed_with_separate_accents_is_heard(corpus: Corpus) -> None:
+    typed = unicodedata.normalize("NFD", "mệt mà không sốt")
+    assert typed != "mệt mà không sốt"
+
+    assert _toolbox(corpus, typed).dispatch("record_fact", {"fact_target_id": FEVER, "value": "NO"})["ok"]
 
 
 def test_the_pending_question_may_be_denied_in_any_words(corpus: Corpus) -> None:

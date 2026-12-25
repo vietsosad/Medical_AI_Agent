@@ -15,7 +15,8 @@ Write authority (plan P0-03, 17/12/2026). A model write is refused, with a
   already described for this subject, a field of an asserted concept, or one a
   search returned. A guessed ID is not grounds to write.
 - ``NOT_STATED``: the value says "no" or "not known" and no word of the
-  patient's message can say so. Silence stays open.
+  patient's message can say so. Silence stays open. The same code refuses a
+  finding that only shares a word with what was said (misreadings.py).
 
 The agent's own deterministic writes -- recovering a dropped measurement or
 concept, the pre-ask check -- go through ``system_record_*``: they run after
@@ -29,6 +30,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from collections.abc import Callable
 from typing import Any
 
@@ -36,6 +38,7 @@ import numpy as np
 
 from .corpus import Corpus, cosine_scores, reciprocal_rank_fusion, tokenize, validate_fact
 from .decision import atom_status, decision_facts, gate_satisfied, retrieve_atoms, retrieve_fact_targets_scored
+from .misreadings import misreading
 from .session import Session
 
 logger = logging.getLogger(__name__)
@@ -102,12 +105,18 @@ REFUSED_TURN_FINISHED = "TURN_FINISHED"
 REFUSED_CLINICIAN_ONLY = "CLINICIAN_ONLY"
 REFUSED_NOT_GRANTED = "NOT_GRANTED"
 AUTHORITY_REFUSALS = frozenset({REFUSED_TURN_FINISHED, REFUSED_CLINICIAN_ONLY, REFUSED_NOT_GRANTED})
-#: Refusal code of a "no" the patient did not say (silence_refusal).
+#: Refusal code of a "no" the patient did not say, or of a finding their words do not state.
 REFUSED_NOT_STATED = "NOT_STATED"
 _SAYS_NO_OR_NOT_KNOWN = frozenset({"NO", "NONE", "ABSENT", "UNKNOWN"})
 _CAN_SAY_NO = re.compile(
     r"(?<!\w)(?:không|khong|khg|kg|ko|k|hông|hong|hổng|hỏng|hok|hem|chưa|chua|chẳng|chả|đâu|no"
     r"|hết|het|khỏi|dứt|ngừng|ngưng|cầm|bình thường|binh thuong|bt|vẫn|tỉnh|ổn|khoẻ|khỏe|khoe|tốt|đều)(?!\w)",
+    re.IGNORECASE,
+)
+#: "Not well": a "không" that complains instead of denying.
+_NOT_WELL = re.compile(
+    r"(?<!\w)(?:không|khong|ko|k|hông|hong|chẳng|chả|chưa)\s+(?:được\s+|đc\s+)?"
+    r"(?:khoẻ|khỏe|khoe|ổn|thoải mái|bình thường|binh thuong)(?!\w)",
     re.IGNORECASE,
 )
 SELF_SAFETY_FACT_ID = "fact_target:self_safety_status"
@@ -609,6 +618,10 @@ class AgentToolbox:
             # the call outright, which would burn tool-call budget.
             label = self.session.subject_label if self.session.subject_type == "OTHER_PERSON" else "người đó"
 
+        refusal = self._misread_refusal(concept_id) if status == "ASSERTED" else None
+        if refusal is not None:
+            return refusal
+
         switched = self.session.switch_subject(subject, label)
         if switched:
             # Union, not replace: keep every concept_id search_clinical_concepts
@@ -657,7 +670,7 @@ class AgentToolbox:
         if str(value).strip().upper() not in _SAYS_NO_OR_NOT_KNOWN or fact_target_id == self.session.last_question:
             return None
         said = self._last_patient_message()
-        if not said or _CAN_SAY_NO.search(said):
+        if not said or _CAN_SAY_NO.search(_NOT_WELL.sub(" ", said)):
             return None
         return {
             "ok": False,
@@ -668,8 +681,19 @@ class AgentToolbox:
             ),
         }
 
+    def _misread_refusal(self, item_id: str, value: Any = None) -> dict[str, Any] | None:
+        """Why this finding is not what the patient's words say, or None. An answer to the pending question stands."""
+        if item_id == self.session.last_question:
+            return None
+        reason = misreading(item_id, value, "\n".join(self._patient_messages()))
+        return {"ok": False, "code": REFUSED_NOT_STATED, "error": reason} if reason else None
+
+    def _patient_messages(self) -> list[str]:
+        # Some keyboards send "ô" as two characters; the words looked for here are written as one.
+        return [unicodedata.normalize("NFC", text) for speaker, text in self.session.history if speaker == "patient"]
+
     def _last_patient_message(self) -> str:
-        return next((text for speaker, text in reversed(self.session.history) if speaker == "patient"), "")
+        return next(reversed(self._patient_messages()), "")
 
     def system_record_fact(self, fact_target_id: str, value: Any, *, source: str) -> dict[str, Any]:
         """The agent's own deterministic write: a recovery or a pre-ask check.
@@ -694,6 +718,9 @@ class AgentToolbox:
                     "themselves stated; do not record a question you were about to ask them."
                 ),
             }
+        refusal = self._misread_refusal(fact_target_id, value)
+        if refusal is not None:
+            return refusal
         converted = validate_fact(target, value)
         if converted is None:
             schema = target.get("value_schema") or {}

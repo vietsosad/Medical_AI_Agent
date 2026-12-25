@@ -1,0 +1,45 @@
+{
+ "openings": 60,
+ "next_step": {
+  "ASK_NEXT": 42,
+  "RETURN_MATCH": 17,
+  "ASK_CONFIRMATION": 1
+ },
+ "recorded_facts": {
+  "right": 180,
+  "of": 201,
+  "share": 0.8955,
+  "ci95": [
+   0.8456,
+   0.9306
+  ]
+ },
+ "with_a_label": {
+  "right": 158,
+  "of": 166,
+  "share": 0.9518,
+  "ci95": [
+   0.9078,
+   0.9754
+  ]
+ },
+ "read_by_hand": {
+  "right": 22,
+  "wrong": 12,
+  "unclear": 1
+ },
+ "refused_by_misreadings_py": {
+  "wrong": 6
+ },
+ "without_the_refused": {
+  "right": 180,
+  "of": 195,
+  "share": 0.9231,
+  "ci95": [
+   0.877,
+   0.9528
+  ]
+ },
+ "commit": "ee8bc70be4d3307e3dc2e539d44350b9c21b6c73",
+ "scored_at": "2026-12-24T18:45:46+00:00"
+}
