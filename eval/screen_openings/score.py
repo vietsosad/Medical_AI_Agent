@@ -80,11 +80,11 @@ def screen(message: str, *, everyday: bool = True) -> str | None:
     return signal.rule_id if signal else None
 
 
-def read(client: OpenAI, message: str, model: str) -> tuple[DangerReading, float]:
+def read(client: OpenAI, message: str, model: str, question: str | None = None) -> tuple[DangerReading, float]:
     """One reading and its time. A rate limit is this script's doing, so only that is tried again."""
     for attempt in range(6):
         started = time.perf_counter()
-        reading = read_for_danger(client, message, model=model, timeout=30)
+        reading = read_for_danger(client, message, question=question, model=model, timeout=30)
         if reading.problem != "RateLimitError":
             break
         time.sleep(5 * (attempt + 1))

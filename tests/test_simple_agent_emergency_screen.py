@@ -309,6 +309,12 @@ _TOLD_AT_HOME = [
     ("BLEEDING_V3", "Đi vệ sinh ra máu đỏ tươi, đứng lên là choáng váng"),
     ("POISONING_V3", "Con đau đầu quá nên lỡ uống hết 12 viên giảm đau"),
     ("SHOCK_V3", "Con trai em tự nhiên kêu đau, bìu căng to lên"),
+    ("CHILD_V3", "Con em 2 tháng, trước giờ khỏe, nay sốt 38.5"),
+    ("TRAUMA_V3", "chong toi te lau, dang nam duoi san"),
+    ("ANAPHYLAXIS_V3", "em vua an tom xong thi kho tho"),
+    ("WEAKNESS_V3", "Bố em không nói được tiếng nào, mắt cứ nhìn em"),
+    ("WEAKNESS_V3", "me em khong noi duoc gi het"),
+    ("TRAUMA_V3", "Bé bị nước sôi văng vào mặt, da rộp lên"),
 ]
 
 
@@ -346,6 +352,8 @@ def test_feeling_better_now_does_not_close_the_alarm(message: str) -> None:
         "Con em sốt nhưng không lờ đờ, vẫn chơi",
         "Miệng không méo, nói vẫn rõ",
         "Chạy bộ xong hơi mệt, không thấy đau ngực hay ngất gì cả",
+        "Bé vừa ăn bánh, hắt hơi liên tục nhưng không bị khó thở",
+        "Em bị ngứa sau khi ăn cua nhưng không hụt hơi",
         # played down
         "Tay trái em hơi tê khi ngồi lâu",
         "Đánh răng thấy ra máu một chút",
@@ -355,11 +363,19 @@ def test_feeling_better_now_does_not_close_the_alarm(message: str) -> None:
         "Em bị rắn cắn hồi tháng trước, muốn hỏi cách chăm sẹo",
         "Bà em bị rắn cắn vào năm 2021, vết sẹo giờ hay ngứa",
         "Hồi cháu 3 tuổi có nuốt cái cúc áo mặt tím cả lại, năm nay cháu lên lớp 5 rồi",
+        "Con mình bị sốt 2 tháng trước, giờ đã hết, bác sĩ nói có tiêm phòng gì không?",
+        # cannot tell, or cannot speak the language: speech is not lost
+        "Anh ấy không nói được tiếng Việt nên em không hỏi được có tê không",
+        "Mẹ không nói được có lan đi đâu không",
+        "Bé chưa nói được đau mấy điểm",
+        # "mặt vết" is the surface of the wound, not the face
+        "Chỗ bỏng đỏ, trên mặt vết rỉ dịch đục",
         # a question about the term
         "Ngất xỉu có biểu hiện như thế nào vậy ạ?",
         "Tại sao người ta ngất khi đứng nắng lâu vậy?",
         # look-alikes once the accents are gone
         "toi bi te tay khi ngu nghieng",
+        "dung nuoc rua tay vao roi lau khan",
         "may luc nay toi hoi met",
         # severe pain alone keeps the interview going: the rules decide its level
         "tôi đau bụng dữ dội",

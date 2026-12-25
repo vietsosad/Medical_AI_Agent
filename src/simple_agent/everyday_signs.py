@@ -16,7 +16,7 @@ look now and never names a triage level.
 
 A template is written with accents. ``<name>`` stands for a part that needs
 its own spelling once accents are gone, because folding collides: "tê" with
-"té", "lả" with "là", "cứng" with "cũng", "tím" with "tim".
+"té", "lả" with "là", "cứng" with "cũng", "tím" with "tim", "rơi lầu" with "rồi lau".
 """
 
 from __future__ import annotations
@@ -91,7 +91,14 @@ _PARTS: dict[str, tuple[str, str]] = {
         r"(?:bau|mang thai|thai|(?:moi|vua|sau|sau khi) sinh|sinh xong)",
     ),
     "child": (r"(?:bé|con|cháu|trẻ|nhóc)", r"(?:be|con|chau|tre)"),
-    "newborn": _auto(r"(?:sơ sinh|(?:\d+|mấy|vài) ngày tuổi|(?:mới )?(?:[12]|một|hai) tháng(?: tuổi)?|mới (?:đẻ|sinh) (?:\S+ ){0,2}(?:ngày|tuần))"),
+    # "không nói được tiếng Việt", "không nói được có đau không": no loss of speech.
+    "can_say": _auto(r"(?:được|đc|dc)(?! (?:tiếng (?:việt|kinh|anh|pháp|trung|phổ thông)|có|là|rằng|đau|mấy))"),
+    "falls_from_height": (
+        r"(?:ngã|té|rơi)(?: \S+){0,4} (?:tầng|mái|giàn giáo|lầu|trên cao)",
+        r"(?:(?:nga|te|roi)(?: \S+){0,4} (?:(?:tu|tren) (?:\S+ ){0,2}(?:tang|mai|lau|cao)|gian giao)|(?:nga|te) lau)",
+    ),
+    # "2 tháng" is an age, "2 tháng trước" and "2 tháng nay" are dates.
+    "newborn": _auto(r"(?:sơ sinh|(?:\d+|mấy|vài) ngày tuổi|(?:mới )?(?:[12]|một|hai) tháng(?: tuổi)?(?! (?:trước|nay|qua))|mới (?:đẻ|sinh) (?:\S+ ){0,2}(?:ngày|tuần))"),
 }
 
 
@@ -121,7 +128,7 @@ EVERYDAY_SIGNS = (
     EverydaySign(
         "SA_SCREEN_WEAKNESS_V3", "EMERGENCY", "nói khó, méo mặt, hoặc yếu, tê, không cử động được tay chân",
         r"nói(?: \S+){0,4} (?:líu|ngọng|lè nhè|ú ớ|bập bẹ|lí nhí|lộn xộn|lung tung|lảm nhảm)|(?:nói )?(?:líu|đớ|thụt) lưỡi"
-        r"|<no> (?:\S+ )?nói (?:chuyện )?(?:được|đc|dc|nổi|ra (?:lời|tiếng|chữ|câu)|thành (?:lời|tiếng|câu)|lời nào)"
+        r"|<no> (?:\S+ )?nói (?:chuyện )?(?:<can_say>|nổi|ra (?:lời|tiếng|chữ|câu)|thành (?:lời|tiếng|câu)|lời nào)"
         r"|(?:nói|miệng) (?:\S+ ){0,2}<no> (?:ra|nổi|rõ|thành)(?: \S+)?|<no> (?:\S+ )?(?:nổi|ra) (?:chữ|lời|câu)"
         r"|(?:mặt|miệng|mồm|mép)(?: \S+){0,3} (?:méo|lệch|xếch)"
         r"|(?:tay|chân|người)(?: \S+){0,4} (?:trái|phải|một bên|1 bên|nửa người|nửa bên)(?: \S+){0,6} <weak>"
@@ -196,9 +203,9 @@ EVERYDAY_SIGNS = (
     EverydaySign(
         "SA_SCREEN_TRAUMA_V3", "EMERGENCY", "tai nạn nặng, điện giật, đuối nước, bỏng nặng hoặc vết đâm sâu",
         r"điện (?:giật|đánh)|bị giật (?:điện|ngã|văng)|đuối nước|(?:rơi|ngã|té) (?:\S+ )?xuống (?:ao|hồ|sông|biển|giếng|bể)|bị chìm"
-        r"|(?:bỏng|phỏng|nước sôi|cháy)<near>(?:mặt|cả người|khắp người|nửa người|nặng|tuột da|lột da|bốc mùi)"
+        r"|(?:bỏng|phỏng|nước sôi|cháy)<near>(?:mặt(?! (?:vết|da))|cả người|khắp người|nửa người|nặng|tuột da|lột da|bốc mùi)"
         r"|(?:axit|acid|hóa chất)<far>(?:bong tróc|ăn mòn|tuột da|lột da|cháy da)"
-        r"|(?:ngã|té|rơi)(?: \S+){0,4} (?:tầng|mái|giàn giáo|lầu|trên cao)|xương(?: \S+){0,2} (?:lòi|đâm|thò|chọc)"
+        r"|<falls_from_height>|xương(?: \S+){0,2} (?:lòi|đâm|thò|chọc)"
         r"|(?:đứt|cụt|đứt lìa|dập nát) (?:\S+ ){0,2}(?:ngón|bàn tay)|(?:đâm|bắn) (?:\S+ ){0,4}(?:bụng|ngực|cổ|mắt|đầu|lưng)",
     ),
     EverydaySign(
@@ -230,9 +237,10 @@ _LONG_BEFORE = _both(
 )
 _NOW = _both(r"giờ|đang|vừa|hôm nay|sáng nay|chiều nay|trưa nay|tối nay|đêm nay|nãy|chừ|mới (?:bị|nãy|đây)")
 _DENIAL = _both(r"không|ko|hông|hổng|chưa|chẳng|chả", r"khong|ko|chua|chang")
-# After a negator these are the danger itself ("không cầm", "không tỉnh"), not a denial.
+# After a negator these are the danger itself ("không cầm", "không tỉnh"), not a
+# denial. "không khó thở" and "không hụt hơi" deny the trouble, not the breathing.
 _DANGER_DENIED = re.compile(
-    r"\s*(?:\S+ ){0,2}(?:thở|tỉnh|nói|cử động|nhúc nhích|động đậy|nhấc|di chuyển|cầm|ngừng|dừng|ngớt|dứt|hết|bớt|ngưng|dậy|đứng|ngồi|mở|phản ứng|phản hồi|đáp"
+    r"\s*(?!(?:\S+ ){0,2}(?:khó|hụt|ngạt|nghẹt|kho|hut|ngat|nghet) )(?:\S+ ){0,2}(?:thở|tỉnh|nói|cử động|nhúc nhích|động đậy|nhấc|di chuyển|cầm|ngừng|dừng|ngớt|dứt|hết|bớt|ngưng|dậy|đứng|ngồi|mở|phản ứng|phản hồi|đáp"
     r"|trả lời|thưa|nhớ|biết|bú|chịu|khóc|ho|kêu|nằm|ngủ|còn sức|ra (?:lời|tiếng|chữ|câu|hơi)|nổi|rõ|thành|bao giờ|từng"
     r"|tho|tinh|noi|cu dong|nhuc nhich|dong day|nhac|di chuyen|cam|ngung|dung|ngot|dut|het|bot|day|ngoi|mo|phan ung|tra loi|nho|biet|bu|chiu|khoc|keu|nam|ngu|con suc"
     r"|ra (?:loi|tieng|chu|cau|hoi)|ro|thanh)(?!\w)"

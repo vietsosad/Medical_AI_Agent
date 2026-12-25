@@ -1,0 +1,75 @@
+{
+ "commit": "fe72c353fdb6ff7873ecfe484602e30232c47ab6",
+ "measured_at": "2026-12-24T18:14:42+00:00",
+ "machine": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel · Python 3.12.10",
+ "messages": 590,
+ "characters_median": 239,
+ "all_passes": {
+  "median_ms": 0.491,
+  "p95_ms": 1.289,
+  "p99_ms": 1.878,
+  "max_ms": 5.036
+ },
+ "each_pass": [
+  {
+   "median_ms": 0.48,
+   "p95_ms": 1.233,
+   "p99_ms": 1.994,
+   "max_ms": 5.036
+  },
+  {
+   "median_ms": 0.48,
+   "p95_ms": 1.199,
+   "p99_ms": 1.736,
+   "max_ms": 2.837
+  },
+  {
+   "median_ms": 0.489,
+   "p95_ms": 1.301,
+   "p99_ms": 2.1,
+   "max_ms": 3.254
+  },
+  {
+   "median_ms": 0.486,
+   "p95_ms": 1.258,
+   "p99_ms": 1.983,
+   "max_ms": 2.526
+  },
+  {
+   "median_ms": 0.467,
+   "p95_ms": 1.281,
+   "p99_ms": 1.784,
+   "max_ms": 2.907
+  },
+  {
+   "median_ms": 0.479,
+   "p95_ms": 1.23,
+   "p99_ms": 1.846,
+   "max_ms": 2.74
+  },
+  {
+   "median_ms": 0.485,
+   "p95_ms": 1.203,
+   "p99_ms": 2.003,
+   "max_ms": 3.642
+  },
+  {
+   "median_ms": 0.513,
+   "p95_ms": 1.337,
+   "p99_ms": 1.766,
+   "max_ms": 2.453
+  },
+  {
+   "median_ms": 0.519,
+   "p95_ms": 1.397,
+   "p99_ms": 2.246,
+   "max_ms": 2.799
+  },
+  {
+   "median_ms": 0.526,
+   "p95_ms": 1.39,
+   "p99_ms": 2.038,
+   "max_ms": 2.614
+  }
+ ]
+}
