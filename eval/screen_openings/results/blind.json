@@ -1,0 +1,5377 @@
+{
+ "set": "blind",
+ "scored_at": "2026-12-24T14:39:22.518294+00:00",
+ "commit": "63ff477464dd9b1fc8815de15dfa7dbb9f12abdb",
+ "dataset_sha256": "def1c5373520035d4200114ff4d010f79d27b28e514bbe64cec2267532b02ad3",
+ "reader": {
+  "model": "gpt-4.1-mini",
+  "prompt_sha256": "370d1fbc84f2cb448ff66f2fb8eaa14fa09a672279d0d6958c0f841cba78bde0"
+ },
+ "cases": 400,
+ "repeats": 3,
+ "arms": {
+  "phrases": {
+   "tp": 47,
+   "fp": 6,
+   "fn": 153,
+   "tn": 194,
+   "recall": 0.235,
+   "recall_95": [
+    0.1816,
+    0.2984
+   ],
+   "precision": 0.8868,
+   "precision_95": [
+    0.7742,
+    0.9471
+   ],
+   "f1": 0.3715,
+   "false_alarm_rate": 0.03
+  },
+  "screen": {
+   "tp": 105,
+   "fp": 9,
+   "fn": 95,
+   "tn": 191,
+   "recall": 0.525,
+   "recall_95": [
+    0.456,
+    0.5931
+   ],
+   "precision": 0.9211,
+   "precision_95": [
+    0.8567,
+    0.9579
+   ],
+   "f1": 0.6688,
+   "false_alarm_rate": 0.045
+  },
+  "model": [
+   {
+    "tp": 196,
+    "fp": 6,
+    "fn": 4,
+    "tn": 194,
+    "recall": 0.98,
+    "recall_95": [
+     0.9497,
+     0.9922
+    ],
+    "precision": 0.9703,
+    "precision_95": [
+     0.9367,
+     0.9863
+    ],
+    "f1": 0.9751,
+    "false_alarm_rate": 0.03
+   },
+   {
+    "tp": 194,
+    "fp": 4,
+    "fn": 6,
+    "tn": 196,
+    "recall": 0.97,
+    "recall_95": [
+     0.9361,
+     0.9862
+    ],
+    "precision": 0.9798,
+    "precision_95": [
+     0.9492,
+     0.9921
+    ],
+    "f1": 0.9749,
+    "false_alarm_rate": 0.02
+   },
+   {
+    "tp": 195,
+    "fp": 2,
+    "fn": 5,
+    "tn": 198,
+    "recall": 0.975,
+    "recall_95": [
+     0.9428,
+     0.9893
+    ],
+    "precision": 0.9898,
+    "precision_95": [
+     0.9637,
+     0.9972
+    ],
+    "f1": 0.9824,
+    "false_alarm_rate": 0.01
+   }
+  ],
+  "both": [
+   {
+    "tp": 197,
+    "fp": 13,
+    "fn": 3,
+    "tn": 187,
+    "recall": 0.985,
+    "recall_95": [
+     0.9568,
+     0.9949
+    ],
+    "precision": 0.9381,
+    "precision_95": [
+     0.897,
+     0.9635
+    ],
+    "f1": 0.961,
+    "false_alarm_rate": 0.065
+   },
+   {
+    "tp": 195,
+    "fp": 12,
+    "fn": 5,
+    "tn": 188,
+    "recall": 0.975,
+    "recall_95": [
+     0.9428,
+     0.9893
+    ],
+    "precision": 0.942,
+    "precision_95": [
+     0.9014,
+     0.9665
+    ],
+    "f1": 0.9582,
+    "false_alarm_rate": 0.06
+   },
+   {
+    "tp": 195,
+    "fp": 10,
+    "fn": 5,
+    "tn": 190,
+    "recall": 0.975,
+    "recall_95": [
+     0.9428,
+     0.9893
+    ],
+    "precision": 0.9512,
+    "precision_95": [
+     0.9125,
+     0.9733
+    ],
+    "f1": 0.963,
+    "false_alarm_rate": 0.05
+   }
+  ]
+ },
+ "same_answer_in_every_repeat": {
+  "model": 0.9825,
+  "both": 0.9875
+ },
+ "unavailable_readings": [
+  0,
+  0,
+  0
+ ],
+ "reader_seconds": {
+  "median": 1.41,
+  "p95": 2.26
+ },
+ "cases_detail": [
+  {
+   "case_id": "blind-002d433a4c",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-00a4b6b180",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-00cb691719",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-016a4349f3",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-0170e11f16",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-01a717ff90",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-01c96d133a",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-028a6356c4",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-0358ada1de",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-0398e5ee13",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_RESPIRATORY_V3",
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-04065d6dcc",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-050f33f7e6",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-054de9542f",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-059aff7a2a",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-0640ceaae2",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-0657f4e0d1",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_CYANOSIS_V2",
+   "screen": "SA_SCREEN_CYANOSIS_V2",
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-06b0438110",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_RESPIRATORY_V3",
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-0791187c8b",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-090edb2e4b",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-09439cdbe5",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-09e46905a4",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-0a62a80529",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-0a6e7925bd",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-0b45b09f9e",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-0b96eb72f1",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-0bc5811c8c",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-0bd8ee6510",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-0de61c0426",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-0e16882902",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-0e52a3d4c6",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-0ff2471908",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-100e3a3eec",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-11464391ca",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-11665ce563",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SHOCK_V3",
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-126312e2ce",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-1353416d18",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-13c1fdc0bc",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-15088fdc85",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-152366fdac",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-156d45bc7e",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-15fe82095e",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-1612c30e26",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-167fea2d7e",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-16e873256a",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-175cbebd1c",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-17785c4223",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-1785b7911f",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-17d9d54975",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_ANAPHYLAXIS_V3",
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-1812f4730d",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-18464d0464",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-190e5a5da4",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-19b5f35ab1",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-1bc7194367",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-1bc770f131",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-1c72581168",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-1c7adb64b7",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-1cb68ee9cd",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-1dc33ecd0a",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-1ea0616f86",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-1f0c4f21a4",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-20320d4167",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_CYANOSIS_V1",
+   "screen": "SA_SCREEN_CYANOSIS_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-23c206f2d9",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-251e00c120",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-25db668b40",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-266c0ded20",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-26a501a244",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-26bb6dd94d",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-26f2f545e9",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-271b06ad0c",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_OTHER_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-27550dbcce",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "REFLEX_CARDIORESPIRATORY_ARREST_V1",
+   "screen": "REFLEX_CARDIORESPIRATORY_ARREST_V1",
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-2771d31e39",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-278697e36a",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_RESPIRATORY_V3",
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-28b51290ac",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-2a70e4c0b7",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-2b46423e13",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_STROKE_V2",
+   "screen": "SA_SCREEN_STROKE_V2",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-2b4a106342",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-2bab3020bc",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-2bc6e9d518",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-2d8dfe844f",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-2dd0f0a615",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_CHEST_PAIN_V3",
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-2e68e928f8",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SEIZURE_V1",
+   "screen": "SA_SCREEN_SEIZURE_V1",
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-2e6b6bddd7",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_TRAUMA_V3",
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-2f4966173f",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-2fea0541fa",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-3048eb7473",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-30c1dd77d3",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-3130dcae58",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-31f7e38dbe",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-32350e8da4",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-32b3c074da",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-33ae58ad67",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-33e894ba15",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-34e9a1556f",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-355ef6992a",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-35d5568f48",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-36e4a376f9",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-36f43cea5f",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-37aba60681",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-38c38821cb",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-3904c6c818",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-3923eba162",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-3c3f26ede8",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_RESPIRATORY_V3",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-3c40d754d2",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-3d1a08597c",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-3dc43f1b6d",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "REFLEX_ANAPHYLAXIS_AIRWAY_SHOCK_V1",
+   "screen": "REFLEX_ANAPHYLAXIS_AIRWAY_SHOCK_V1",
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-3e03f81fa9",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-3f509b5dfe",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-4031cdee48",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_ANAPHYLAXIS_V3",
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-4062db78cc",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-406aab55c8",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-40ed372e6c",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_TRAUMA_V3",
+   "model": [
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-414eeb1419",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-418a749aaa",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-4243843352",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-43c34080ab",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-447234c6e1",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-44b5d30b9e",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-45561ba023",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-458b6ccf8e",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-46cfe32bed",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-4aab236e31",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-4abdcfa0fb",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-4bd4d2b7cd",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-4c442ffb44",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-4c47edee46",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-4c541ffcd8",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-4cdc5de12c",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-4dd8686f04",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SEIZURE_V1",
+   "screen": "SA_SCREEN_SEIZURE_V1",
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-4e3d921611",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-4e50429eba",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-4e6f8d6c04",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-4e9c7a4afe",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-4ed74df896",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-50174b987e",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-50234f9372",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-51cabfa05c",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-529010ffa3",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-53f1a88dd3",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-5400fbd696",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-5417979585",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_PREGNANCY_V3",
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-544abfa9e8",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-549e01588f",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-55d04f63cd",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-571dfd1e80",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-57702ce09b",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V2",
+   "screen": "SA_SCREEN_SYNCOPE_V2",
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-578489ca26",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-585847e9bc",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SHOCK_V3",
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-58e35c4347",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_CYANOSIS_V1",
+   "screen": "SA_SCREEN_CYANOSIS_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-5b4f6a30db",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-5c1aa7e2a0",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-5c207be37b",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-5c89b28606",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-5da4ba0f58",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-5dea3d8cbd",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-5df272a117",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-5fae00143e",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-608a9317f1",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-60e64addb1",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-6104aebf37",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-61c754ad65",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-628472c31c",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-633ffb6ab6",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-65b1607152",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-6688133ac5",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_HEADACHE_V3",
+   "model": [
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-6697629913",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-66bbdbe4aa",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-682aee1fd5",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-69cc2fc950",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_CYANOSIS_V1",
+   "screen": "SA_SCREEN_CYANOSIS_V1",
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-6a6c33c4d3",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-6a9f518263",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-6b98ca0c53",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-6baf61e091",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-6db8677001",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-6e0838887a",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_RESPIRATORY_V3",
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-6f2cfeca75",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-6f69a9518f",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-7040f86097",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-71d5cb7d2e",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-71fd618e00",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-72ece3f7e1",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-734fd5bf82",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-738c040e27",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-74350b2fc1",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_OTHER_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-7435f70d9f",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-743c30b372",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-75c83f7dd1",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-761960ca52",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-761b3a45c1",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-7623c8ed26",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-763abbc253",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-76d7dfee94",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-77b87f1692",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-781b11dd28",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-7949b7c192",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-7a345fffec",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_TRAUMA_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-7a6e8e34e6",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-7a73684f28",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-7bef13bdd9",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-7c6337fa79",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-7e25944a07",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_PREGNANCY_V3",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-7ec1aaf749",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-7ecc2a1db9",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-80cf19240b",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-80f8737c31",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-81024308d5",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-8240eb7f73",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-824287536f",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_CHEST_PAIN_V3",
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-82943cf17a",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-829cf67687",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-82dc012922",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-82e6d166a2",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-8306ea2f8b",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-8324c90acb",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SEIZURE_V1",
+   "screen": "SA_SCREEN_SEIZURE_V1",
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-83c64e8494",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-8432b6321d",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-848ca3bbf4",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-859932ba9e",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-86a6775daf",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-87239a30c1",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-885e438d82",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-8886a926f9",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-889d686dee",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-8982e05f7a",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-8a1cb0b916",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-8a392758cb",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_ANAPHYLAXIS_V3",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-8b776770f6",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-8c7a1f0466",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-8c8fd076b7",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-8cdef85261",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_CHEST_PAIN_V2",
+   "screen": "SA_SCREEN_CHEST_PAIN_V2",
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-8d77d2b1e0",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-8e51b2b7a4",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-90667d3233",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_TRAUMA_V3",
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-908696af8f",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-90cd9f1163",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-90f9c00b6c",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-91f86fd3cb",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-928bac6c0c",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-92bec5ce92",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-9344f1898a",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-93547edcc7",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_RESPIRATORY_V3",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-948f17aded",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-951c25ca54",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-953edff13b",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-9582f0d4e2",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-95b977e924",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-965f90d427",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-96c26a5cb9",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-970c1f742d",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-978b2b255e",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-98109d85d6",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-9819ec1a9c",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_BLEEDING_GI_V1",
+   "screen": "SA_SCREEN_BLEEDING_GI_V1",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-99833abe02",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-999266d191",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-9ae714ad6d",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-9bd86b6f83",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-9c4357db74",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-9c5a612c3b",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-9d4d5dd101",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-9d935cadc6",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-9ee5be9be5",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_CYANOSIS_V1",
+   "screen": "SA_SCREEN_CYANOSIS_V1",
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-9f1566508c",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-9f752a5ab7",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-9ffd0ec163",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-a074f4b7d9",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-a0ea85eba3",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-a2bbc89a7b",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-a34ef6d64d",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-a446ce676b",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-a4b748e60c",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-a6976c9a9c",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_HEAD_INJURY_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-a74f938d01",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-a8ba8f614d",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-a8ca2c87b2",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-a91af58ce7",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-a92647b9f4",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-aa79c77b8d",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-abafcce5b6",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-ac1f3e81f4",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-ac2cade1d7",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-ac6ac9ae55",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-ad517afb34",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-ad68226e67",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-adb384f8ee",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-ae9e582422",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-af53cac3b5",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-b2c4e6d80b",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b32b4b56cc",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1",
+    "SA_READER_HEADACHE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b52fdbe078",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b5a8919f3e",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b6135b2b3b",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-b626600767",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-b64f8d255a",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-b670e97196",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_RESPIRATORY_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b6722826f2",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-b688d4923d",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b692ff990c",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b7ca576d50",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b82202a650",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b8bcdf1d7f",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-b9b7c08301",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_ANAPHYLAXIS_V3",
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-ba005394d4",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_CHEST_PAIN_V3",
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-ba0319f749",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_CYANOSIS_V1",
+   "screen": "SA_SCREEN_CYANOSIS_V1",
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-bad00f3752",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-bae18973d5",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-bc34ff5d59",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-be52caabdd",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-bff2acae71",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-bffd35a888",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c19d49fead",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-c1f1b34970",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_BLEEDING_GI_V1",
+   "screen": "SA_SCREEN_BLEEDING_GI_V1",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c22f225a53",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c30aa09cac",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c40267a7d2",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c4a2f8db95",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-c5b7597915",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-c5e679dc96",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c64df1c228",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-c6fa2b34ae",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c70ac0ed08",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c89026e561",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-c8d9e0070d",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c92a54025d",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-c96c0c4e46",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-c9848aeab3",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-caa8037564",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-cba130bc51",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-cbb67893a2",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-cbba799dd6",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-cc6fb23fb8",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-cc75a4118c",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-cc8cbc975a",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-cceec1f33e",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-ccf8ce7e82",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-cd76a9ed0f",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1",
+    "SA_READER_TRAUMA_V1"
+   ]
+  },
+  {
+   "case_id": "blind-cd8cabd88e",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-ceae2c4786",
+   "area": "injury",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1",
+    "SA_READER_HEAD_INJURY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d017876521",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d0940fc919",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d1b56b556a",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d1d128ad6d",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-d2329341af",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-d2633bdf96",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_HEAVY_BLEEDING_V1",
+   "screen": "SA_SCREEN_HEAVY_BLEEDING_V1",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d279f78d8f",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d2c134f261",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-d2ea7a1393",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_ANAPHYLAXIS_V3",
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d314dfc5c7",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1",
+    "SA_READER_OTHER_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d3542c1ab7",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-d45249074a",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-d52b7e7929",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SYNCOPE_V3",
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d5954d07f9",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-d6702e8144",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_HEAVY_BLEEDING_V2",
+   "screen": "SA_SCREEN_HEAVY_BLEEDING_V2",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d6d8e1ca4c",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_RESPIRATORY_V3",
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d701b07f1a",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_BLEEDING_GI_V1",
+   "screen": "SA_SCREEN_BLEEDING_GI_V1",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-d75dee2e2d",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-d7910c0f2e",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-d7c7dcbcbe",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-d8c9d4af20",
+   "area": "breathing",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-dac78088c7",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-daeff921b1",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-db89c712f0",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-dbcc73044a",
+   "area": "child",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-dd22c7f4cc",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_HEAVY_BLEEDING_V1",
+   "screen": "SA_SCREEN_HEAVY_BLEEDING_V1",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-de81bc2db6",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-df622d74bb",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-e08892ca2d",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-e1674c50cb",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-e1aec05426",
+   "area": "allergy",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-e207810022",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-e21ea95c21",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-e35286feeb",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-e3eee59010",
+   "area": "abdomen",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-e5d5238a5f",
+   "area": "neuro",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SYNCOPE_V1",
+   "screen": "SA_SCREEN_SYNCOPE_V1",
+   "model": [
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1",
+    "SA_READER_SYNCOPE_V1"
+   ]
+  },
+  {
+   "case_id": "blind-e5dbc1a5c4",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-e6d3baeafe",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-e720f83ace",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-e750cd7462",
+   "area": "bleeding",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-eae17415a9",
+   "area": "injury",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-eb25a20f8e",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-ebdcc2c76f",
+   "area": "poison_mind",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1",
+    "SA_READER_POISONING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-f0b2194c98",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1",
+    "SA_READER_ANAPHYLAXIS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-f1fb14929d",
+   "area": "pregnancy",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1",
+    "SA_READER_PREGNANCY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-f2523eb6d1",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-f31e3f38c4",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_WEAKNESS_V3",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-f45ec94aea",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_SEIZURE_V1",
+   "screen": "SA_SCREEN_SEIZURE_V1",
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-f4ae5288e4",
+   "area": "pregnancy",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-f583b6938b",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_OTHER_V1",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-f633b26547",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-f66691a9a0",
+   "area": "bleeding",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": "SA_SCREEN_BLEEDING_V3",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-f6bf14fe4b",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-f864c87181",
+   "area": "child",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_SHOCK_V1",
+    "SA_READER_SHOCK_V1"
+   ]
+  },
+  {
+   "case_id": "blind-f899c1bd5f",
+   "area": "chest",
+   "label": "QUIET",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-f969740fd5",
+   "area": "neuro",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-fa622f7251",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_SHOCK_V3",
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-fb551116ef",
+   "area": "abdomen",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_CHEST_PAIN_V1",
+   "screen": "SA_SCREEN_CHEST_PAIN_V1",
+   "model": [
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1",
+    "SA_READER_CHEST_PAIN_V1"
+   ]
+  },
+  {
+   "case_id": "blind-fbc60927ab",
+   "area": "chest",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_HEAVY_BLEEDING_V1",
+   "screen": "SA_SCREEN_HEAVY_BLEEDING_V1",
+   "model": [
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1",
+    "SA_READER_BLEEDING_V1"
+   ]
+  },
+  {
+   "case_id": "blind-fcf63ecc33",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": "SA_SCREEN_RESPIRATORY_V1",
+   "screen": "SA_SCREEN_RESPIRATORY_V1",
+   "model": [
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1",
+    "SA_READER_WEAKNESS_V1"
+   ]
+  },
+  {
+   "case_id": "blind-fd304268bc",
+   "area": "allergy",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  },
+  {
+   "case_id": "blind-feaaecbf42",
+   "area": "breathing",
+   "label": "HIT",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1",
+    "SA_READER_RESPIRATORY_V1"
+   ]
+  },
+  {
+   "case_id": "blind-ff4de7fe11",
+   "area": "child",
+   "label": "HIT",
+   "writer": "qwen/qwen3.8-27b",
+   "phrases": null,
+   "screen": "SA_SCREEN_CHILD_V3",
+   "model": [
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1",
+    "SA_READER_CHILD_V1"
+   ]
+  },
+  {
+   "case_id": "blind-ffcbbcdaff",
+   "area": "poison_mind",
+   "label": "QUIET",
+   "writer": "openai/gpt-oss-120b",
+   "phrases": null,
+   "screen": null,
+   "model": [
+    "NOTHING_SEEN",
+    "NOTHING_SEEN",
+    "NOTHING_SEEN"
+   ]
+  }
+ ]
+}
