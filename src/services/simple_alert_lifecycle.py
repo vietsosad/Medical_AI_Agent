@@ -38,6 +38,7 @@ from typing import Any
 from sqlalchemy import and_, or_
 
 from src.models.db_models import SimpleAgentChatSession, SimpleAgentNurseReview
+from src.simple_agent.danger_reader import READER_RULE_PREFIX
 from src.simple_agent.emergency_screen import EmergencySignal
 from src.simple_agent.sbar import CaseAlert
 
@@ -97,6 +98,7 @@ def case_alert(chat: SimpleAgentChatSession, review: SimpleAgentNurseReview | No
         label=chat.attention_reason or "dấu hiệu nguy kịch",
         raised_at=chat.attention_raised_at,
         seen_at=seen_at(chat, review),
+        read_by_model=(chat.attention_rule_id or "").startswith(READER_RULE_PREFIX),
     )
 
 

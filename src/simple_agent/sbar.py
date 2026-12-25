@@ -99,6 +99,8 @@ class CaseAlert:
     label: str
     raised_at: datetime
     seen_at: datetime | None = None
+    # Raised by the second reading (ADR-0004), not by a rule: staff should know which.
+    read_by_model: bool = False
 
 _OPERATOR_SYMBOLS = {"EQ": "=", "NEQ": "≠", "GT": ">", "GTE": "≥", "LT": "<", "LTE": "≤"}
 # The answers whose Vietnamese wording is unambiguous (see answer_hints); any
@@ -188,8 +190,9 @@ def _alert_sentence(alert: CaseAlert) -> str:
         if alert.seen_at is not None
         else "chưa có xác nhận tiếp nhận"
     )
+    found = "mô hình ngôn ngữ đọc lời kể nhận thấy" if alert.read_by_model else "sàng lọc tự động phát hiện"
     return (
-        f"Đã phát cảnh báo khẩn lúc {vietnam_clock(alert.raised_at)}: sàng lọc tự động phát hiện "
+        f"Đã phát cảnh báo khẩn lúc {vietnam_clock(alert.raised_at)}: {found} "
         f"“{alert.label}” trong lời người dùng; {seen}."
     )
 

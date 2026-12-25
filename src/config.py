@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     # the conversational reply does. Kept under the frontend's 90s turn timeout
     # so the server always answers before the client gives up.
     simple_agent_turn_timeout_seconds: float = Field(default=60.0, ge=5.0, le=85.0)
+    # Second reading of a message the deterministic emergency screen left quiet
+    # (ADR-0004): one small model call next to the turn, which can only raise an
+    # alert. Off, or past its limit, the turn goes on and the stored turn says so.
+    simple_agent_danger_reader_enabled: bool = True
+    simple_agent_danger_reader_timeout_seconds: float = Field(default=8.0, ge=1.0, le=30.0)
     # Corpus release gate (src/simple_agent/corpus_release.py): comma-separated
     # authority scopes allowed to support an ESI proposal. Only
     # CLINICAL_AUTHORITY is approved; adding MOCK_SIMULATION_ONLY is a

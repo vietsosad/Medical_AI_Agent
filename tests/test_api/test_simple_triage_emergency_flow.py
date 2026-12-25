@@ -8,6 +8,7 @@ while still ACTIVE.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +16,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -25,6 +27,8 @@ from src.api.dependencies import get_current_nurse, get_current_patient
 from src.main import app
 from src.models.db_models import SimpleAgentChatMessage, SimpleAgentChatSession, User
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
+from src.simple_agent.danger_reader import NOTHING_SEEN, SIGN_FOUND, UNAVAILABLE, DangerReading
+from src.simple_agent.emergency_screen import EmergencySignal
 from src.simple_agent.session import Session
 from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
 
@@ -46,15 +50,30 @@ class FakeRuntime:
         self.next_result: dict[str, Any] = _turn()
         self.fail = False
         self.calls = 0
+        self.delay = 0.0
+        self.dropped = 0
+        self.reading = DangerReading(NOTHING_SEEN)
+        self.questions: list[str | None] = []
+        self.exported = Session()
 
     async def process_turn(self, session_id: str, message: str, restore: Session | None = None) -> dict[str, Any]:
         self.calls += 1
+        try:
+            await asyncio.sleep(self.delay)
+        except asyncio.CancelledError:
+            self.dropped += 1
+            raise
         if self.fail:
             raise RuntimeError("provider down")
         return self.next_result
 
+    async def read_danger(self, message: str, *, question: str | None = None) -> DangerReading:
+        self.questions.append(question)
+        await asyncio.sleep(0)  # as a real call does, let the turn start
+        return self.reading
+
     def export_session(self, session_id: str) -> Session:
-        return Session()
+        return self.exported
 
     def has_hot_session(self, session_id: str) -> bool:
         return True
@@ -264,3 +283,100 @@ async def test_a_denied_symptom_raises_nothing(client, runtime) -> None:
 
     assert "safety_alert" not in response.json()["decision"]
     assert await _queue(client) == []
+
+
+# -- the second reading (ADR-0004) ------------------------------------------------
+
+FOUND = DangerReading(
+    SIGN_FOUND,
+    EmergencySignal("SA_READER_WEAKNESS_V1", "EMERGENCY", "nói khó, méo mặt, hoặc yếu, tê, không cử động được tay chân", "rớt đũa hoài"),
+)
+UNLISTED = "Mẹ tôi rớt đũa hoài, hỏi gì cũng cười trừ"  # no phrase rule knows it
+
+
+@pytest.mark.asyncio
+async def test_a_danger_only_the_second_reading_sees_takes_the_alert_path(client, runtime, db_session) -> None:
+    """Same guidance, flag and queue place as a screen hit -- and the agent's slow answer is not waited for."""
+    runtime.reading, runtime.delay = FOUND, 30.0
+
+    started = asyncio.get_running_loop().time()
+    response = await client.post("/api/v1/simple-triage/start", json={"message": UNLISTED})
+
+    assert response.status_code == 200 and asyncio.get_running_loop().time() - started < 10
+    assert (runtime.calls, runtime.dropped) == (1, 1)
+    body = response.json()
+    assert body["message"].startswith("Lưu ý an toàn") and "115" in body["message"]
+    assert body["decision"]["safety_alert"]["rule_id"] == "SA_READER_WEAKNESS_V1"
+    assert (body["decision"]["action"], body["decision"]["matched_esi_levels"]) == ("RESPOND", [])
+    assert [item["session_id"] for item in await _queue(client)] == [body["session_id"]]
+    chats = (await db_session.exec(select(SimpleAgentChatSession))).all()
+    assert [chat.attention_rule_id for chat in chats] == ["SA_READER_WEAKNESS_V1"]
+    # The nurse reads which layer raised it, next to the patient's own words.
+    case = (await client.get(f"/api/v1/nurse-simple/cases/{body['session_id']}")).json()
+    assert "mô hình ngôn ngữ đọc lời kể nhận thấy" in case["sbar"]["situation"]
+
+
+@pytest.mark.asyncio
+async def test_a_later_danger_is_read_with_its_question_and_holds_the_interview(client, runtime) -> None:
+    runtime.exported = Session(history=[("patient", "tôi bị đau đầu"), ("agent", "Bạn bị như vậy từ khi nào?")])
+    started = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau đầu"})
+    url = f"/api/v1/simple-triage/chat/{started.json()['session_id']}"
+    runtime.reading = FOUND
+
+    flagged = await client.post(url, json={"message": UNLISTED})
+    after = await client.post(url, json={"message": "mẹ tôi vẫn vậy"})
+
+    assert runtime.questions == [None, "Bạn bị như vậy từ khi nào?"]
+    assert flagged.json()["decision"]["status_v2"] == "ALERT"
+    # The case is with staff now: neither model runs on the next message.
+    assert after.status_code == 200 and "safety_alert" not in after.json()["decision"]
+    assert (runtime.calls, len(runtime.questions)) == (2, 2)
+
+
+@pytest.mark.asyncio
+async def test_a_failed_turn_does_not_take_the_alert_down_with_it(client, runtime) -> None:
+    runtime.reading, runtime.fail = FOUND, True
+
+    response = await client.post("/api/v1/simple-triage/start", json={"message": UNLISTED})
+
+    assert response.status_code == 200 and "115" in response.json()["message"]
+    assert len(await _queue(client)) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_retried_opening_replays_the_alert_instead_of_opening_a_second_case(client, runtime, db_session) -> None:
+    runtime.reading = FOUND
+    payload = {"message": UNLISTED, "client_message_id": "open-0002-reading"}
+
+    first = await client.post("/api/v1/simple-triage/start", json=payload)
+    retry = await client.post("/api/v1/simple-triage/start", json=payload)
+
+    assert retry.json()["session_id"] == first.json()["session_id"]
+    assert len((await db_session.exec(select(SimpleAgentChatSession))).all()) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_guidance_survives_a_database_that_cannot_record_it(client, runtime, db_session, monkeypatch) -> None:
+    runtime.reading = FOUND
+
+    async def _down() -> None:
+        raise OperationalError("COMMIT", {}, ConnectionError("database is down"))
+
+    monkeypatch.setattr(db_session, "commit", _down)
+    response = await client.post("/api/v1/simple-triage/start", json={"message": UNLISTED})
+
+    assert response.status_code == 200 and "115" in response.json()["message"]
+    assert response.json()["session_id"] is None
+    assert response.json()["decision"]["handoff_confirmed"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_reading_that_failed_is_recorded_and_changes_nothing_for_the_patient(client, runtime, db_session) -> None:
+    runtime.reading = DangerReading(UNAVAILABLE, problem="TimeoutError")
+
+    response = await client.post("/api/v1/simple-triage/start", json={"message": "tôi bị đau đầu"})
+
+    assert response.json()["message"] == "Bạn bị như vậy từ khi nào?"
+    assert "danger_reading" not in response.json()["decision"]
+    stored = (await db_session.exec(select(SimpleAgentChatMessage).where(SimpleAgentChatMessage.sender == "AGENT"))).one()
+    assert stored.decision_snapshot["danger_reading"] == {"status": "UNAVAILABLE", "problem": "TimeoutError"}

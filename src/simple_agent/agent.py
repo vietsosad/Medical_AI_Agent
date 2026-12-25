@@ -38,11 +38,7 @@ from . import skills
 from .answer_hints import question_input, recorded_facts, recorded_symptoms
 from .confirmation_intent import classify_confirmation_reply
 from .corpus import REPO_ROOT, Corpus, CorpusError, fold, validate_fact
-from .deepagent_understanding import (
-    LLM_MAX_RETRIES,
-    LLM_REQUEST_TIMEOUT_SECONDS,
-    run_deepagent_understanding_loop,
-)
+from .danger_reader import DangerReading, read_for_danger
 from .decision import (
     MAX_ASKED_FACTS_PER_SESSION,
     MIN_ATOM_RELEVANCE_SCORE_FOR_PROACTIVE_ASK,
@@ -60,6 +56,13 @@ from .decision import (
     reported_facts,
     retrieve_atoms_scored,
 )
+from .deepagent_understanding import (
+    LLM_MAX_RETRIES,
+    LLM_REQUEST_TIMEOUT_SECONDS,
+    run_deepagent_understanding_loop,
+)
+from .emergency_screen import screen_patient_message
+from .fingerprint import EMBEDDING_MODEL
 from .outcome import (
     NO_PROVEN_CRITERION,
     PATIENT_STOPPED,
@@ -73,8 +76,6 @@ from .preask_check import check_already_answered, content_words
 from .resource_estimate import estimate_resource_count
 from .session import Session
 from .tools import AUTHORITY_REFUSALS, AgentToolbox
-from .emergency_screen import screen_patient_message
-from .fingerprint import EMBEDDING_MODEL
 from .tracing import (
     finish_trace_span,
     trace_span,
@@ -830,6 +831,10 @@ class SimpleTriageAgent:
                 {"estimate_available": estimate is not None},
             )
             return estimate
+
+    def read_danger(self, message: str, *, question: str | None, timeout: float) -> DangerReading:
+        """The second reading of one message (danger_reader.py). Reads no session, changes none."""
+        return read_for_danger(self._client_or_raise(), message, question=question, timeout=timeout)
 
     def process_turn(self, session_id: str, message: str) -> dict[str, Any]:
         logger.debug("=== TURN START | session=%s | message=%r ===", session_id, message)

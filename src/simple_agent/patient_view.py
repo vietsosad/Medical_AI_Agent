@@ -61,6 +61,7 @@ AUDIT_ONLY_FIELDS: frozenset[str] = frozenset(
         "retrieved_atoms_this_turn",
         "retrieval_query",
         "corpus_release",
+        "danger_reading",
     }
 )
 

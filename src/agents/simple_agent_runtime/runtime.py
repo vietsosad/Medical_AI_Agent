@@ -20,12 +20,14 @@ have populated the ``simple_agent_*`` corpus tables first.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from src.config import get_settings
 from src.services.db import sync_engine
 from src.simple_agent.agent import SimpleTriageAgent
 from src.simple_agent.corpus_release import CorpusRelease, parse_allowed_scopes
+from src.simple_agent.danger_reader import NOT_RUN, UNAVAILABLE, DangerReading
 from src.simple_agent.pg_corpus import load_corpus_from_postgres
 from src.simple_agent.session import Session
 from src.simple_agent.tracing import (
@@ -34,6 +36,8 @@ from src.simple_agent.tracing import (
     summarize_turn_result,
     trace_span,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class SimpleAgentTurnTimeoutError(TimeoutError):
@@ -118,10 +122,29 @@ class SimpleAgentRuntime:
                     finish_trace_span(turn_span, summarize_turn_result(result))
                     return result
 
+    async def read_danger(self, message: str, *, question: str | None = None) -> DangerReading:
+        """Second reading of a message the emergency screen left quiet (ADR-0004).
+
+        Never raises and never outlasts its own limit: a reading that did not
+        happen is reported as ``UNAVAILABLE``, not as "nothing seen".
+        """
+        settings = get_settings()
+        if not settings.simple_agent_danger_reader_enabled:
+            return DangerReading(NOT_RUN)
+        limit = settings.simple_agent_danger_reader_timeout_seconds
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(self._agent.read_danger, message, question=question, timeout=limit),
+                timeout=limit + 1,
+            )
+        except Exception as exc:
+            logger.warning("simple_agent: the second reading for danger did not run | %s", type(exc).__name__)
+            return DangerReading(UNAVAILABLE, problem=type(exc).__name__)
+
     @property
     def decision_policy(self) -> dict[str, Any]:
-        """The deployment switches this runtime's agent decides cases under."""
-        return self._agent.decision_policy
+        """The deployment switches this runtime's cases are handled under."""
+        return self._agent.decision_policy | {"danger_reader": get_settings().simple_agent_danger_reader_enabled}
 
     @property
     def corpus(self) -> Any:

@@ -23,7 +23,17 @@ from importlib import metadata as importlib_metadata
 from types import ModuleType
 from typing import Any
 
-from . import decision, emergency_screen, everyday_signs, output_guard, profile_context, prompts, proof, skills
+from . import (
+    danger_reader,
+    decision,
+    emergency_screen,
+    everyday_signs,
+    output_guard,
+    profile_context,
+    prompts,
+    proof,
+    skills,
+)
 
 #: Bump with any intended change to the deterministic decision rules. The
 #: source hash next to it still changes when an edit forgets the bump.
@@ -44,6 +54,7 @@ FINGERPRINT_KEYS = (
     "environment_sha256",
 )
 _POLICY_MODULES: tuple[ModuleType, ...] = (
+    danger_reader,
     decision,
     emergency_screen,
     everyday_signs,

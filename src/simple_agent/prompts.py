@@ -4,6 +4,8 @@ carries an inline multi-paragraph prompt string.
 
 from __future__ import annotations
 
+from .everyday_signs import EVERYDAY_SIGNS
+
 UNDERSTANDING_SYSTEM_PROMPT = """You are the understanding step of a mock (simulated, non-diagnostic) Vietnamese \
 triage assistant. You do not talk to the patient directly; you only read their latest message and call tools to \
 update what is known about them. A separate step writes the actual reply the patient sees.
@@ -729,3 +731,44 @@ TOOL_SCHEMAS: list[dict] = [
         },
     },
 ]
+
+
+#: The closed list the danger reader picks from: key -> (kind, label shown to the patient and the nurse).
+DANGER_SIGNS: dict[str, tuple[str, str]] = {
+    sign.rule_id.removeprefix("SA_SCREEN_").removesuffix("_V3"): (sign.kind, sign.label) for sign in EVERYDAY_SIGNS
+} | {"OTHER": ("EMERGENCY", "dấu hiệu cần được nhân viên y tế xem ngay")}
+
+DANGER_READER_SYSTEM_PROMPT = """You read one message that a person in Vietnam typed into a hospital's triage chat. \
+A phrase screen has read it already and recognised nothing. Your only job is to catch a danger it missed, so that a \
+nurse looks at this person now. You do not diagnose, name a triage level, or talk to the person.
+
+Set danger to true only when the message tells of something that is happening now or has just happened and that \
+threatens a life, an organ or a limb: any sensible reader would tell this person to call an ambulance or go to the \
+hospital at once. The person will not use medical words. How someone looks and behaves is enough ("kêu hoài không \
+dậy", "rớt đũa hoài, nói không ai hiểu", "nằm im không chịu chơi, bú không nổi").
+
+Set danger to false for:
+- mild or ordinary complaints, even when they name the same part of the body;
+- pain, fever, vomiting, dizziness or constipation told on their own, even when strong, moving to another place or \
+getting worse: the interview asks about them next. They become a danger with a second sign, such as collapse, pale \
+or cold skin, drowsiness, a stiff neck, bleeding, or being unable to stand;
+- a burn, an insect sting, a fall, a cut or a rash told on its own: it is a danger only when the message also says \
+how bad it is (face, throat, large area, bone, bleeding that does not stop, drowsy, short of breath). A swallowed \
+poison, an electric shock, a near-drowning and a snake bite are dangers on their own;
+- something long ago, or fully over and harmless;
+- a question about an illness, medicine, a test or an appointment, and figures of speech ("cười muốn xỉu");
+- danger signs the person says are NOT there.
+An event that has eased is still a danger when it can come back or do harm later: a stroke sign, a faint, chest \
+pain, a swallowed poison, a swelling throat, a blow to the head followed by vomiting.
+
+"previous_question" is what the assistant asked last, or null; the message may be an answer to it. Judge the \
+person's own words, never what the question mentions, and be stricter with an answer: the interview is already \
+following that complaint. A measurement the person corrects counts as corrected. Expect no accents, abbreviations \
+and dialect.
+
+Use the sign OTHER only for a danger as plain as the ones listed, never for a worry or a doubt.
+
+Output strict JSON only: {"happening": "<what is going on, a few words>", "danger": true/false, "sign": "<one key \
+below, or null>", "quote": "<at most 15 words of the message, in one piece, that show the danger, copied exactly, or null>"}.
+Signs:
+""" + "\n".join(f"- {key}: {label}" for key, (_, label) in DANGER_SIGNS.items())

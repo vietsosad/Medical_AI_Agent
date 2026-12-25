@@ -33,12 +33,18 @@ Safety contract of a turn (ADR-0002, plan P0-05; replaces ADR-0001 D1):
 4. an unflagged turn runs the model, bounded by
    ``simple_agent_turn_timeout_seconds``; if it fails nothing is stored, and
    the patient gets 502 and can retry;
-5. a client-minted ``client_message_id`` makes every send idempotent: a retry
+5. next to that turn, one small model call reads the message for danger the
+   screen has no phrase for (ADR-0004). It can only raise: a danger it finds
+   drops the turn and takes the message through 2. and 3. as if the screen had
+   caught it. Anything else changes nothing the patient sees, and the stored
+   turn says whether the reading took place;
+6. a client-minted ``client_message_id`` makes every send idempotent: a retry
    returns the turn already recorded, never a second case or a second turn.
 """
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import uuid
@@ -87,6 +93,7 @@ from src.simple_agent.case_events import (
     announce_case_events,
     record_case_event,
 )
+from src.simple_agent.danger_reader import DangerReading
 from src.simple_agent.emergency_screen import EmergencySignal, emergency_guidance, screen_patient_message
 from src.simple_agent.follow_ups import (
     FOLLOW_UP_WINDOW_DAYS,
@@ -906,6 +913,48 @@ def _chat_session_summary(
 # -- turns -----------------------------------------------------------------------
 
 
+class _DangerFoundError(Exception):
+    """The second reading found danger: the message starts over on the alert path."""
+
+    def __init__(self, signal: EmergencySignal) -> None:
+        super().__init__(signal.rule_id)
+        self.signal = signal
+
+
+async def _model_turn(
+    runtime: SimpleAgentRuntime, session_id: str, message: str, *, restore: Session | None, question: str | None = None
+) -> dict[str, Any]:
+    """The agent's answer to a message the screen left quiet, unless ``_DangerFoundError`` (ADR-0004).
+
+    The turn and the second reading start together, so the reading adds no
+    wait to an ordinary turn, and a danger is answered without waiting for the
+    agent. A turn that fails still waits for its reading: the alert must not be
+    lost with it.
+    """
+    turn = asyncio.create_task(runtime.process_turn(session_id, message, restore=restore))
+    try:
+        reading: DangerReading = await runtime.read_danger(message, question=question)
+        if reading.signal is not None:
+            raise _DangerFoundError(reading.signal)
+        try:
+            result = await turn
+        except Exception:
+            logger.exception("simple_agent: the model turn failed | session=%s", session_id)
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
+    finally:
+        # Dropped or already over; a dropped turn leaves no hot session behind.
+        turn.cancel()
+        await asyncio.gather(turn, return_exceptions=True)
+    result["decision"]["danger_reading"] = reading.as_dict()
+    return result
+
+
+def _last_agent_message(record: SimpleAgentSessionRecord) -> str | None:
+    """What the patient is answering, as the second reading is told."""
+    speaker, text = record.history[-1] if record.history else ("", "")
+    return text if speaker == "agent" else None
+
+
 async def _start_once(
     payload: StartSimpleTriageRequest, current_user: User, session: SessionDep, signal: EmergencySignal | None
 ) -> dict[str, Any]:
@@ -968,11 +1017,7 @@ async def _start_once(
 
     # Nothing is persisted before the model answers, so a failed opening is
     # safe to retry with the same client_message_id.
-    try:
-        result = await runtime.process_turn(session_id, payload.message, restore=initial_session)
-    except Exception:
-        logger.exception("simple_agent /start turn failed | session=%s", session_id)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
+    result = await _model_turn(runtime, session_id, payload.message, restore=initial_session)
     _stamp_result(result, stamp)
     conclusion = await _finish_model_turn(session, result, record, runtime, card, choice)
     _apply_turn_outcome_to_chat_session(chat_session, result)
@@ -998,6 +1043,16 @@ async def start_simple_triage(
     # Screened before anything can fail: a database outage must not stand
     # between a flagged message and its guidance (plan P0-05).
     signal = screen_patient_message(payload.message)
+    try:
+        return await _start_reply(payload, current_user, session, signal)
+    except _DangerFoundError as found:
+        return await _start_reply(payload, current_user, session, found.signal)
+
+
+async def _start_reply(
+    payload: StartSimpleTriageRequest, current_user: User, session: SessionDep, signal: EmergencySignal | None
+) -> dict[str, Any]:
+    """The reply to an opening; one that is flagged always gets its guidance."""
     # Every reply leaves through patient_reply: the stored snapshot keeps the
     # trace, the patient's client gets the allowlist (plan §7.1).
     try:
@@ -1042,6 +1097,8 @@ async def _continue_once(
     session: SessionDep,
     signal: EmergencySignal | None,
 ) -> dict[str, Any]:
+    # Each row is read as it is now, also when a second reading starts the
+    # message over: the case may have changed while the model answered.
     chat_session = await _get_owned_chat_session(session_id, current_user.id, session)
     if payload.client_message_id:
         prior = await _find_patient_turn(session, session_id, payload.client_message_id)
@@ -1054,7 +1111,11 @@ async def _continue_once(
             detail="Phiên này đã kết thúc. Vui lòng bắt đầu phiên mới nếu cần hỏi thêm.",
         )
     review = (
-        await session.execute(select(SimpleAgentNurseReview).where(SimpleAgentNurseReview.session_id == session_id))
+        await session.execute(
+            select(SimpleAgentNurseReview)
+            .where(SimpleAgentNurseReview.session_id == session_id)
+            .execution_options(populate_existing=True)
+        )
     ).scalars().first()
     closed = review is not None and review.review_status == _REVIEW_HANDED_OFF
     if completed and closed and signal is not None:
@@ -1063,7 +1124,11 @@ async def _continue_once(
         return {"session_id": session_id, **_closed_case_alert(signal, Session(), turn_recorded=False)}
 
     record = (
-        await session.execute(select(SimpleAgentSessionRecord).where(SimpleAgentSessionRecord.session_id == session_id))
+        await session.execute(
+            select(SimpleAgentSessionRecord)
+            .where(SimpleAgentSessionRecord.session_id == session_id)
+            .execution_options(populate_existing=True)
+        )
     ).scalars().first()
     if record is None:
         raise HTTPException(
@@ -1148,11 +1213,9 @@ async def _continue_once(
     elif not runtime.has_hot_session(session_id):
         restore = deserialize_session(_record_to_session_dict(record))
     stamp = _release_stamp(runtime)
-    try:
-        result = await runtime.process_turn(session_id, payload.message, restore=restore)
-    except Exception:
-        logger.exception("simple_agent /chat turn failed | session=%s", session_id)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
+    result = await _model_turn(
+        runtime, session_id, payload.message, restore=restore, question=_last_agent_message(record)
+    )
 
     changed = await _reply_if_case_changed(session, chat_session, record)
     if changed is not None:
@@ -1199,6 +1262,20 @@ async def continue_simple_triage(
 ) -> dict[str, Any]:
     _require_enabled()
     signal = screen_patient_message(payload.message)
+    try:
+        return await _continue_reply(session_id, payload, current_user, session, signal)
+    except _DangerFoundError as found:
+        return await _continue_reply(session_id, payload, current_user, session, found.signal)
+
+
+async def _continue_reply(
+    session_id: str,
+    payload: SimpleTriageMessageRequest,
+    current_user: User,
+    session: SessionDep,
+    signal: EmergencySignal | None,
+) -> dict[str, Any]:
+    """The reply to a later message; one that is flagged always gets its guidance."""
     try:
         # One turn at a time per case in this process: turn_index stays unique
         # and a retried client_message_id waits, then replays.
@@ -1509,10 +1586,12 @@ async def _get_owned_chat_session(
 ) -> SimpleAgentChatSession:
     chat_session = (
         await session.execute(
-            select(SimpleAgentChatSession).where(
+            select(SimpleAgentChatSession)
+            .where(
                 SimpleAgentChatSession.session_id == session_id,
                 SimpleAgentChatSession.patient_id == current_user_id,
             )
+            .execution_options(populate_existing=True)
         )
     ).scalars().first()
     if chat_session is None:
