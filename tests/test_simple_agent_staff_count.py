@@ -39,6 +39,15 @@ def corpus():
     return load_corpus_from_sql_bundle()
 
 
+def test_danger_zone_vital_signs_wait_for_the_count_and_reach_esi_2(corpus) -> None:
+    """ESI decision point C: a fast breathing rate raises a case only once two resources are expected."""
+    session = Session(facts={"fact_target:temperature": 38.4, "fact_target:respiratory_rate": 22})
+
+    assert awaits_staff_count(corpus, session)
+    assert decide_with_staff_count(corpus, session, 2) == 2
+    assert "atom:esi_2_danger_zone_tachypnea" in session.seen_atom_ids
+
+
 def _abdominal_pain(**changes) -> Session:
     """An interview that ended with nothing missing but the count."""
     return Session(

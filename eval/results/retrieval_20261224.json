@@ -1,0 +1,140 @@
+{
+ "scored_at": "2026-12-24T15:54:41.674978+00:00",
+ "commit": "32520789a77bf3af1bed7921dc97b451650052ec",
+ "corpus_release": {
+  "release_id": "simple-corpus-52f2f1dd17a4",
+  "checksum": "52f2f1dd17a44bd974f66c9c60533317ffdd6d2459637f3bc099c616ac4ed496",
+  "allowed_authority_scopes": [
+   "CLINICAL_AUTHORITY"
+  ],
+  "counts": {
+   "clinical_concepts": 1132,
+   "concept_relations": 4260,
+   "protocol_atoms": 1711,
+   "fact_targets": 243
+  },
+  "excluded_atoms_by_scope": {
+   "MOCK_SIMULATION_ONLY": 57
+  },
+  "loaded_at": "2026-12-24T15:52:47.514096+00:00",
+  "checksum_algorithm": "simple-corpus-checksum/v2",
+  "legacy_release_id": "simple-corpus-b392e3da564f",
+  "legacy_checksum": "b392e3da564f5e8732959ac74cf6e7d079789a0846d3f371817d0784f7ded7a4",
+  "includes_non_clinical_criteria": false
+ },
+ "embedding_model": "text-embedding-3-small",
+ "inputs": {
+  "eval/generated_mock_v2/train.jsonl": "1822f19761d373a809272fe6ba21bc8c7dd77869cf7ff778b38a04633ca1a199",
+  "eval/generated_mock_v2/validation.jsonl": "b49d741aa2a78268d74936a6cfea5ea0c85b9fdd1c3478c9b7a9b08374925ec3",
+  "eval/generated_mock_v2/test.jsonl": "aabad6c8916b8aa8ae4e188af1bcf1fcfb8736eefc96f6c96ea4d95f59d3fbf4",
+  "eval/generated_mock_v2/needs_medical_review.jsonl": "d17877ba89389a62c4238962d45e91635e638f2cc2c70e5eeabe916924f9b14e"
+ },
+ "arms": {
+  "cosine": {
+   "small_talk_candidates": 33,
+   "train": {
+    "cases": 339,
+    "labelled_concepts": 777,
+    "recall": 0.1879,
+    "recall_top_4": 0.1712,
+    "mrr": 0.2475,
+    "candidates_per_message": 4.7,
+    "recall_clause_by_clause": 0.4762,
+    "candidates_clause_by_clause": 29.9
+   },
+   "held_out": {
+    "cases": 250,
+    "labelled_concepts": 524,
+    "recall": 0.1908,
+    "recall_top_4": 0.1622,
+    "mrr": 0.2025,
+    "candidates_per_message": 4.9,
+    "recall_clause_by_clause": 0.4866,
+    "candidates_clause_by_clause": 30.6
+   },
+   "test": {
+    "cases": 74,
+    "labelled_concepts": 171,
+    "recall": 0.1462,
+    "recall_top_4": 0.1345,
+    "mrr": 0.1721,
+    "candidates_per_message": 4.8,
+    "recall_clause_by_clause": 0.5088,
+    "candidates_clause_by_clause": 29.7
+   }
+  },
+  "added": {
+   "small_talk_candidates": 36,
+   "train": {
+    "cases": 339,
+    "labelled_concepts": 777,
+    "recall": 0.3514,
+    "recall_top_4": 0.269,
+    "mrr": 0.3942,
+    "candidates_per_message": 7.1,
+    "recall_clause_by_clause": 0.6229,
+    "candidates_clause_by_clause": 31.7
+   },
+   "held_out": {
+    "cases": 250,
+    "labelled_concepts": 524,
+    "recall": 0.3874,
+    "recall_top_4": 0.2939,
+    "mrr": 0.3814,
+    "candidates_per_message": 7.0,
+    "recall_clause_by_clause": 0.6508,
+    "candidates_clause_by_clause": 32.2
+   },
+   "test": {
+    "cases": 74,
+    "labelled_concepts": 171,
+    "recall": 0.3918,
+    "recall_top_4": 0.3041,
+    "mrr": 0.3832,
+    "candidates_per_message": 7.2,
+    "recall_clause_by_clause": 0.6725,
+    "candidates_clause_by_clause": 31.2
+   }
+  },
+  "fused": {
+   "small_talk_candidates": 43,
+   "train": {
+    "cases": 339,
+    "labelled_concepts": 777,
+    "recall": 0.4607,
+    "recall_top_4": 0.3166,
+    "mrr": 0.4523,
+    "candidates_per_message": 9.2,
+    "recall_clause_by_clause": 0.6654,
+    "candidates_clause_by_clause": 36.2
+   },
+   "held_out": {
+    "cases": 250,
+    "labelled_concepts": 524,
+    "recall": 0.5019,
+    "recall_top_4": 0.374,
+    "mrr": 0.464,
+    "candidates_per_message": 9.0,
+    "recall_clause_by_clause": 0.7233,
+    "candidates_clause_by_clause": 36.5
+   },
+   "test": {
+    "cases": 74,
+    "labelled_concepts": 171,
+    "recall": 0.5088,
+    "recall_top_4": 0.3509,
+    "mrr": 0.4723,
+    "candidates_per_message": 9.1,
+    "recall_clause_by_clause": 0.7251,
+    "candidates_clause_by_clause": 35.8
+   }
+  }
+ },
+ "fused_search_ms": {
+  "queries": 5081,
+  "median": 7.5,
+  "p95": 11.51,
+  "note": "without the embedding call"
+ },
+ "clinical_review": "NONE"
+}

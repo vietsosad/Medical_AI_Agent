@@ -39,8 +39,9 @@ from . import (
 
 #: Bump with any intended change to the deterministic decision rules. The
 #: source hash next to it still changes when an edit forgets the bump.
-# Staff may enter the resource count of a finished case; the same criteria decide again with it.
-DECISION_POLICY_VERSION = "2026-12-24.staff-count"
+# Staff may enter the resource count of a finished case (staff-count); a case is
+# decided on every criterion its facts speak to, not on those a search found (every-criterion).
+DECISION_POLICY_VERSION = "2026-12-24.every-criterion"
 #: The embedding model the corpus index was built with and queries use.
 EMBEDDING_MODEL = "text-embedding-3-small"
 DEFAULT_UNDERSTANDING_MODEL = "gpt-4.1-mini"

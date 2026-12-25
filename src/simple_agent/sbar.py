@@ -56,7 +56,7 @@ from .decision import (
     RESOURCE_COUNT_FACT_ID,
     STAFF_ENTRY,
     awaiting_clinician_count,
-    criteria_in_play,
+    criteria_about,
     decision_facts,
     fact_origins,
     is_clinician_only,
@@ -348,11 +348,8 @@ def _handoff(
         kind = INTAKE
     else:
         kind = UNVERIFIED_PROPOSAL
-    awaiting = (
-        awaiting_clinician_count(criteria_in_play(corpus, session), decision_facts(session, corpus))
-        if kind != PROPOSAL
-        else []
-    )
+    facts = decision_facts(session, corpus)
+    awaiting = awaiting_clinician_count(criteria_about(corpus, facts), facts) if kind != PROPOSAL else []
     pending = _pending_verification(corpus, session, citations, awaiting)
     return {
         "sbar_version": SBAR_VERSION,

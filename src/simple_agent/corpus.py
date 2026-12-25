@@ -53,8 +53,8 @@ CORPUS_FILES = (
 # against the full corpus confirms 0 unmet requirements) was never even
 # retrieved into session.seen_atom_ids, because none of these atoms'
 # wording resembles "đau tay" closely enough to clear
-# MIN_ATOM_RELEVANCE_SCORE. See Corpus.generic_fallback_atom_ids below for
-# the fix: these atoms are exempted from the retrieval gate entirely.
+# MIN_ATOM_RELEVANCE_SCORE. These atoms were first exempted from the retrieval
+# gate; since ADR-0005 no decision depends on retrieval.
 GENERIC_FALLBACK_FACT_TARGET_IDS = frozenset({
     "fact_target:pain_present",
     "fact_target:pain_severity",
@@ -79,7 +79,7 @@ MIN_LABEL_SHARE = 0.5
 # depend on its wording resembling the complaint. Real incident (2026-09-16):
 # a respiratory-failure case (SpO2 78, RR 42) satisfied three ESI 1 atoms but
 # returned ESI 2, because semantic ranking left all three outside the top
-# ATOM_RETRIEVAL_LIMIT. See Corpus.vital_sign_decisive_atom_ids below.
+# ATOM_RETRIEVAL_LIMIT (ADR-0005).
 VITAL_SIGN_FACT_TARGET_IDS = frozenset({
     "fact_target:heart_rate",
     "fact_target:respiratory_rate",
@@ -90,11 +90,10 @@ VITAL_SIGN_FACT_TARGET_IDS = frozenset({
 })
 
 # The patient's own answer to the self-safety question decides ESI 2 by
-# itself, like a danger-zone vital sign, so those atoms are evaluated whatever
-# the retrieval query says. Real failure (06/11/2026, generated_mock_v2 r19):
-# indirect suicidal wording was first read as a sleep problem, so a query about
-# sleep would never have surfaced the self-harm atoms even once the answer was
-# recorded. See Corpus.self_safety_decisive_atom_ids below.
+# itself, like a danger-zone vital sign, whatever the retrieval query says. Real
+# failure (06/11/2026, generated_mock_v2 r19): indirect suicidal wording was
+# first read as a sleep problem, so a query about sleep would never have
+# surfaced the self-harm atoms even once the answer was recorded (ADR-0005).
 SELF_SAFETY_FACT_TARGET_IDS = frozenset({
     "fact_target:self_safety_status",
     "fact_target:perceptual_disturbance_type",
@@ -314,13 +313,23 @@ class Corpus:
             else:
                 self.gate_fact_ids.add(gated_by["fact_target_id"])
 
+        # Where in protocol_atoms the criteria naming each fact stand. A case is
+        # decided on all of them (decision.py's criteria_about).
+        self.atoms_about: dict[str, set[int]] = defaultdict(set)
+        for position, atom in enumerate(self.protocol_atoms):
+            for item in atom.get("requirements", []):
+                for requirement in item if isinstance(item, list) else [item]:
+                    self.atoms_about[requirement["fact_target_id"]].add(position)
+
+        # The three sets below only help to order the questions, whatever the
+        # searches found (decision.py's criteria_in_play). They were made so
+        # that a proven criterion the search had missed was still evaluated;
+        # since every criterion is, no decision depends on them.
+        #
         # See GENERIC_FALLBACK_FACT_TARGET_IDS's own comment: atoms whose
         # *entire* requirement set (every branch, every AND-condition) is
         # drawn only from those body-region-agnostic fields are the corpus's
-        # generic ESI 3/4/5 "else" rules -- decision.py's rank_question_targets/
-        # evaluate_atoms should always get to consider them, independent of
-        # whether this turn's retrieval query happens to resemble whichever
-        # topic they were originally authored under.
+        # generic ESI 3/4/5 "else" rules.
         self.generic_fallback_atom_ids: frozenset[str] = frozenset(
             atom["atom_id"]
             for atom in self.protocol_atoms
@@ -331,9 +340,7 @@ class Corpus:
             })
             and fact_ids <= GENERIC_FALLBACK_FACT_TARGET_IDS
         )
-        # Same retrieval-independence for ESI 1/2 danger-zone vital-sign
-        # atoms (see VITAL_SIGN_FACT_TARGET_IDS): always evaluated, never
-        # allowed to drive what gets asked.
+        # ESI 1/2 danger-zone vital-sign atoms (see VITAL_SIGN_FACT_TARGET_IDS).
         self.vital_sign_decisive_atom_ids: frozenset[str] = frozenset(
             atom["atom_id"]
             for atom in self.protocol_atoms
@@ -346,9 +353,7 @@ class Corpus:
             })
             and fact_ids <= VITAL_SIGN_FACT_TARGET_IDS
         )
-        # Same for the self-harm atoms (see SELF_SAFETY_FACT_TARGET_IDS): they
-        # match only on an explicit self-safety answer, so evaluating them
-        # every turn cannot raise anyone's level on its own.
+        # Self-harm atoms (see SELF_SAFETY_FACT_TARGET_IDS).
         self.self_safety_decisive_atom_ids: frozenset[str] = frozenset(
             atom["atom_id"]
             for atom in self.protocol_atoms

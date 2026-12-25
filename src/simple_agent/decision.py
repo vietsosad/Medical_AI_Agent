@@ -21,6 +21,9 @@ independently to cross-check the labels:
   ``resource_count`` condition is required even where the corpus marks it
   optional.
 
+A case is decided on every criterion its facts speak to (``evaluate_case``).
+What the searches found decides only which question comes next (ADR-0005).
+
 What a condition may be proven with (plan P0-04) is ``decision_facts``: what
 the patient reported, the resource count staff entered for the case, and the
 model's resource estimate only where the deployment's estimate policy accepted
@@ -63,11 +66,10 @@ MIN_ATOM_RELEVANCE_SCORE = 0.25
 # 0.32 sits above the observed noise crossing with real margin while staying
 # well below genuine matches. Deliberately does NOT change
 # MIN_ATOM_RELEVANCE_SCORE itself: that threshold still governs what gets
-# retrieved into `session.seen_atom_ids` and evaluated for ESI matching
-# (evaluate_atoms) -- full recall there is exactly what lets a later, better
-# answer still land a real match. This constant only holds back which
-# follow-up question gets volunteered when the only evidence for asking it is
-# a borderline-scoring atom.
+# retrieved into `session.seen_atom_ids`, whose criteria order the questions.
+# This constant only holds back which follow-up question gets volunteered when
+# the only evidence for asking it is a borderline-scoring atom. Neither has a
+# say in the ESI level (see evaluate_case).
 MIN_ATOM_RELEVANCE_SCORE_FOR_PROACTIVE_ASK = 0.32
 
 # A hard, deterministic stop on how many distinct fact_targets one session
@@ -239,11 +241,11 @@ def fact_origins(session: Session) -> dict[str, str]:
 
 
 def criteria_in_play(corpus: Corpus, session: Session) -> list[dict[str, Any]]:
-    """The criteria a case is evaluated against: those found for it, then those always in play.
+    """The criteria the next question is chosen from: those found for the case, then the general ones.
 
-    The second group (corpus.py's fallback, vital-sign and self-safety sets)
-    is there for *evaluation* only, whatever this case's searches ranked
-    first. An id the loaded release no longer has is skipped.
+    Never the list a case is decided on (``criteria_about``). The second group
+    is corpus.py's fallback, vital-sign and self-safety sets. An id the loaded
+    release no longer has is skipped.
     """
     atom_ids = dict.fromkeys(
         [
@@ -258,11 +260,24 @@ def criteria_in_play(corpus: Corpus, session: Session) -> list[dict[str, Any]]:
     return [corpus.atom_by_id[atom_id] for atom_id in atom_ids if atom_id in corpus.atom_by_id]
 
 
-def awaiting_clinician_count(atoms: list[dict[str, Any]], facts: dict[str, Any]) -> list[str]:
-    """ESI 3-5 resource criteria the patient's report proves but for the count.
+def criteria_about(corpus: Corpus, facts: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Every criterion one of ``facts`` is a condition of: what a case is decided on (ADR-0005).
 
-    A branch qualifies when it is not contradicted, the resource count is its
-    only unmet condition and at least one other condition is proven: an
+    A criterion with no known condition cannot be proven, so this gives the
+    same answer as reading the whole corpus. What the searches found has no
+    say here: a proven criterion counts however it was worded.
+    """
+    positions = set().union(*(corpus.atoms_about.get(fact_id, ()) for fact_id in facts))
+    return [corpus.protocol_atoms[position] for position in sorted(positions)]
+
+
+def awaiting_clinician_count(atoms: list[dict[str, Any]], facts: dict[str, Any]) -> list[str]:
+    """Criteria the patient's report proves but for the resource count.
+
+    The ESI 3-5 resource criteria, and the danger-zone vital signs that make a
+    case ESI 2 once two kinds of resource are expected (fever and 22 breaths a
+    minute). A branch qualifies when it is not contradicted, the resource count
+    is its only unmet condition and at least one other condition is proven: an
     authoritative count, which only staff may give, would complete it. A
     count-only criterion (``atom:esi_4_one_resource``) carries no evidence from
     the case and never qualifies. These are the cases the strict estimate
@@ -271,16 +286,14 @@ def awaiting_clinician_count(atoms: list[dict[str, Any]], facts: dict[str, Any])
     """
     if RESOURCE_COUNT_FACT_ID in facts:
         return []
-    waiting: list[str] = []
-    for atom in atoms:
-        if not resource_count_is_required(atom):
-            continue
+    return [
+        atom["atom_id"]
+        for atom in atoms
         if any(
             not contradicted and unmet == [RESOURCE_COUNT_FACT_ID] and proven
             for contradicted, unmet, proven in _evaluate_branches(atom, facts)
-        ):
-            waiting.append(atom["atom_id"])
-    return waiting
+        )
+    ]
 
 
 def decision_facts(session: Session, corpus: Corpus) -> dict[str, Any]:
@@ -446,6 +459,12 @@ def evaluate_atoms(
     return supported, missing, exclude_supported
 
 
+def evaluate_case(corpus: Corpus, session: Session) -> tuple[list[dict[str, Any]], set[str], list[dict[str, Any]]]:
+    """``evaluate_atoms`` on every criterion the case's facts speak to."""
+    facts = decision_facts(session, corpus)
+    return evaluate_atoms(criteria_about(corpus, facts), facts)
+
+
 def criteria_by_level(supported: list[dict[str, Any]]) -> dict[int, list[str]]:
     """The proven criteria's ids under the level each assigns; the proposal is the smallest key."""
     by_level: dict[int, list[str]] = {}
@@ -465,12 +484,12 @@ def awaits_staff_count(corpus: Corpus, session: Session) -> bool:
     """Whether a resource count from staff is what this case is missing.
 
     True when the patient's report proves no level by itself and at least one
-    ESI 3-5 criterion is proven but for the count. It stays true after a count
+    criterion is proven but for the count. It stays true after a count
     was entered, so staff can correct it, and where the simulation policy let
     the model's estimate stand in for one.
     """
     facts = reported_facts(session, corpus)
-    criteria = criteria_in_play(corpus, session)
+    criteria = criteria_about(corpus, facts)
     supported, _missing, _excluded = evaluate_atoms(criteria, facts)
     return not supported and bool(awaiting_clinician_count(criteria, facts))
 
@@ -483,7 +502,7 @@ def decide_with_staff_count(corpus: Corpus, session: Session, count: int) -> int
     that ending does, so the proof and the handoff can cite what decided it.
     """
     session.staff_resource_count = count
-    supported, _missing, _excluded = evaluate_atoms(criteria_in_play(corpus, session), decision_facts(session, corpus))
+    supported, _missing, _excluded = evaluate_case(corpus, session)
     remember_deciding(session, supported)
     return min(criteria_by_level(supported), default=None)
 
