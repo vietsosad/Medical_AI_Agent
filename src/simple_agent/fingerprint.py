@@ -24,6 +24,7 @@ from types import ModuleType
 from typing import Any
 
 from . import (
+    corpus,
     danger_reader,
     decision,
     emergency_screen,
@@ -33,6 +34,7 @@ from . import (
     prompts,
     proof,
     skills,
+    tools,
 )
 
 #: Bump with any intended change to the deterministic decision rules. The
@@ -54,6 +56,7 @@ FINGERPRINT_KEYS = (
     "environment_sha256",
 )
 _POLICY_MODULES: tuple[ModuleType, ...] = (
+    corpus,
     danger_reader,
     decision,
     emergency_screen,
@@ -61,6 +64,7 @@ _POLICY_MODULES: tuple[ModuleType, ...] = (
     output_guard,
     proof,
     profile_context,
+    tools,
 )
 _ENVIRONMENT_PACKAGES = ("deepagents", "langgraph", "langchain-openai", "openai", "numpy", "fastapi", "sqlmodel")
 

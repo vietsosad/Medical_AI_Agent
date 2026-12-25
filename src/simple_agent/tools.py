@@ -31,7 +31,7 @@ from typing import Any
 
 import numpy as np
 
-from .corpus import Corpus, cosine_scores, tokenize, validate_fact
+from .corpus import Corpus, cosine_scores, reciprocal_rank_fusion, tokenize, validate_fact
 from .decision import atom_status, decision_facts, gate_satisfied, retrieve_atoms, retrieve_fact_targets_scored
 from .session import Session
 
@@ -44,18 +44,20 @@ logger = logging.getLogger(__name__)
 # trời đẹp quá" scores ~0.40 against its best-matching concept -- 0.20 let
 # essentially everything through.
 MIN_RELEVANT_SCORE = 0.40
-# How many candidates survive rerank and get returned to the model.
+# How many candidates besides the exact aliases are returned to the model.
 EMBEDDING_CANDIDATES = 5
-# How many raw-cosine hits are pulled before reranking -- wider than the
-# final candidate count so a correct concept whose alias wording doesn't
-# closely match the query's phrasing (pure semantic score) still has a
-# chance to be pulled back up by the lexical-overlap bonus below.
+# How many hits of the meaning ranking and of the keyword ranking take part in
+# the fusion -- wider than the final count, so that a concept both rankings
+# place in the middle can still rise above one that only a single ranking likes.
 EMBEDDING_POOL_SIZE = 30
-# Rerank score = semantic cosine + this weight * token-overlap ratio against
-# a concept's aliases/canonical_name. A cheap, deterministic hybrid signal:
-# semantic alone missed concept:chest_pain entirely (ranked #15) for "tôi
-# thấy nhói ở bên trái ngực" even though "nhói ngực"/"ngực" literally appear
-# in its aliases, just not as a contiguous substring lexical_concepts can catch.
+# A concept found by its words alone must still be this near in meaning. Lower
+# than MIN_RELEVANT_SCORE because the shared words are evidence of their own;
+# without it, "trời đẹp quá" pulls in whatever label happens to share a word.
+MIN_KEYWORD_SCORE = 0.35
+# Closeness for the ambiguity flag = semantic cosine + this weight * the share
+# of the query's words the concept's labels use. The order of the candidates
+# comes from rank fusion instead (see _rank_concepts); ranks cannot say how
+# near two candidates are to each other.
 LEXICAL_OVERLAP_WEIGHT = 0.20
 # Ambiguity is judged against the #1 candidate only (not chained adjacent
 # pairs, which let a middling match drag in everything near it transitively),
@@ -368,68 +370,58 @@ class AgentToolbox:
         """Core of search_clinical_concepts, minus the seen_concept_ids side
         effect and the final [:12] cap -- shared with prime_proactive_candidates
         so both use identical ranking/ambiguity logic instead of two
-        implementations drifting apart."""
-        lexical_ids = self.corpus.lexical_concepts(query)
+        implementations drifting apart.
+
+        Hybrid search: three rankings of the concepts -- by meaning (cosine),
+        by the words a label shares with the query, and by labels said word for
+        word -- fused by reciprocal rank. Every exact alias is kept, plus the
+        best EMBEDDING_CANDIDATES of the rest."""
+        exact = self.corpus.lexical_concepts(query)
         scores = cosine_scores(self.embed(query), self.corpus.concept_embeddings)
-        pool_order = np.argsort(scores)[::-1][:EMBEDDING_POOL_SIZE]
+        cosine = {
+            meta["concept_id"]: float(score) for meta, score in zip(self.corpus.concept_metadata, scores, strict=True)
+        }
+        by_meaning = [cid for cid in sorted(cosine, key=lambda cid: -cosine[cid]) if cosine[cid] >= MIN_RELEVANT_SCORE]
+        by_words = [cid for cid in self.corpus.keyword_concepts(query) if cosine.get(cid, 0.0) >= MIN_KEYWORD_SCORE]
+        fused = reciprocal_rank_fusion([by_meaning[:EMBEDDING_POOL_SIZE], by_words[:EMBEDDING_POOL_SIZE], exact])
+        others = [cid for cid in fused if cid not in exact][:EMBEDDING_CANDIDATES]
 
+        # Normalised by the QUERY's token count (recall), not the concept's: a
+        # concept with many aliases has a large token vocabulary, and
+        # normalising by that would dilute the bonus for exactly the
+        # richly-described concepts we want it to reward.
         query_tokens = tokenize(query)
-        reranked: list[tuple[str, float, float]] = []  # (concept_id, semantic_score, combined_score)
-        for i in pool_order:
-            semantic_score = float(scores[i])
-            if semantic_score < MIN_RELEVANT_SCORE:
-                continue
-            concept_id = self.corpus.concept_metadata[i]["concept_id"]
-            concept_tokens = self.corpus.concept_tokens.get(concept_id) or set()
-            # Normalised by the QUERY's token count (recall), not the
-            # concept's: a concept with many aliases has a large token
-            # vocabulary, and normalising by that would dilute the bonus for
-            # exactly the richly-described concepts we want it to reward.
-            overlap_ratio = len(query_tokens & concept_tokens) / len(query_tokens) if query_tokens else 0.0
-            combined_score = semantic_score + LEXICAL_OVERLAP_WEIGHT * overlap_ratio
-            reranked.append((concept_id, semantic_score, combined_score))
-        reranked.sort(key=lambda item: item[2], reverse=True)
-        embedding_hits = [(cid, semantic_score) for cid, semantic_score, _ in reranked[:EMBEDDING_CANDIDATES]]
-        combined_by_id = {cid: combined for cid, _, combined in reranked[:EMBEDDING_CANDIDATES]}
+        closeness = {
+            cid: cosine[cid]
+            + LEXICAL_OVERLAP_WEIGHT
+            * len(query_tokens & self.corpus.concept_tokens.get(cid, set()))
+            / max(len(query_tokens), 1)
+            for cid in others
+        }
+        # Ambiguity: measured against the closest candidate only (not chained
+        # adjacent pairs, which let a middling match transitively drag in
+        # everything near it), as a *relative* fraction of its closeness. A
+        # curated corpus.distinguishes_from pair overrides this and is always
+        # ambiguous, since that's an explicit authoring signal that two concepts
+        # are commonly confused.
+        ambiguous: set[str] = set()
+        if others:
+            closest = max(others, key=lambda cid: closeness[cid])
+            for cid in others:
+                if cid != closest and closeness[closest] - closeness[cid] <= AMBIGUITY_RELATIVE_MARGIN * closeness[closest]:
+                    ambiguous |= {closest, cid}
+                if any(other in self.corpus.distinguishes_from.get(cid, ()) for other in others if other != cid):
+                    ambiguous.add(cid)
 
-        candidates: dict[str, dict[str, Any]] = {}
-        for concept_id in lexical_ids:
-            candidates[concept_id] = {
-                "concept_id": concept_id,
-                "canonical_name": self.corpus.concept_by_id[concept_id]["canonical_name"],
-                "confidence": "EXACT_ALIAS",
-            }
-
-        semantic_order = [cid for cid, _ in embedding_hits if cid not in candidates]
-        score_by_id = dict(embedding_hits)
-
-        # Ambiguity: measured against the #1 combined-ranked candidate only
-        # (not chained adjacent pairs, which let a middling match transitively
-        # drag in everything near it), as a *relative* fraction of the top
-        # score. A curated corpus.distinguishes_from pair overrides this and
-        # is always ambiguous regardless of score, since that's an explicit
-        # authoring signal that two concepts are commonly confused.
-        ambiguous_ids: set[str] = set()
-        if semantic_order:
-            top_id = semantic_order[0]
-            top_score = combined_by_id[top_id]
-            for concept_id in semantic_order[1:]:
-                if top_score and (top_score - combined_by_id[concept_id]) / top_score <= AMBIGUITY_RELATIVE_MARGIN:
-                    ambiguous_ids.add(top_id)
-                    ambiguous_ids.add(concept_id)
-            for a in semantic_order:
-                if any(b in self.corpus.distinguishes_from.get(a, ()) for b in semantic_order if b != a):
-                    ambiguous_ids.add(a)
-
-        for concept_id in semantic_order:
-            candidates[concept_id] = {
-                "concept_id": concept_id,
-                "canonical_name": self.corpus.concept_by_id[concept_id]["canonical_name"],
-                "confidence": "AMBIGUOUS" if concept_id in ambiguous_ids else "CONFIDENT",
-                "score": round(score_by_id[concept_id], 3),
-            }
-
-        return [candidates[cid] for cid in lexical_ids] + [candidates[cid] for cid in semantic_order]
+        ranked: list[dict[str, Any]] = []
+        for cid in fused:
+            candidate = {"concept_id": cid, "canonical_name": self.corpus.concept_by_id[cid]["canonical_name"]}
+            if cid in exact:
+                ranked.append(candidate | {"confidence": "EXACT_ALIAS"})
+            elif cid in closeness:
+                confidence = "AMBIGUOUS" if cid in ambiguous else "CONFIDENT"
+                ranked.append(candidate | {"confidence": confidence, "score": round(cosine[cid], 3)})
+        return ranked
 
     def search_clinical_concepts(self, query: str) -> dict[str, Any]:
         ordered = self._rank_concepts(query)

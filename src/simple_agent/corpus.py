@@ -9,9 +9,11 @@ about; it cannot invent a clinical concept, fact target, or protocol atom.
 from __future__ import annotations
 
 import json
+import math
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +65,12 @@ GENERIC_FALLBACK_FACT_TARGET_IDS = frozenset({
     "fact_target:associated_systemic_symptoms",
     "fact_target:high_risk_situation",
 })
+
+
+# A label counts as said once words worth half of it are in the message: "nhói
+# ngực" for "nhói bên trái", but nothing for a lone "đau". Chosen on the train
+# split of eval/generated_mock_v2 (eval/retrieval_concepts.py).
+MIN_LABEL_SHARE = 0.5
 
 
 # Measured vital signs, plus cyanosis (the one observable sign the ESI 1
@@ -124,15 +132,33 @@ _STOPWORDS = {
 }
 
 
-def tokenize(value: str) -> set[str]:
-    """Fold + split into content words, dropping short/stopword tokens.
+def words(value: str) -> list[str]:
+    """Folded words in order. Punctuation ends a word: "đau ngực, khó thở" says "đau ngực"."""
+    return re.findall(r"\w+", fold(value))
 
-    Used for lexical-overlap reranking: a deterministic, cheap signal that a
-    query and a candidate concept share real words, independent of whether
-    the exact alias phrase appears as a contiguous substring.
+
+def tokenize(value: str) -> set[str]:
+    """The content words of a text, without short words and stopwords.
+
+    A deterministic, cheap signal that a query and a candidate concept share
+    real words, independent of whether the exact alias phrase appears as a
+    contiguous substring.
     """
-    words = fold(value).split(" ")
-    return {w for w in words if len(w) >= 2 and w not in _STOPWORDS}
+    return {w for w in words(value) if len(w) >= 2 and w not in _STOPWORDS}
+
+
+def reciprocal_rank_fusion(rankings: Iterable[list[str]], k: int = 60) -> list[str]:
+    """One order from several rankings of ids: each adds ``1 / (k + rank)`` to the ids it holds.
+
+    Only ranks are used, because a cosine and a count of shared words are not on
+    one scale. An id that several rankings hold rises above one that leads a
+    single ranking. 60 is the value of the original paper.
+    """
+    score: dict[str, float] = defaultdict(float)
+    for ranking in rankings:
+        for rank, item in enumerate(ranking, 1):
+            score[item] += 1 / (k + rank)
+    return sorted(score, key=lambda item: (-score[item], item))
 
 
 def cosine_scores(query: np.ndarray, matrix: np.ndarray) -> np.ndarray:
@@ -359,6 +385,18 @@ class Corpus:
             )
             for concept in self.concepts
         }
+        # For keyword_concepts: every label as a set of words, and the labels each word is in.
+        used_by = Counter(word for tokens in self.concept_tokens.values() for word in tokens)
+        self._word_weight = {
+            word: math.log(1 + (len(self.concepts) - count + 0.5) / (count + 0.5)) for word, count in used_by.items()
+        }
+        self._keyword_labels: list[tuple[str, float]] = []  # (concept_id, weight of all its words)
+        self._labels_by_word: dict[str, list[int]] = defaultdict(list)
+        for concept in self.concepts:
+            for label in {frozenset(tokenize(name)) for name in [concept["canonical_name"], *concept.get("aliases", [])]}:
+                for word in label:
+                    self._labels_by_word[word].append(len(self._keyword_labels))
+                self._keyword_labels.append((concept["concept_id"], sum(self._word_weight[word] for word in label)))
         self.concept_embeddings, self.concept_metadata = self._validate_index(
             "concept", concept_embeddings, concept_metadata
         )
@@ -381,7 +419,7 @@ class Corpus:
         aliases: list[tuple[str, str]] = []
         for concept in self.concepts:
             for label in [concept["canonical_name"], *concept.get("aliases", [])]:
-                folded = fold(label)
+                folded = " ".join(words(label))
                 if folded:
                     aliases.append((folded, concept["concept_id"]))
         return sorted(set(aliases), key=lambda item: len(item[0]), reverse=True)
@@ -412,9 +450,29 @@ class Corpus:
         return matrix.astype(np.float32), metadata
 
     def lexical_concepts(self, message: str) -> list[str]:
-        folded = f" {fold(message)} "
+        """Concepts a label of which stands in the message word for word, longest label first."""
+        folded = f" {' '.join(words(message))} "
         found: list[str] = []
         for alias, concept_id in self.aliases:
             if f" {alias} " in folded and concept_id not in found:
                 found.append(concept_id)
         return found
+
+    def keyword_concepts(self, message: str) -> list[str]:
+        """Concepts with a label at least half said in the message, its words in any order, best first.
+
+        "nhói ở bên trái ngực" says both words of "nhói ngực" without containing
+        it. A word counts for more the fewer concepts use it, so "đau" alone
+        says little about any of them.
+        """
+        said: dict[int, float] = defaultdict(float)
+        for word in tokenize(message):
+            for label in self._labels_by_word.get(word, ()):
+                said[label] += self._word_weight[word]
+        best: dict[str, float] = {}
+        for label, weight in said.items():
+            concept_id, whole = self._keyword_labels[label]
+            share = weight / whole
+            if share >= MIN_LABEL_SHARE:
+                best[concept_id] = max(best.get(concept_id, 0.0), weight * share)
+        return sorted(best, key=lambda concept_id: (-best[concept_id], concept_id))
