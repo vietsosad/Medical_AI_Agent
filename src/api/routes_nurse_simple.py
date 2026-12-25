@@ -46,9 +46,15 @@ from src.models.db_models import (
     SimpleAgentSessionRecord,
     User,
     get_utc_now,
+    utc_iso,
 )
 from src.services.simple_alert_lifecycle import acknowledged_at, case_alert, is_overdue, unseen_alert_clauses
-from src.services.simple_decision_record import latest_decision_record, render_handoff
+from src.services.simple_decision_record import (
+    conclude_with_staff_count,
+    latest_decision_record,
+    render_handoff,
+    stage_decision_record,
+)
 from src.services.simple_nurse_dashboard import (
     DEFAULT_WINDOW_DAYS,
     REVIEWABLE_CLAUSE,
@@ -65,10 +71,13 @@ from src.simple_agent.case_events import (
     CASE_RELEASED,
     CASE_RESTORED,
     DECISION_RECORDED,
+    RESOURCE_COUNT_RECORDED,
     announce_case_events,
     event_to_dict,
     record_case_event,
 )
+from src.simple_agent.corpus import Corpus
+from src.simple_agent.decision import awaits_staff_count
 from src.simple_agent.follow_ups import FOLLOW_UP_WINDOW_DAYS, follow_up_closes_at, follow_up_to_dict
 from src.simple_agent.persistence import deserialize_session
 from src.simple_agent.profile_context import clinical_labels
@@ -79,6 +88,7 @@ from src.simple_agent.realtime import (
     simple_case_topic,
     simple_patient_topic,
 )
+from src.simple_agent.session import Session
 
 router = APIRouter(prefix="/nurse-simple", tags=["Nurse Simple-Agent Review"])
 
@@ -90,6 +100,8 @@ _WAITING_STATUS = "WAITING_REVIEW"
 _ASSIGNED_STATUS = "ASSIGNED"
 _MIN_PARK_REASON_LENGTH = 10
 _MIN_ADJUST_NOTE_LENGTH = 10
+# The corpus's own bound on fact_target:resource_count.
+_RESOURCE_COUNT_MAX = 10
 _REASON_CODES = frozenset(
     {"MATCHES_PROTOCOL", "ADDITIONAL_CLINICAL_JUDGMENT", "INSUFFICIENT_PATIENT_DATA", "OTHER"}
 )
@@ -129,6 +141,13 @@ class SimpleAlertAcknowledgeRequest(BaseModel):
     """
 
     alert_id: str | None = Field(default=None, max_length=64)
+
+
+class SimpleResourceCountRequest(BaseModel):
+    """How many kinds of resource the nurse expects the case to need (ESI decision point D)."""
+
+    version: int
+    resource_count: int = Field(ge=0, le=_RESOURCE_COUNT_MAX)
 
 
 class SimpleDecisionRequest(BaseModel):
@@ -180,6 +199,7 @@ def _record_to_session_dict(record: SimpleAgentSessionRecord) -> dict[str, Any]:
         "resource_count_estimated": record.resource_count_estimated,
         "resource_count_hypothesis": record.resource_count_hypothesis,
         "resource_count_hypothesis_used": bool(record.resource_count_hypothesis_used),
+        "staff_resource_count": record.staff_resource_count,
         "history": record.history,
         "tool_log_tail": record.tool_log_tail,
     }
@@ -261,6 +281,30 @@ def _is_reviewable(chat: SimpleAgentChatSession) -> bool:
 # SQL twin of `_is_reviewable`. Defined once in the dashboard service so the
 # queue and the dashboard can never count two different sets of cases.
 _REVIEWABLE_CLAUSE = REVIEWABLE_CLAUSE
+
+
+async def _load_record(session: AsyncSession, session_id: str) -> SimpleAgentSessionRecord | None:
+    return (
+        await session.execute(
+            select(SimpleAgentSessionRecord).where(SimpleAgentSessionRecord.session_id == session_id)
+        )
+    ).scalars().first()
+
+
+def _takes_resource_count(
+    chat: SimpleAgentChatSession, review: SimpleAgentNurseReview, engine: Session, corpus: Corpus
+) -> bool:
+    """Whether a resource count from the nurse would let the criteria decide this case.
+
+    Never on a flagged case: a danger sign is assessed by a person at once,
+    not sorted by how many resources it may need (ESI asks A and B before D).
+    """
+    return (
+        chat.status == "COMPLETED"
+        and not chat.attention_required
+        and review.review_status != _TERMINAL_REVIEW_STATUS
+        and awaits_staff_count(corpus, engine)
+    )
 
 
 async def _load_review(session: AsyncSession, session_id: str) -> SimpleAgentNurseReview | None:
@@ -383,7 +427,7 @@ def _alert_fields(chat: SimpleAgentChatSession, review: SimpleAgentNurseReview) 
     acknowledged = acknowledged_at(chat, review)
     return {
         "alert_id": chat.attention_alert_id,
-        "alert_acknowledged_at": acknowledged.isoformat() if acknowledged else None,
+        "alert_acknowledged_at": utc_iso(acknowledged),
         "alert_acknowledged_by": review.alert_acknowledged_by if acknowledged else None,
         "alert_overdue": _alert_overdue(chat, review),
     }
@@ -409,10 +453,10 @@ def _queue_item(
         "session_status": chat.status,
         "attention_required": bool(chat.attention_required),
         "attention_reason": chat.attention_reason,
-        "attention_raised_at": chat.attention_raised_at.isoformat() if chat.attention_raised_at else None,
+        "attention_raised_at": utc_iso(chat.attention_raised_at),
         **_alert_fields(chat, review),
         "turn_count": chat.turn_count,
-        "waiting_since": waiting_since.isoformat(),
+        "waiting_since": utc_iso(waiting_since),
         "review_status": review.review_status,
         "assigned_nurse_id": review.assigned_nurse_id,
         "case_version": review.version,
@@ -423,9 +467,9 @@ def _queue_item(
         "final_esi": review.final_esi,
         "decision_type": review.decision_type,
         "decision_note": review.decision_note,
-        "decided_at": decided_at.isoformat() if decided_at else None,
+        "decided_at": utc_iso(decided_at),
         # PARKED-tab display.
-        "parked_at": review.parked_at.isoformat() if review.parked_at else None,
+        "parked_at": utc_iso(review.parked_at),
         "parked_by_nurse_id": review.parked_by_nurse_id,
         "parked_reason": review.parked_reason,
         "corpus_release_id": chat.corpus_release_id,
@@ -635,8 +679,7 @@ async def get_simple_nurse_dashboard(
 
 def _follow_up_closes_iso(review: SimpleAgentNurseReview) -> str | None:
     """End of the patient's check-in window, counted from the nurse's decision."""
-    closes_at = follow_up_closes_at(review.decided_at or review.handed_off_at)
-    return f"{closes_at.isoformat()}Z" if closes_at else None
+    return utc_iso(follow_up_closes_at(review.decided_at or review.handed_off_at))
 
 
 @router.get("/cases/{session_id}", status_code=status.HTTP_200_OK)
@@ -646,11 +689,7 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
     chat = await _get_chat_session_or_404(session, session_id)
     review = _review_or_default(await _load_review(session, session_id), session_id)
 
-    record = (
-        await session.execute(
-            select(SimpleAgentSessionRecord).where(SimpleAgentSessionRecord.session_id == session_id)
-        )
-    ).scalars().first()
+    record = await _load_record(session, session_id)
     messages = (
         await session.execute(
             select(SimpleAgentChatMessage)
@@ -675,14 +714,21 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
     # Read from the case's decision record, never rebuilt from the loaded
     # corpus once the case concluded (plan P0-07).
     sbar: dict[str, Any] | None = None
+    resource_count: dict[str, Any] = {"needed": False, "value": None}
     if record is not None:
+        engine = deserialize_session(_record_to_session_dict(record))
+        corpus = get_simple_agent_runtime().corpus
         sbar = render_handoff(
             chat=chat,
             record=await latest_decision_record(session, session_id),
-            engine_session=deserialize_session(_record_to_session_dict(record)),
-            corpus=get_simple_agent_runtime().corpus,
+            engine_session=engine,
+            corpus=corpus,
             alert=case_alert(chat, review),
         )
+        resource_count = {
+            "needed": _takes_resource_count(chat, review, engine, corpus),
+            "value": engine.staff_resource_count,
+        }
 
     return {
         "session_id": session_id,
@@ -696,7 +742,7 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
         "session_status": chat.status,
         "attention_required": bool(chat.attention_required),
         "attention_reason": chat.attention_reason,
-        "attention_raised_at": chat.attention_raised_at.isoformat() if chat.attention_raised_at else None,
+        "attention_raised_at": utc_iso(chat.attention_raised_at),
         **_alert_fields(chat, review),
         "review_status": review.review_status,
         "assigned_nurse_id": review.assigned_nurse_id,
@@ -707,6 +753,8 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
         "decision_note": review.decision_note,
         "corpus_release_id": chat.corpus_release_id,
         "corpus_checksum": chat.corpus_checksum,
+        # The count only staff may give, and whether this case waits on it.
+        "resource_count": resource_count,
         "sbar": sbar,
         "follow_ups": [follow_up_to_dict(row) for row in follow_ups],
         # The patient's check-in window, so the nurse sees the same 14 days.
@@ -717,7 +765,7 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
                 "turn_index": m.turn_index,
                 "sender": m.sender,
                 "content": m.content,
-                "created_at": m.created_at.isoformat(),
+                "created_at": utc_iso(m.created_at),
             }
             for m in messages
         ],
@@ -805,6 +853,80 @@ async def claim_simple_case(
     await session.refresh(review)
     await announce_case_events([event], patient_id=chat.patient_id)
     return {"session_id": session_id, "review_status": review.review_status, "case_version": review.version}
+
+
+@router.post("/cases/{session_id}/resource-count", status_code=status.HTTP_200_OK)
+async def enter_simple_resource_count(
+    session_id: str,
+    payload: SimpleResourceCountRequest,
+    nurse: NurseUserDep,
+    session: SessionDep,
+) -> dict[str, Any]:
+    """The nurse gives the resource count, and the case's criteria decide again with it.
+
+    ESI 3-5 is settled by how many kinds of resource a case will need, a
+    judgment the patient cannot give and the AI may not. The level this
+    returns is a proposal like the AI's own: verified, recorded with its
+    grounds, and waiting for the nurse's decision, which is a separate step.
+    """
+    _require_enabled()
+    chat = await _get_chat_session_or_404(session, session_id)
+    review = await _get_or_create_review(session, session_id)
+    _assert_assignee(review, nurse)
+    _assert_version(review, payload.version)
+    record = await _load_record(session, session_id)
+    corpus = get_simple_agent_runtime().corpus
+    engine = deserialize_session(_record_to_session_dict(record)) if record is not None else None
+    if record is None or engine is None or not _takes_resource_count(chat, review, engine, corpus):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ca này không chờ số nguồn lực. Hãy chốt mức ESI trực tiếp.",
+        )
+
+    previous_esi, previous_count = _ai_proposed_esi(chat), engine.staff_resource_count
+    conclusion = conclude_with_staff_count(
+        engine_session=engine, corpus=corpus, session_id=session_id, resource_count=payload.resource_count
+    )
+    level = conclusion.proof.proposed_esi
+
+    # Everything below is one transaction: the version check, the count, the
+    # new proposal, its record and the event stand or fall together.
+    await _transition_review(session, review, payload.version, {})
+    record.staff_resource_count = engine.staff_resource_count
+    record.seen_atom_ids = engine.seen_atom_ids
+    record.updated_at = get_utc_now()
+    chat.matched_esi_levels = [level] if level is not None else []
+    chat.ai_proposed_esi = level
+    chat.final_action = "RETURN_MATCH" if level is not None else "RETURN_INCOMPLETE"
+    chat.corpus_release_id = conclusion.proof.release_id
+    chat.corpus_checksum = conclusion.proof.corpus_checksum
+    stored = await stage_decision_record(session, session_id, conclusion)
+    event = record_case_event(
+        session,
+        session_id=session_id,
+        event_type=RESOURCE_COUNT_RECORDED,
+        actor_type="NURSE",
+        actor_id=nurse.id,
+        payload={
+            "resource_count": payload.resource_count,
+            "previous_resource_count": previous_count,
+            "ai_proposed_esi": level,
+            "previous_esi": previous_esi,
+            "decision_record_version": stored.version,
+            "verification": conclusion.verification_status,
+            "corpus_release_id": conclusion.proof.release_id,
+        },
+    )
+    await session.commit()
+    await session.refresh(review)
+    await announce_case_events([event], patient_id=chat.patient_id)
+    return {
+        "session_id": session_id,
+        "review_status": review.review_status,
+        "case_version": review.version,
+        "ai_proposed_esi": level,
+        "resource_count": payload.resource_count,
+    }
 
 
 @router.post("/cases/{session_id}/decision", status_code=status.HTTP_200_OK)
@@ -942,7 +1064,7 @@ async def acknowledge_simple_alert(
     return {
         "session_id": session_id,
         "alert_id": chat.attention_alert_id,
-        "alert_acknowledged_at": acknowledged.isoformat() if acknowledged else None,
+        "alert_acknowledged_at": utc_iso(acknowledged),
         "alert_acknowledged_by": review.alert_acknowledged_by if acknowledged else None,
         "case_version": review.version,
     }
@@ -1086,8 +1208,8 @@ async def _case_care_team_thread(session: AsyncSession, session_id: str) -> dict
                 "id": row.id,
                 "sender": "patient" if row.sender == "PATIENT" else "staff",
                 "content": row.content,
-                "created_at": row.created_at.isoformat(),
-                "read_at": row.read_at.isoformat() if row.read_at else None,
+                "created_at": utc_iso(row.created_at),
+                "read_at": utc_iso(row.read_at),
             }
             for row in rows
         ],

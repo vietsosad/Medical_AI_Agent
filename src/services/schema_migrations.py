@@ -238,6 +238,11 @@ async def _m0007_profile_review(conn: AsyncConnection, dialect: str) -> None:
     await add_columns(conn, dialect, "simple_agent_sessions", (("profile_review", "JSON"),))
 
 
+async def _m0008_staff_resource_count(conn: AsyncConnection, dialect: str) -> None:
+    """Room for the resource count staff enter; an older case reads as "none entered"."""
+    await add_columns(conn, dialect, "simple_agent_sessions", (("staff_resource_count", "INTEGER"),))
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration("0001", "baseline additive columns (pre-versioning boot ALTERs)", _m0001_baseline_additive_columns),
     Migration("0002", "pilot reliability: idempotency, corpus provenance, alert ack", _m0002_pilot_reliability),
@@ -246,6 +251,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration("0005", "an id per emergency alert, named by its acknowledgement", _m0005_alert_ids),
     Migration("0006", "append-only record of each verified conclusion", _m0006_decision_records),
     Migration("0007", "session-scoped review of the selected EHR revision", _m0007_profile_review),
+    Migration("0008", "resource count entered by staff for a finished case", _m0008_staff_resource_count),
 )
 SCHEMA_HEAD: str = MIGRATIONS[-1].version
 

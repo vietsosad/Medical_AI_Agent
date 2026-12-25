@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.db_models import SimpleAgentCaseEvent
+from src.models.db_models import SimpleAgentCaseEvent, utc_iso
 from src.simple_agent.realtime import (
     EVENT_CASE_STATUS_CHANGED,
     SIMPLE_STAFF_QUEUE_TOPIC,
@@ -45,6 +45,12 @@ INSUFFICIENT_EVIDENCE_RECORDED = "INSUFFICIENT_EVIDENCE_RECORDED"
 
 Kept apart from ``AI_PROPOSAL_RECORDED`` so nothing counts it as a proposal --
 not the timeline, not the nurse's override rate. ``status_reasons`` says why."""
+RESOURCE_COUNT_RECORDED = "RESOURCE_COUNT_RECORDED"
+"""Staff entered the resource count of a finished case, and the same criteria decided again.
+
+The payload has the count, the level before and after, and the version of the
+decision record written with it. Staff-internal: the patient reads the
+nurse's decision, not the steps to it."""
 ALERT_ACKNOWLEDGED = "ALERT_ACKNOWLEDGED"
 CASE_CLAIMED = "CASE_CLAIMED"
 CASE_RELEASED = "CASE_RELEASED"
@@ -63,6 +69,7 @@ KNOWN_CASE_EVENTS = frozenset(
         MODEL_FALLBACK_SERVED,
         AI_PROPOSAL_RECORDED,
         INSUFFICIENT_EVIDENCE_RECORDED,
+        RESOURCE_COUNT_RECORDED,
         ALERT_ACKNOWLEDGED,
         CASE_CLAIMED,
         CASE_RELEASED,
@@ -119,7 +126,7 @@ def event_to_dict(event: SimpleAgentCaseEvent) -> dict[str, Any]:
         "actor_type": event.actor_type,
         "actor_id": event.actor_id,
         "payload": event.payload or {},
-        "created_at": event.created_at.isoformat(),
+        "created_at": utc_iso(event.created_at),
     }
 
 

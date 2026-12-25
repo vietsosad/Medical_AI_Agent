@@ -116,7 +116,7 @@ def test_budget_exhausted_forces_finish_turn() -> None:
     """A model that never calls finish_turn still ends the turn, bounded."""
     responses = [
         AIMessage(content="", tool_calls=[_tool_call("get_session_state", {}, f"c{i}")])
-        for i in range(dau.MAX_TOOL_CALLS + 3)
+        for i in range(dau.MAX_TOOL_CALLS + dau.CALLS_AFTER_REMINDER + 3)
     ]
     _install_fake_model("test-model-loop", responses)
     toolbox = _toolbox()
@@ -134,7 +134,11 @@ def test_unknown_tool_result_does_not_stop_the_model_from_finishing() -> None:
         AIMessage(content="", tool_calls=[_tool_call("get_session_state", {}, f"c{i}")])
         for i in range(dau.MAX_TOOL_CALLS + 1)
     ]
-    responses = [*over_budget, AIMessage(content="", tool_calls=[_tool_call("finish_turn", {"intent": "TRIAGE"}, "cf")])]
+    responses = [
+        *over_budget,
+        AIMessage(content="", tool_calls=[_tool_call("finish_turn", {"intent": "TRIAGE"}, "cf")]),
+        AIMessage(content="Đã ghi nhận."),
+    ]
     _install_fake_model("test-model-budget-then-finish", responses)
     toolbox = _toolbox()
 

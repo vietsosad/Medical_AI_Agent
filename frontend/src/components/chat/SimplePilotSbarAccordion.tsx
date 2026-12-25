@@ -29,6 +29,13 @@ import { formatCriterionValue } from "@/components/chat/pilot/pilot-transcript";
 
 // EQ/NEQ/GT/GTE/LT/LTE -> ký hiệu toán học dễ đọc, mirror cách hiển thị điều
 // kiện đã dùng ở protocol_atoms.jsonl.
+/** Giá trị chứng minh điều kiện là của ai: không gán cho người bệnh điều họ không nói. */
+const REPORTED_BY: Record<string, string> = {
+  PATIENT_REPORT: "bạn báo cáo",
+  STAFF_ENTRY: "nhân viên y tế nhập",
+  MODEL_ESTIMATE: "AI ước lượng",
+};
+
 const OPERATOR_SYMBOLS: Record<string, string> = {
   EQ: "=",
   NEQ: "≠",
@@ -86,7 +93,10 @@ const SBAR_SECTIONS = [
  */
 function recordFooter(sbar: SimpleAgentSbarDTO): { text: string; verified: boolean } {
   if (sbar.record?.source === "DECISION_RECORD") {
-    return { text: "Phiếu được lưu nguyên từ lúc kết thúc sàng lọc, không tự thay đổi về sau", verified: true };
+    // Bản 1 là lúc AI kết luận; bản sau là lúc nhân viên y tế nhập số nguồn lực.
+    const savedWhen =
+      (sbar.record.version ?? 1) > 1 ? "khi nhân viên y tế bổ sung thông tin cho ca" : "nguyên từ lúc kết thúc sàng lọc";
+    return { text: `Phiếu được lưu ${savedWhen}, không tự thay đổi về sau`, verified: true };
   }
   if (sbar.record?.source === "NO_RECORD") {
     return {
@@ -188,7 +198,8 @@ export function SimplePilotSbarAccordion({
                                 {citation.satisfied_requirements.map((req) => (
                                   <li key={req.fact_target_id}>
                                     {req.name} {OPERATOR_SYMBOLS[req.operator] ?? req.operator}{" "}
-                                    {formatCriterionValue(req.expected_value)} — bạn báo cáo:{" "}
+                                    {formatCriterionValue(req.expected_value)} —{" "}
+                                    {REPORTED_BY[req.origin ?? "PATIENT_REPORT"] ?? "ghi nhận"}:{" "}
                                     {formatCriterionValue(req.actual_value)}
                                   </li>
                                 ))}

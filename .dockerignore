@@ -36,6 +36,8 @@ docs/
 presentation/
 eval/
 data/
+# ... except the red-flag vocabulary the emergency screen loads at startup
+!data/guard_rules/**
 # Local databases / dumps
 *.sql
 *.db

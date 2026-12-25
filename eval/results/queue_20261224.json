@@ -1,0 +1,65 @@
+{
+ "measured_at": "2026-12-24T16:11:06.378608+00:00",
+ "commit": "7a6fe7eac0c89e6e038474dc75ee20d697a83d6f",
+ "service_target": "the nurse's screen is told within 2 s of the patient's send",
+ "distinct_openings": 557,
+ "server_start_seconds": 11.4,
+ "steady": {
+  "cases": 1000,
+  "arrivals_per_second": 10.0,
+  "checks": {
+   "patient_told_to_call_115": 1000,
+   "reply_says_stored_and_is_stored_once": 1000,
+   "same_submission_again_gives_the_same_case": 1000,
+   "announced_to_the_nurse": 1000,
+   "announced_within_target": 1000,
+   "in_the_queue_exactly_once": 1000,
+   "old_alert_id_refused": 1000,
+   "current_alert_acknowledged": 1000,
+   "one_of_two_simultaneous_claims_wins": 1000,
+   "old_case_version_refused": 1000,
+   "decision_stored_and_shown_to_patient": 1000,
+   "left_the_queue_after_the_decision": 1000
+  },
+  "cases_in_queue_not_sent": 0,
+  "patient_has_the_instruction_ms": {
+   "median": 26.5,
+   "p95": 43.2,
+   "max": 338.8
+  },
+  "nurse_is_notified_ms": {
+   "median": 26.2,
+   "p95": 43.0,
+   "max": 349.6
+  }
+ },
+ "crash": {
+  "cases": 1000,
+  "server_kills": 5,
+  "restart_seconds": [
+   12.3,
+   12.3,
+   13.2,
+   12.0,
+   11.9
+  ],
+  "waiting_for_an_answer_at_each_kill": [
+   23,
+   20,
+   12,
+   20,
+   22
+  ],
+  "requests_the_kill_cut_off": 112,
+  "of_these_already_stored_when_sent_again": 11,
+  "checks": {
+   "patient_got_the_115_instruction": 1000,
+   "stored_exactly_once": 1000,
+   "in_the_queue_exactly_once": 1000,
+   "in_the_event_feed_exactly_once": 1000
+  },
+  "cases_in_queue_not_sent": 0
+ },
+ "setup": "one uvicorn process and PostgreSQL 16 in Docker on the same machine; no model is called",
+ "machine": "Windows-11-10.0.26300-SP0, Intel64 Family 6 Model 141 Stepping 1, GenuineIntel"
+}

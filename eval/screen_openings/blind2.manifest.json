@@ -1,0 +1,28 @@
+{
+  "set": "blind2",
+  "written_at": "2026-12-24T15:22:54.390447+00:00",
+  "writers": [
+    "groq/qwen/qwen3.8-27b",
+    "groq/openai/gpt-oss-120b"
+  ],
+  "cases": 400,
+  "labels": {
+    "HIT": 200,
+    "QUIET": 200
+  },
+  "dataset_sha256": "ba5ac8b8d3c44213b43818a5c5c65ff448445f671282f516af25670a9483fe6f",
+  "prompt_sha256": "3ec15579cdb4446aa76877f1fa11361fa382b077a6a192d80e2185509b45fead",
+  "clinical_review": "NONE",
+  "usage": {
+    "groq/openai/gpt-oss-120b": {
+      "calls": 20,
+      "completion": 11677,
+      "prompt": 9818
+    },
+    "groq/qwen/qwen3.8-27b": {
+      "calls": 5,
+      "completion": 7209,
+      "prompt": 2008
+    }
+  }
+}

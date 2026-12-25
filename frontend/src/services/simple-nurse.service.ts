@@ -11,6 +11,8 @@ import type {
   SimpleNurseDashboardDTO,
   SimpleNurseQueueParams,
   SimpleNurseQueueResponseDTO,
+  SimpleResourceCountPayload,
+  SimpleResourceCountResponseDTO,
 } from "@/types/simple-nurse";
 import type { SimpleCaseMessagesDTO } from "@/types/simple-care-team";
 import {
@@ -19,6 +21,7 @@ import {
   simpleNurseCaseDetailSchema,
   simpleNurseDashboardSchema,
   simpleNurseQueueResponseSchema,
+  simpleResourceCountResponseSchema,
 } from "@/schemas/simple-nurse.schema";
 import { simpleCaseMessagesSchema } from "@/schemas/simple-care-team.schema";
 
@@ -141,6 +144,22 @@ export const simpleNurseService = {
       return simpleAlertAcknowledgementSchema.parse(response.data);
     } catch (error) {
       return handlePilotApiError(error, "Không thể ghi nhận đã xem cảnh báo.");
+    }
+  },
+
+  /** `POST /nurse-simple/cases/{sessionId}/resource-count` -- trả về đề xuất mới, chưa phải quyết định. */
+  enterResourceCount: async (
+    sessionId: string,
+    payload: SimpleResourceCountPayload,
+  ): Promise<SimpleResourceCountResponseDTO> => {
+    try {
+      const response = await axiosClient.post(
+        `/api/v1/nurse-simple/cases/${encodeURIComponent(sessionId)}/resource-count`,
+        payload,
+      );
+      return simpleResourceCountResponseSchema.parse(response.data);
+    } catch (error) {
+      return handlePilotApiError(error, "Không thể ghi số nguồn lực.");
     }
   },
 

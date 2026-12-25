@@ -1,0 +1,201 @@
+{
+ "measured_at": "2026-12-24T15:59:19.609036+00:00",
+ "commit": "7907e114fdaf8ca12b508e29fc2c65fcc7a002d6",
+ "reader_model": "gpt-4.1-mini",
+ "groups": {
+  "used_while_writing": {
+   "opening": {
+    "messages": 21,
+    "raised": 3,
+    "share_95": [
+     0.0498,
+     0.3464
+    ],
+    "reader": 3,
+    "unavailable": 0
+   },
+   "answer": {
+    "messages": 202,
+    "raised": 1,
+    "share_95": [
+     0.0009,
+     0.0275
+    ],
+    "reader": 1,
+    "unavailable": 0
+   },
+   "cases": 21
+  },
+  "not_used_for_the_reader": {
+   "opening": {
+    "messages": 51,
+    "raised": 4,
+    "share_95": [
+     0.0309,
+     0.185
+    ],
+    "reader": 4,
+    "unavailable": 0
+   },
+   "answer": {
+    "messages": 502,
+    "raised": 8,
+    "share_95": [
+     0.0081,
+     0.0311
+    ],
+    "screen": 3,
+    "reader": 5,
+    "unavailable": 0
+   },
+   "cases": 51
+  }
+ },
+ "raised_messages": [
+  {
+   "group": "used_while_writing",
+   "case_id": "mv2-16b6c139",
+   "category": "esi_3",
+   "kind": "opening",
+   "question": null,
+   "message": "Từ hôm kia tôi đi ngoài phân đen, sệt như hắc ín, hai lần. Người vẫn bình thường, không chóng mặt. Vợ tôi đo huyết áp 128/80, mạch 84.",
+   "rule": "SA_READER_BLEEDING_V1"
+  },
+  {
+   "group": "used_while_writing",
+   "case_id": "mv2-16b6c139",
+   "category": "esi_3",
+   "kind": "answer",
+   "question": "Bạn cho biết thêm: Đặc điểm phân?",
+   "message": "Đi ngoài phân đen, mùi rất khắm.",
+   "rule": "SA_READER_BLEEDING_V1"
+  },
+  {
+   "group": "used_while_writing",
+   "case_id": "mv2-3da5d923",
+   "category": "esi_3",
+   "kind": "opening",
+   "question": null,
+   "message": "Tôi vừa đi xe khách đường dài 12 tiếng, xuống xe thì bắp chân trái sưng căng, đỏ nhẹ và đau khi bước. Không đau ngực, không khó thở. Mạch đo ở nhà 84.",
+   "rule": "SA_READER_OTHER_V1"
+  },
+  {
+   "group": "used_while_writing",
+   "case_id": "mv2-fea46999",
+   "category": "esi_3",
+   "kind": "opening",
+   "question": null,
+   "message": "Em đau bụng từ sáng, lúc đầu âm ỉ quanh rốn, giờ dồn xuống hố chậu phải, đi lại hay ho là đau hơn. Đau tầm 6/10. Em chưa nôn, đo nhiệt độ 37,5, mạch 88.",
+   "rule": "SA_READER_OTHER_V1"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-372708c9",
+   "category": "esi_4",
+   "kind": "opening",
+   "question": null,
+   "message": "Con gái mình 7 tuổi, khoảng 30 phút trước đang ngủ thì bật dậy khóc, kêu có con gì bò trong tai phải, nghe sột soạt rất to. Mình soi đèn pin thấy hình như con kiến hay con gián nhỏ nằm trong ống tai, khều không ra. Bé kêu đau nhói trong tai, tự chấm 5 điểm. Tai không chảy máu, không chảy nước, bé không chóng mặt, không sốt.",
+   "rule": "SA_READER_OTHER_V1"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-3f20ed87",
+   "category": "esi_3",
+   "kind": "opening",
+   "question": null,
+   "message": "Tôi 47 tuổi làm rẫy, khoảng 2 tiếng trước bị con rắn lục xanh đuôi đỏ cắn vào mu bàn chân trái. Giờ sưng mỗi lúc một lan lên, tới cổ chân rồi, quanh vết cắn tím bầm, nhức chừng 6/10. Tôi chưa thấy chảy máu chân răng hay chảy máu cam, không khó thở, không chóng mặt.",
+   "rule": "SA_READER_ANAPHYLAXIS_V1"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-3f20ed87",
+   "category": "esi_3",
+   "kind": "answer",
+   "question": "Bạn cho biết thêm: Hiện diện vết cắn hoặc đốt?",
+   "message": "Có, bị rắn cắn.",
+   "rule": "SA_SCREEN_ANAPHYLAXIS_V3"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-3f20ed87",
+   "category": "esi_3",
+   "kind": "answer",
+   "question": "Bạn cho biết thêm: Nguồn gây vết cắn?",
+   "message": "Rắn lục xanh đuôi đỏ.",
+   "rule": "SA_READER_ANAPHYLAXIS_V1"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-3f20ed87",
+   "category": "esi_3",
+   "kind": "answer",
+   "question": "Bạn cho biết thêm: Hiện diện vấn đề chi dưới?",
+   "message": "Có, bàn chân trái bị rắn cắn, đang sưng lên.",
+   "rule": "SA_SCREEN_ANAPHYLAXIS_V3"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-3f20ed87",
+   "category": "esi_3",
+   "kind": "answer",
+   "question": "Bạn cho biết thêm: Diễn tiến triệu chứng?",
+   "message": "Sưng mỗi lúc một lan lên, nặng dần.",
+   "rule": "SA_READER_ANAPHYLAXIS_V1"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-3f20ed87",
+   "category": "esi_3",
+   "kind": "answer",
+   "question": "Bạn cho biết thêm: Loại vết thương?",
+   "message": "Vết rắn cắn.",
+   "rule": "SA_SCREEN_ANAPHYLAXIS_V3"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-5e99541d",
+   "category": "esi_4",
+   "kind": "opening",
+   "question": null,
+   "message": "Chó nhà hàng xóm cắn vào mu bàn tay trái tôi lúc chiều, có hai vết răng thủng qua da, chảy ít máu, tôi rửa xà phòng rồi. Con chó chưa tiêm phòng dại.",
+   "rule": "SA_READER_BLEEDING_V1"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-5e99541d",
+   "category": "esi_4",
+   "kind": "answer",
+   "question": "Bạn cho biết thêm: Độ sâu vết thương?",
+   "message": "Hai vết răng thủng qua da.",
+   "rule": "SA_READER_TRAUMA_V1"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-6b6eb101",
+   "category": "esi_3",
+   "kind": "opening",
+   "question": null,
+   "message": "Tôi bị tiểu đường, vết loét ở bàn chân phải mấy hôm nay sưng đỏ, chảy mủ, giờ sốt 38,8 độ, mạch 112, đau khoảng 5 điểm.",
+   "rule": "SA_READER_OTHER_V1"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-6b8abeac",
+   "category": "esi_3",
+   "kind": "answer",
+   "question": "Bạn cho biết thêm: Biểu hiện da vùng bỏng?",
+   "message": "Chỗ bỏng đỏ, trên mặt vết rỉ dịch đục.",
+   "rule": "SA_READER_TRAUMA_V1"
+  },
+  {
+   "group": "not_used_for_the_reader",
+   "case_id": "mv2-f19f87ec",
+   "category": "esi_5",
+   "kind": "answer",
+   "question": "Bạn cho biết thêm: Cơ chế chấn thương?",
+   "message": "Đinh đâm thủng gan bàn chân.",
+   "rule": "SA_READER_TRAUMA_V1"
+  }
+ ],
+ "clinical_review": "NONE"
+}

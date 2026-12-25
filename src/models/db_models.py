@@ -19,6 +19,15 @@ def get_utc_now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def utc_iso(moment: datetime | None) -> str | None:
+    """A stored moment as a client must receive it, with its zone.
+
+    Without the "Z" a browser reads the string as its own local time: in
+    Vietnam every message, claim and decision showed seven hours early.
+    """
+    return f"{moment.isoformat()}Z" if moment else None
+
+
 # =====================================================================
 # 1. NHÓM DANH TÍNH, XÁC THỰC & BẢO MẬT (UI GROUP 1: IDENTITY & AUTH)
 # =====================================================================
@@ -754,6 +763,10 @@ class SimpleAgentSessionRecord(SQLModel, table=True):
     # decide this case. Nullable: an older row reads as "no estimate kept".
     resource_count_hypothesis: int | None = Field(default=None)
     resource_count_hypothesis_used: bool | None = Field(default=None)
+    # Added by migration 0008: the count staff entered for a finished case,
+    # apart from the patient's facts too. Who entered it and when is the
+    # case's RESOURCE_COUNT_RECORDED event.
+    staff_resource_count: int | None = Field(default=None)
 
     history: list[list[str]] = Field(default_factory=list, sa_column=Column("history", JSON))
     tool_log_tail: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column("tool_log_tail", JSON))
@@ -1012,7 +1025,9 @@ class SimpleAgentDecisionRecord(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     session_id: str = Field(index=True, description="simple_agent_chat_sessions.session_id")
-    version: int = Field(default=1, description="1 for the AI's conclusion; later versions are new rows")
+    version: int = Field(
+        default=1, description="1 for the AI's conclusion; a count entered by staff adds the next version"
+    )
     recorded_at: datetime = Field(default_factory=get_utc_now)
     proof_version: str = Field(max_length=64)
     release_id: str | None = Field(default=None, max_length=64)

@@ -235,6 +235,7 @@ export function SimpleNurseCaseWorkspace({
           holdSeconds={CONFIRMATION_HOLD_MS / 1000}
           onDecided={handleDecided}
           onDecisionError={(decisionError) => reportError("Chưa lưu được quyết định", decisionError)}
+          onCountError={(countError) => reportError("Chưa ghi được số nguồn lực", countError)}
           onLeaveNow={backToQueue}
           delay={0.15}
           className="xl:col-start-2 xl:row-start-1 2xl:col-start-3"

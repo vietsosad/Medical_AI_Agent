@@ -38,11 +38,8 @@ from . import skills
 from .answer_hints import question_input, recorded_facts, recorded_symptoms
 from .confirmation_intent import classify_confirmation_reply
 from .corpus import REPO_ROOT, Corpus, CorpusError, fold, validate_fact
-from .deepagent_understanding import (
-    LLM_MAX_RETRIES,
-    LLM_REQUEST_TIMEOUT_SECONDS,
-    run_deepagent_understanding_loop,
-)
+from .criterion_scope import fits, ids_to_cite
+from .danger_reader import DangerReading, read_for_danger
 from .decision import (
     MAX_ASKED_FACTS_PER_SESSION,
     MIN_ATOM_RELEVANCE_SCORE_FOR_PROACTIVE_ASK,
@@ -51,15 +48,26 @@ from .decision import (
     STALE_QUESTION_LIMIT,
     atom_status,
     awaiting_clinician_count,
+    criteria_about,
+    criteria_by_level,
+    criteria_in_play,
     decision_facts,
     describe_satisfied_branch,
-    estimated_fact_ids,
-    evaluate_atoms,
+    evaluate_case,
+    fact_origins,
     gate_satisfied,
     rank_question_targets,
+    remember_deciding,
     reported_facts,
     retrieve_atoms_scored,
 )
+from .deepagent_understanding import (
+    LLM_MAX_RETRIES,
+    LLM_REQUEST_TIMEOUT_SECONDS,
+    run_deepagent_understanding_loop,
+)
+from .emergency_screen import screen_patient_message
+from .fingerprint import EMBEDDING_MODEL
 from .outcome import (
     NO_PROVEN_CRITERION,
     PATIENT_STOPPED,
@@ -67,14 +75,12 @@ from .outcome import (
     RESOURCE_COUNT_NEEDS_CLINICIAN,
     status_for,
 )
-from .output_guard import guard_patient_text
+from .output_guard import NOTHING_SAID, PatientWords, guard_patient_text
 from .phrasing import emergency_outcome_message, phrase_confirmation, phrase_outcome, phrase_question
 from .preask_check import check_already_answered, content_words
 from .resource_estimate import estimate_resource_count
 from .session import Session
 from .tools import AUTHORITY_REFUSALS, AgentToolbox
-from .emergency_screen import screen_patient_message
-from .fingerprint import EMBEDDING_MODEL
 from .tracing import (
     finish_trace_span,
     trace_span,
@@ -179,11 +185,18 @@ def _phrasing_fallback(kind: str, context: dict[str, Any]) -> str:
     )
 
 
-def _guarded_free_reply(reply: str | None, fallback: str) -> str:
+#: Asked when a message named no problem and the model did not word a question itself.
+DESCRIBE_THE_PROBLEM = "Bạn có thể mô tả triệu chứng, vị trí và thời điểm bắt đầu không?"
+#: Said instead of a free reply that named an illness or a drug.
+NO_DIAGNOSIS = "Mình không chẩn đoán bệnh và không tư vấn thuốc, việc đó cần bác sĩ."
+
+
+def _guarded_free_reply(reply: str | None, fallback: str, patient: PatientWords) -> str:
     """Phase A's own prose (small talk, clarifying questions) through the same guard."""
-    safe, blocked = guard_patient_text(reply or "", fallback)
-    if blocked and reply:
+    safe, blocked = guard_patient_text(reply or "", fallback, patient)
+    if blocked and reply and reply.strip():
         logger.warning("Output guard replaced a phase A reply (%s)", blocked)
+        return f"{NO_DIAGNOSIS} {DESCRIBE_THE_PROBLEM}"
     return safe
 
 
@@ -692,7 +705,19 @@ class SimpleTriageAgent:
             )
             return answered
 
-    def _phrase(self, kind: str, context: dict[str, Any]) -> str:
+    def _patient_words(self, session: Session) -> PatientWords:
+        """What a reply may repeat: all the model was given of the patient's own words and records."""
+        card = session.active_profile
+        return PatientWords.of(
+            [text for speaker, text in session.history if speaker == "patient"],
+            recorded=[
+                *session.qualitative_observations.values(),
+                *(self.corpus.fact_by_id[fid]["name"] for fid in session.facts),
+                *((*card.chronic_conditions, *card.daily_medications, *card.allergies) if card else ()),
+            ],
+        )
+
+    def _phrase(self, kind: str, context: dict[str, Any], patient: PatientWords = NOTHING_SAID) -> str:
         with trace_span(
             f"simple_agent.phase_c_{kind}",
             inputs={"kind": kind, "context_field_count": len(context)},
@@ -707,7 +732,7 @@ class SimpleTriageAgent:
                     message = phrase_confirmation(client, **context)
                 else:
                     message = phrase_outcome(client, **context)
-            message, blocked = guard_patient_text(message, _phrasing_fallback(kind, context))
+            message, blocked = guard_patient_text(message, _phrasing_fallback(kind, context), patient)
             if blocked:
                 logger.warning("Output guard replaced a phase C %s message (%s)", kind, blocked)
             finish_trace_span(
@@ -831,6 +856,24 @@ class SimpleTriageAgent:
             )
             return estimate
 
+    def read_danger(self, message: str, *, question: str | None, timeout: float) -> DangerReading:
+        """The second reading of one message (danger_reader.py). Reads no session, changes none."""
+        return read_for_danger(self._client_or_raise(), message, question=question, timeout=timeout)
+
+    def _facts_are_enough(self, session: Session) -> bool:
+        """Whether the interview may go on without any complaint, on the facts alone.
+
+        It may when they prove an ESI 1 or 2 criterion ("đo lại chỉ còn 75/50"),
+        and when the patient has already been asked to describe the problem:
+        one opening got that same question seven times in a row (24/12/2026).
+        """
+        if not (session.facts or session.qualitative_observations):
+            return False
+        if any(speaker == "agent" and text.endswith(DESCRIBE_THE_PROBLEM) for speaker, text in session.history):
+            return True
+        proven, _missing, _excluded = evaluate_case(self.corpus, session)
+        return any(atom.get("decision_effect", {}).get("candidate_esi") in (1, 2) for atom in proven)
+
     def process_turn(self, session_id: str, message: str) -> dict[str, Any]:
         logger.debug("=== TURN START | session=%s | message=%r ===", session_id, message)
         session = self.sessions[session_id]
@@ -891,7 +934,9 @@ class SimpleTriageAgent:
         intent = outcome.get("intent")
         if intent != "TRIAGE" and not session.concepts:
             reply = _guarded_free_reply(
-                outcome.get("conversational_response"), "Chào bạn! Bạn đang gặp vấn đề sức khỏe gì?"
+                outcome.get("conversational_response"),
+                "Chào bạn! Bạn đang gặp vấn đề sức khỏe gì?",
+                self._patient_words(session),
             )
             session.remember_turn("agent", reply)
             return self._result(
@@ -901,12 +946,13 @@ class SimpleTriageAgent:
             )
 
         clarification = outcome.get("clarification")
-        if clarification or not session.concepts:
+        if clarification or not (session.concepts or self._facts_are_enough(session)):
             # Prefer the model's own conversational_response over the generic
             # fallback when there is one.
             reply = _guarded_free_reply(
                 clarification or outcome.get("conversational_response"),
-                "Bạn có thể mô tả triệu chứng, vị trí và thời điểm bắt đầu không?",
+                DESCRIBE_THE_PROBLEM,
+                self._patient_words(session),
             )
             session.remember_turn("agent", reply)
             return self._result(
@@ -985,45 +1031,22 @@ class SimpleTriageAgent:
         # (confidently_missing) or reports "retrieved=" in the debug panel.
         retrieved_atom_ids = session.seen_atom_ids
 
-        # Generic fallback atoms (see corpus.py's GENERIC_FALLBACK_FACT_TARGET_IDS)
-        # are always in play for *evaluation*, independent of whether this
-        # turn's retrieval query happens to resemble the topic they were
-        # authored under -- real incident (2026-08-28): "tôi bị đau tay" ("my
-        # arm/hand hurts") never retrieved atom:esi_4_one_resource (fully
-        # generic requirements, topic-abstract wording), so a
-        # fully-supported ESI4 match sat unused. Deliberately excluded from
-        # `retrieved_atom_ids`/confidently_missing below though: letting
-        # these atoms' own unmet fields (pain_severity, symptom_onset...)
-        # proactively trigger `askable` would ask about pain severity on
-        # every session from turn one, even one where the patient never
-        # mentioned pain at all -- these atoms exist to *recognise* a match
-        # once its generic facts are already known some other way (concept
-        # links, patient's own wording), never to drive what gets asked.
-        # ESI 1/2 vital-sign atoms (corpus.py's vital_sign_decisive_atom_ids)
-        # join for the same reason and on the same terms: a reported SpO2 of
-        # 78 must reach decision.py whatever this turn's query ranked first.
-        atom_ids_in_play = list(
-            dict.fromkeys(
-                retrieved_atom_ids
-                # sorted: a frozenset of str iterates in a per-process hash
-                # order, and atom order breaks ranking ties further down.
-                + sorted(self.corpus.generic_fallback_atom_ids)
-                + sorted(self.corpus.vital_sign_decisive_atom_ids)
-                + sorted(self.corpus.self_safety_decisive_atom_ids)
-            )
-        )
-        atoms = [self.corpus.atom_by_id[atom_id] for atom_id in atom_ids_in_play]
+        # What the searches found chooses the next question (`atoms`); the case
+        # is decided on every criterion its facts speak to (evaluate_case).
+        # Three times a proven criterion went unused because no query had
+        # resembled its wording: "tôi bị đau tay" and the general ESI 4 rule
+        # (2026-08-28), SpO2 78 and three ESI 1 rules (2026-09-16), a
+        # self-harm answer after a query about sleep (06/11/2026). See
+        # ADR-0005. The general criteria in `atoms` are kept out of
+        # `retrieved_atom_ids`/confidently_missing below: their own unmet
+        # fields (pain_severity, symptom_onset...) would otherwise be asked in
+        # every session from turn one, even where nobody mentioned pain.
+        atoms = criteria_in_play(self.corpus, session)
         with trace_span(
             "simple_agent.phase_b_evaluate_protocol_atoms",
-            inputs={
-                "atom_count": len(atoms),
-                "known_fact_count": len(session.facts),
-            },
+            inputs={"known_fact_count": len(session.facts)},
         ) as evaluation_span:
-            supported, atom_missing, _excluded = evaluate_atoms(
-                atoms,
-                decision_facts(session, self.corpus),
-            )
+            supported, atom_missing, _excluded = evaluate_case(self.corpus, session)
             finish_trace_span(
                 evaluation_span,
                 {
@@ -1159,7 +1182,7 @@ class SimpleTriageAgent:
             # A fact the pre-ask check just recorded can complete a decisive
             # ESI 1/2 criterion. Settle it this turn, as the early stop above
             # would have, instead of asking one more question first.
-            supported, atom_missing, _excluded = evaluate_atoms(atoms, decision_facts(session, self.corpus))
+            supported, atom_missing, _excluded = evaluate_case(self.corpus, session)
             if any(atom.get("decision_effect", {}).get("candidate_esi") in (1, 2) for atom in supported):
                 decisive_match = True
                 askable, ranked = [], []
@@ -1298,6 +1321,7 @@ class SimpleTriageAgent:
                     "topic_shift": topic_shift,
                     "profile_hints": session.active_profile.question_hints() if session.active_profile else None,
                 },
+                self._patient_words(session),
             )
             session.remember_turn("agent", question)
             return self._result(
@@ -1329,7 +1353,9 @@ class SimpleTriageAgent:
         if not decisive_match and (not session.confirmation_offered or not confirmed_ready):
             first_offer = not session.confirmation_offered
             session.confirmation_offered = True
-            summary = self._phrase("confirmation", self._confirmation_context(session))
+            summary = self._phrase(
+                "confirmation", self._confirmation_context(session), self._patient_words(session)
+            )
             session.remember_turn("agent", summary)
             return self._result(
                 summary, route="TRIAGE", action="ASK_CONFIRMATION",
@@ -1366,12 +1392,9 @@ class SimpleTriageAgent:
                 session.resource_count_hypothesis_used = True
                 with trace_span(
                     "simple_agent.phase_b_reevaluate_after_resource_estimate",
-                    inputs={"atom_count": len(atoms)},
+                    inputs={"known_fact_count": len(session.facts)},
                 ) as reevaluation_span:
-                    supported, atom_missing, _excluded = evaluate_atoms(
-                        atoms,
-                        decision_facts(session, self.corpus),
-                    )
+                    supported, atom_missing, _excluded = evaluate_case(self.corpus, session)
                     finish_trace_span(
                         reevaluation_span,
                         {
@@ -1383,24 +1406,17 @@ class SimpleTriageAgent:
 
         subject_context = self._subject_context(session)
         if supported:
-            # Persist here, not where atom_ids_in_play was built above: a
-            # generic fallback atom can only be proven once the final facts
-            # are in, so only atoms that genuinely decided this outcome get
-            # remembered -- the handoff cites from this list.
-            session.seen_atom_ids = list(
-                dict.fromkeys(session.seen_atom_ids + [atom["atom_id"] for atom in supported])
-            )
+            # Only the criteria that decided this outcome are remembered,
+            # whether a search had found them or not: the proof and the handoff
+            # cite from this list.
+            remember_deciding(session, supported)
         # One proposal or none (plan P0-06): the most urgent level a proven
         # criterion supports. A less urgent level proven alongside it is never
         # a second answer -- not in the chat, not in the stored proposal, not
         # in the nurse's assessment. It is kept for the audit trail only, with
         # the reason it lost (rejected_candidates).
-        proven_by_level: dict[int, list[str]] = {}
-        for atom in supported:
-            level = atom.get("decision_effect", {}).get("candidate_esi")
-            if level is not None:
-                proven_by_level.setdefault(int(level), []).append(atom["atom_id"])
-        proposed_esi = min(proven_by_level) if proven_by_level else None
+        proven_by_level = criteria_by_level(supported)
+        proposed_esi = min(proven_by_level, default=None)
         rejected_candidates = [
             {"esi": level, "atom_ids": atom_ids, "reason": "LESS_URGENT_THAN_PROPOSED"}
             for level, atom_ids in sorted(proven_by_level.items())
@@ -1413,14 +1429,17 @@ class SimpleTriageAgent:
             # which specific atom(s) produced the proposal, so the UI can show
             # "matched protocol criteria" instead of a bare ESI number.
             # criteria_text is the corpus's English clinical-register sentence,
-            # shown as-is (no reviewed translation), same as the handoff.
+            # shown as-is (no reviewed translation), same as the handoff. One
+            # written for another complaint is left out, or without its
+            # sentence when nothing else proves the level (criterion_scope).
             proof_facts = decision_facts(session, self.corpus)
-            estimated = estimated_fact_ids(session)
+            origins = fact_origins(session)
+            cited = set(ids_to_cite(proven_by_level[proposed_esi], session))
             matched_atoms = [
                 {
                     "atom_id": atom["atom_id"],
                     "decision_point": atom.get("decision_point"),
-                    "criteria_text": atom.get("retrieval", {}).get("text"),
+                    "criteria_text": atom.get("retrieval", {}).get("text") if fits(atom["atom_id"], session) else None,
                     # Provenance of the criterion itself -- which source
                     # document and authority scope it was released under, so
                     # every proposal traces back to a reviewable source.
@@ -1436,13 +1455,13 @@ class SimpleTriageAgent:
                     "satisfied_requirements": [
                         requirement
                         for requirement in describe_satisfied_branch(
-                            atom, proof_facts, self.corpus, estimated=estimated
+                            atom, proof_facts, self.corpus, origins=origins
                         )
                         if requirement["origin"] != MODEL_ESTIMATE
                     ],
                 }
                 for atom in supported
-                if atom.get("decision_effect", {}).get("candidate_esi") == proposed_esi
+                if atom["atom_id"] in cited
             ]
             if proposed_esi in (1, 2):
                 message_out = emergency_outcome_message(proposed_esi, subject_context)
@@ -1450,12 +1469,13 @@ class SimpleTriageAgent:
                 message_out = self._phrase(
                     "outcome", {"matched": True, "esi_levels": [str(proposed_esi)], "subject": subject_context}
                 )
-            action, reason = "RETURN_MATCH", "At least one retrieved protocol atom is fully supported by stated facts."
+            action, reason = "RETURN_MATCH", "At least one protocol criterion is fully supported by stated facts."
         else:
             message_out = self._phrase("outcome", {"matched": False, "esi_levels": [], "subject": subject_context})
-            action, reason = "RETURN_INCOMPLETE", "No retrieved protocol atom is fully supported and no patient-reportable linked fact remains."
+            action, reason = "RETURN_INCOMPLETE", "No protocol criterion is fully supported and no patient-reportable linked fact remains."
             status_reasons = [NO_PROVEN_CRITERION]
-            if awaiting_clinician_count(atoms, decision_facts(session, self.corpus)):
+            final_facts = decision_facts(session, self.corpus)
+            if awaiting_clinician_count(criteria_about(self.corpus, final_facts), final_facts):
                 status_reasons.append(RESOURCE_COUNT_NEEDS_CLINICIAN)
             if patient_wants_to_stop:
                 status_reasons.append(PATIENT_STOPPED)

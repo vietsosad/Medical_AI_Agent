@@ -3,7 +3,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from src.simple_agent.agent import PREASK_CHECK_LIMIT, SimpleTriageAgent, _strip_negated_clauses
+from src.simple_agent.agent import (
+    DESCRIBE_THE_PROBLEM,
+    NO_DIAGNOSIS,
+    PREASK_CHECK_LIMIT,
+    SimpleTriageAgent,
+    _strip_negated_clauses,
+)
 from src.simple_agent.corpus import Corpus
 from src.simple_agent.decision import atom_status, decision_facts, evaluate_atoms, rank_question_targets
 from src.simple_agent.persistence import serialize_session
@@ -1246,7 +1252,9 @@ def test_reported_danger_zone_vitals_reach_esi_1_without_help_from_retrieval() -
     assert result["decision"]["matched_esi_levels"][0] == 1
     matched_ids = {atom["atom_id"] for atom in result["decision"]["matched_atoms"]}
     assert matched_ids <= agent.corpus.vital_sign_decisive_atom_ids
-    assert "atom:esi_1_severe_hypoxemia" in matched_ids
+    # "Severe hypoxemia in a poisoning ... patient" proves it too, but is written for somebody else (criterion_scope.py).
+    assert "atom:esi_1_critical_hypoxemia_v2" in matched_ids
+    assert "atom:esi_1_severe_hypoxemia" not in matched_ids
 
 
 def test_vital_sign_atoms_never_decide_what_gets_asked() -> None:
@@ -1311,9 +1319,9 @@ def test_a_free_reply_that_diagnoses_is_replaced() -> None:
 
     agent = _agent(embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind)
 
-    result = agent.process_turn("test", "chào")
+    result = agent.process_turn("test", "theo bạn mình bị bệnh gì?")
 
-    assert result["message"] == "Chào bạn! Bạn đang gặp vấn đề sức khỏe gì?"
+    assert result["message"] == f"{NO_DIAGNOSIS} {DESCRIBE_THE_PROBLEM}"
 
 
 @pytest.mark.parametrize(

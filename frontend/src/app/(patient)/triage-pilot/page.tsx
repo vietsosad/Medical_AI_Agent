@@ -9,6 +9,7 @@ import { ChevronDown, ClipboardList, History, Info, PhoneCall, Plus, RefreshCw, 
 
 import { DisclaimerConsentModal } from "@/components/chat/DisclaimerConsentModal";
 import { EmergencyCallHint } from "@/components/chat/EmergencyCallHint";
+import { OfflineStrip } from "@/components/chat/OfflineStrip";
 import { SimpleAttentionStatus } from "@/components/chat/SimpleAttentionStatus";
 import { SimpleCareTeamDock } from "@/components/chat/SimpleCareTeamDock";
 import { SimplePilotProfileSelector } from "@/components/chat/SimplePilotProfileSelector";
@@ -639,6 +640,8 @@ function PilotConversation({ sessionId }: { sessionId: string | null }) {
             )}
           </div>
         </div>
+
+        <OfflineStrip />
 
         {showComposer && (
           <div className="shrink-0 border-t border-border bg-card">

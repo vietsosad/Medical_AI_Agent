@@ -111,6 +111,10 @@ class Session:
     # decided -- recorded here rather than re-read from settings, so a later
     # policy change never re-decides an old case. See decision.decision_facts.
     resource_count_hypothesis_used: bool = False
+    # The count staff entered for a finished case (routes_nurse_simple.py). It
+    # is never in ``facts`` either: the patient did not say it. It replaces the
+    # hypothesis wherever a decision reads the count.
+    staff_resource_count: int | None = None
 
     # Shared across every subject in this conversation, never parked/reset:
     # the transcript is one continuous conversation regardless of who is
@@ -214,6 +218,7 @@ class Session:
             "resource_count_estimated": self.resource_count_estimated,
             "resource_count_hypothesis": self.resource_count_hypothesis,
             "resource_count_hypothesis_used": self.resource_count_hypothesis_used,
+            "staff_resource_count": self.staff_resource_count,
         }
 
     def _load_subject_snapshot(self, snapshot: dict[str, Any]) -> None:
@@ -238,6 +243,7 @@ class Session:
         # .get(): parked before the hypothesis existed -- no estimate kept.
         self.resource_count_hypothesis = snapshot.get("resource_count_hypothesis")
         self.resource_count_hypothesis_used = bool(snapshot.get("resource_count_hypothesis_used"))
+        self.staff_resource_count = snapshot.get("staff_resource_count")
 
     def switch_subject(self, subject_type: str, subject_label: str = "") -> bool:
         """Make ``subject_type``/``subject_label`` the active subject.
@@ -253,6 +259,7 @@ class Session:
         if new_key == self.subject_key:
             return False
 
+        written_too_early = self._take_turn_facts_of_nobody()
         self.parked_subjects[self.subject_key] = self._snapshot_active_subject()
         resumed = self.parked_subjects.pop(new_key, None)
         if resumed is not None:
@@ -275,4 +282,27 @@ class Session:
             self.resource_count_estimated = False
             self.resource_count_hypothesis = None
             self.resource_count_hypothesis_used = False
+            self.staff_resource_count = None
+        for name, value in written_too_early.items():
+            getattr(self, name).update(value)
         return True
+
+    def _take_turn_facts_of_nobody(self) -> dict[str, Any]:
+        """Remove and return what this turn wrote before any complaint said whose it is.
+
+        "Bố tôi 71 tuổi, móng chân mọc quặp, không sốt": the model may write
+        "no fever" first and only then name the father. In 3 of 24 such openings
+        (24/12/2026) his facts stayed with the patient and the interview about
+        him started without them. A person who already has a complaint keeps
+        everything: those facts were theirs.
+        """
+        if self.concepts:
+            return {}
+        facts = {fid: self.facts.pop(fid) for fid in self.turn_accepted_facts if fid in self.facts}
+        observations = {
+            fid: self.qualitative_observations.pop(fid)
+            for fid in self.turn_observations if fid in self.qualitative_observations
+        }
+        imprecise = self.needs_precision & (facts.keys() | observations.keys())
+        self.needs_precision -= imprecise
+        return {"facts": facts, "qualitative_observations": observations, "needs_precision": imprecise}

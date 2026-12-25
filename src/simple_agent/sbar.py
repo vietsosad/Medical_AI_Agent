@@ -51,12 +51,15 @@ from typing import Any
 
 from .answer_hints import concept_display_label
 from .corpus import Corpus
+from .criterion_scope import fits, written_for
 from .decision import (
     MODEL_ESTIMATE,
     RESOURCE_COUNT_FACT_ID,
+    STAFF_ENTRY,
     awaiting_clinician_count,
+    criteria_about,
     decision_facts,
-    estimated_fact_ids,
+    fact_origins,
     is_clinician_only,
     reported_facts,
 )
@@ -99,11 +102,15 @@ class CaseAlert:
     label: str
     raised_at: datetime
     seen_at: datetime | None = None
+    # Raised by the second reading (ADR-0004), not by a rule: staff should know which.
+    read_by_model: bool = False
 
 _OPERATOR_SYMBOLS = {"EQ": "=", "NEQ": "≠", "GT": ">", "GTE": "≥", "LT": "<", "LTE": "≤"}
 # The answers whose Vietnamese wording is unambiguous (see answer_hints); any
 # other code is shown as recorded rather than given an unreviewed translation.
 _PLAIN_ANSWERS = {"YES": "có", "NO": "không", "UNKNOWN": "không rõ", "PRESENT": "có", "ABSENT": "không"}
+# Said next to a value the patient did not give.
+_ORIGIN_NOTE = {MODEL_ESTIMATE: "AI ước lượng", STAFF_ENTRY: "nhân viên y tế nhập"}
 _SELF_LABEL_SUFFIX = "của bạn"
 
 
@@ -150,7 +157,8 @@ def _condition_text(requirement: dict[str, Any]) -> str:
     symbol = _OPERATOR_SYMBOLS.get(requirement["operator"], requirement["operator"])
     expected, actual = _shown(requirement["expected_value"]), _shown(requirement["actual_value"])
     text = f"{requirement['name']} {symbol} {expected}: {actual}"
-    return f"{text} (AI ước lượng)" if requirement.get("origin") == MODEL_ESTIMATE else text
+    source = _ORIGIN_NOTE.get(requirement.get("origin"))
+    return f"{text} ({source})" if source else text
 
 
 def _pending_verification(
@@ -161,6 +169,8 @@ def _pending_verification(
     for citation in citations:
         for requirement in citation["satisfied_requirements"]:
             value = _shown(requirement["actual_value"])
+            if requirement.get("origin") == STAFF_ENTRY:
+                continue  # staff gave it: there is nothing to verify with the patient
             if requirement.get("origin") == MODEL_ESTIMATE:
                 items.append(f"{requirement['name']}: AI ước lượng {value}, chưa xác minh")
             else:
@@ -188,8 +198,9 @@ def _alert_sentence(alert: CaseAlert) -> str:
         if alert.seen_at is not None
         else "chưa có xác nhận tiếp nhận"
     )
+    found = "mô hình ngôn ngữ đọc lời kể nhận thấy" if alert.read_by_model else "sàng lọc tự động phát hiện"
     return (
-        f"Đã phát cảnh báo khẩn lúc {vietnam_clock(alert.raised_at)}: sàng lọc tự động phát hiện "
+        f"Đã phát cảnh báo khẩn lúc {vietnam_clock(alert.raised_at)}: {found} "
         f"“{alert.label}” trong lời người dùng; {seen}."
     )
 
@@ -227,17 +238,28 @@ def _background(corpus: Corpus, session: Session) -> str:
         parts.append("Mô tả bằng lời, chưa quy đổi thành số đo: " + "; ".join(observations) + ".")
     if unknown:
         parts.append("Người dùng không trả lời được: " + ", ".join(unknown) + ".")
-    if estimated_fact_ids(session):
+    count_origin = fact_origins(session).get(RESOURCE_COUNT_FACT_ID)
+    if count_origin == MODEL_ESTIMATE:
         # Only when the simulation estimate policy let it decide the case;
         # otherwise the hypothesis stays out of the handoff entirely.
         parts.append(
             f"{_fact_name(corpus, RESOURCE_COUNT_FACT_ID)} do AI ước lượng: {session.resource_count_hypothesis} "
             "(không phải lời khai, nhân viên y tế chưa xác minh; chính sách mô phỏng cho phép dùng để đề xuất)."
         )
-    if not parts:
-        return "Chưa ghi nhận thông tin nền nào."
-    parts.append("Các thông tin trên do người dùng tự khai qua ứng dụng, nhân viên y tế chưa xác minh.")
-    return " ".join(parts)
+    if parts:
+        parts.append("Các thông tin trên do người dùng tự khai qua ứng dụng, nhân viên y tế chưa xác minh.")
+    if count_origin == STAFF_ENTRY:
+        parts.append(
+            f"{_fact_name(corpus, RESOURCE_COUNT_FACT_ID)} do nhân viên y tế nhập: {session.staff_resource_count}."
+        )
+    return " ".join(parts) if parts else "Chưa ghi nhận thông tin nền nào."
+
+
+def _written_for_another(session: Session, citations: list[dict[str, Any]]) -> list[str]:
+    """The complaints the cited criteria are written for, when this case has none of them."""
+    if any(fits(citation["atom_id"], session) for citation in citations):
+        return []
+    return list(dict.fromkeys(label for citation in citations if (label := written_for(citation["atom_id"]))))
 
 
 def _assessment(
@@ -247,6 +269,7 @@ def _assessment(
     citations: list[dict[str, Any]],
     awaiting: list[str],
     *,
+    written_for_another: list[str],
     legacy: bool = False,
 ) -> str:
     if kind == PROPOSAL:
@@ -258,10 +281,22 @@ def _assessment(
                 for requirement in citation["satisfied_requirements"]
             )
         )
+        basis = "Đánh giá chỉ dựa trên lời kể qua ứng dụng"
+        if any(
+            requirement.get("origin") == STAFF_ENTRY
+            for citation in citations
+            for requirement in citation["satisfied_requirements"]
+        ):
+            basis = "Ngoài phần nhân viên y tế nhập, đánh giá chỉ dựa trên lời kể qua ứng dụng"
         return (
             f"AI đề xuất ESI {level}, chờ điều dưỡng thẩm định. "
             f"Căn cứ là tiêu chí phác đồ được chứng minh bởi: {grounds}. "
-            "Đánh giá chỉ dựa trên lời kể qua ứng dụng, chưa có số đo hay thăm khám tại cơ sở."
+            f"{basis}, chưa có số đo hay thăm khám tại cơ sở."
+        ) + (
+            f" Lưu ý: tiêu chí được trích viết cho than phiền “{'”, “'.join(written_for_another)}”, ca này không ghi "
+            "nhận vấn đề đó. Các điều kiện nêu trên đúng với ca, nhưng điều dưỡng cần cân nhắc lại mức."
+            if written_for_another
+            else ""
         )
     if kind == UNVERIFIED_PROPOSAL and legacy:
         return (
@@ -327,8 +362,8 @@ def _handoff(
         kind = INTAKE
     else:
         kind = UNVERIFIED_PROPOSAL
-    seen_atoms = [corpus.atom_by_id[atom_id] for atom_id in session.seen_atom_ids if atom_id in corpus.atom_by_id]
-    awaiting = awaiting_clinician_count(seen_atoms, decision_facts(session, corpus)) if kind != PROPOSAL else []
+    facts = decision_facts(session, corpus)
+    awaiting = awaiting_clinician_count(criteria_about(corpus, facts), facts) if kind != PROPOSAL else []
     pending = _pending_verification(corpus, session, citations, awaiting)
     return {
         "sbar_version": SBAR_VERSION,
@@ -336,7 +371,10 @@ def _handoff(
         "proposed_esi": stored_level if kind == PROPOSAL else None,
         "situation": _situation(corpus, session, None),
         "background": _background(corpus, session),
-        "assessment": _assessment(corpus, kind, stored_level, citations, awaiting, legacy=legacy),
+        "assessment": _assessment(
+            corpus, kind, stored_level, citations, awaiting,
+            written_for_another=_written_for_another(session, citations), legacy=legacy,
+        ),
         "recommendation": _recommendation(kind, stored_level, pending, None),
         "citations": citations,
         "pending_verification": pending,
@@ -358,8 +396,8 @@ def with_alert(handoff: dict[str, Any], alert: CaseAlert | None) -> dict[str, An
     result["situation"] = f"{handoff['situation']} {_alert_sentence(alert)}"
     result["open_alert"] = {
         "label": alert.label,
-        "raised_at": alert.raised_at.isoformat(),
-        "seen_at": alert.seen_at.isoformat() if alert.seen_at is not None else None,
+        "raised_at": f"{alert.raised_at.isoformat()}Z",
+        "seen_at": f"{alert.seen_at.isoformat()}Z" if alert.seen_at is not None else None,
     }
     if handoff["kind"] != PROPOSAL:
         result.update(

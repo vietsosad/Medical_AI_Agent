@@ -56,6 +56,8 @@ from src.models.db_models import (
 )
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
 from src.simple_agent.agent import SimpleTriageAgent
+from src.simple_agent.danger_reader import NOTHING_SEEN, SIGN_FOUND, DangerReading
+from src.simple_agent.emergency_screen import EmergencySignal
 from src.simple_agent.outcome import status_for
 from src.simple_agent.session import Session
 from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
@@ -102,6 +104,8 @@ class FakeRuntime:
         self.calls = 0
         # Run once while the model "answers": what staff do meanwhile (T15).
         self.during_turn: Callable[[], Awaitable[None]] | None = None
+        self.reading = DangerReading(NOTHING_SEEN)
+        self.during_reading: Callable[[], Awaitable[None]] | None = None
 
     @property
     def corpus_release(self) -> Any:
@@ -118,6 +122,12 @@ class FakeRuntime:
             meanwhile, self.during_turn = self.during_turn, None
             await meanwhile()
         return {"message": self.next_result["message"], "decision": dict(self.next_result["decision"])}
+
+    async def read_danger(self, message: str, *, question: str | None = None) -> DangerReading:
+        if self.during_reading is not None:
+            meanwhile, self.during_reading = self.during_reading, None
+            await meanwhile()
+        return self.reading
 
     def export_session(self, session_id: str) -> Session:
         return copy.deepcopy(self.exported)
@@ -822,6 +832,34 @@ async def test_t15_a_nurse_decision_made_while_the_model_answers_has_the_last_wo
         "OVERRIDDEN",
         "ADJUST_ESI",
     )
+
+
+@pytest.mark.asyncio
+async def test_t15_a_danger_read_after_a_nurse_closed_the_case_reopens_nothing(client, runtime, maker, monkeypatch) -> None:
+    """The second reading (ADR-0004) finds danger on a case that was closed while it read: act now, no new flag."""
+    monkeypatch.setattr(routes_simple_triage, "_turn_locks", _AnotherWorker())
+    opened = await client.post("/api/v1/simple-triage/start", json={"message": "tôi thấy mệt"})
+    session_id = opened.json()["session_id"]
+
+    async def meanwhile() -> None:
+        runtime.reading = DangerReading(NOTHING_SEEN)
+        flagged = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "tôi vừa ngất xỉu"})
+        assert flagged.json()["decision"]["status_v2"] == "ALERT"
+        await _nurse_closes(client, session_id, final_esi=3)
+        runtime.reading = DangerReading(
+            SIGN_FOUND, EmergencySignal("SA_READER_SHOCK_V1", "EMERGENCY", "tái nhợt, lả người", "lả cả người đi")
+        )
+
+    runtime.during_reading = meanwhile
+    answered = await client.post(f"/api/v1/simple-triage/chat/{session_id}", json={"message": "lả cả người đi rồi"})
+
+    assert answered.status_code == 200 and "115" in answered.json()["message"]
+    assert "tin nhắn mới không được chuyển cho nhân viên y tế" in answered.json()["message"]
+    assert answered.json()["decision"]["handoff_confirmed"] is False
+    assert (await _case(maker, session_id)).attention_rule_id == "SA_SCREEN_SYNCOPE_V1"
+    assert (await _events(maker, session_id))[-1] == "DECISION_RECORDED"
+    history = (await client.get(f"/api/v1/simple-triage/sessions/{session_id}")).json()
+    assert [row["turn_index"] for row in history["messages"]] == [0, 0, 1, 1, 2, 2]
 
 
 @pytest.mark.asyncio

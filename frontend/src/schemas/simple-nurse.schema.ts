@@ -28,6 +28,8 @@ export const simpleSatisfiedRequirementSchema = z.object({
   operator: z.enum(["EQ", "NEQ", "GT", "GTE", "LT", "LTE"]),
   expected_value: z.union([z.string(), z.number(), z.boolean()]).nullable(),
   actual_value: z.union([z.string(), z.number(), z.boolean()]).nullable(),
+  // Whose value proved the condition; absent on handoffs stored before 17/12/2026.
+  origin: z.string().optional(),
 });
 
 const simpleWaitBucketSchema = z.object({
@@ -315,6 +317,10 @@ export const simpleNurseCaseDetailSchema = z.object({
     .enum(["MATCHES_PROTOCOL", "ADDITIONAL_CLINICAL_JUDGMENT", "INSUFFICIENT_PATIENT_DATA", "OTHER"])
     .nullable(),
   decision_note: z.string().nullable(),
+  // Số nguồn lực chỉ nhân viên y tế được nhập, và ca có đang chờ nó không.
+  resource_count: z
+    .object({ needed: z.boolean(), value: z.number().int().nonnegative().nullable() })
+    .default({ needed: false, value: null }),
   sbar: simpleAgentSbarSchema.nullable(),
   // Lượt người bệnh cập nhật sau khi ca đã đóng; máy chủ cũ không có thì rỗng.
   follow_ups: z.array(simpleFollowUpSchema).default([]),
@@ -330,6 +336,14 @@ export const simpleAlertAcknowledgementSchema = z.object({
   alert_acknowledged_at: z.string().nullable(),
   alert_acknowledged_by: z.string().nullable(),
   case_version: z.number(),
+});
+
+export const simpleResourceCountResponseSchema = z.object({
+  session_id: z.string(),
+  review_status: simpleReviewStatusSchema,
+  case_version: z.number(),
+  ai_proposed_esi: esiLevelSchema.nullable(),
+  resource_count: z.number().int().nonnegative(),
 });
 
 export const simpleNurseActionResponseSchema = z.object({

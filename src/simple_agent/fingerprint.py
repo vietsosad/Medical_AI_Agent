@@ -23,12 +23,25 @@ from importlib import metadata as importlib_metadata
 from types import ModuleType
 from typing import Any
 
-from . import decision, emergency_screen, output_guard, profile_context, prompts, proof, skills
+from . import (
+    corpus,
+    danger_reader,
+    decision,
+    emergency_screen,
+    everyday_signs,
+    output_guard,
+    profile_context,
+    prompts,
+    proof,
+    skills,
+    tools,
+)
 
 #: Bump with any intended change to the deterministic decision rules. The
 #: source hash next to it still changes when an edit forgets the bump.
-# Profile relevance may resolve ties between equally ranked questions.
-DECISION_POLICY_VERSION = "2026-12-19.profile"
+# Staff may enter the resource count of a finished case (staff-count); a case is
+# decided on every criterion its facts speak to, not on those a search found (every-criterion).
+DECISION_POLICY_VERSION = "2026-12-24.every-criterion"
 #: The embedding model the corpus index was built with and queries use.
 EMBEDDING_MODEL = "text-embedding-3-small"
 DEFAULT_UNDERSTANDING_MODEL = "gpt-4.1-mini"
@@ -43,7 +56,17 @@ FINGERPRINT_KEYS = (
     "index",
     "environment_sha256",
 )
-_POLICY_MODULES: tuple[ModuleType, ...] = (decision, emergency_screen, output_guard, proof, profile_context)
+_POLICY_MODULES: tuple[ModuleType, ...] = (
+    corpus,
+    danger_reader,
+    decision,
+    emergency_screen,
+    everyday_signs,
+    output_guard,
+    proof,
+    profile_context,
+    tools,
+)
 _ENVIRONMENT_PACKAGES = ("deepagents", "langgraph", "langchain-openai", "openai", "numpy", "fastapi", "sqlmodel")
 
 

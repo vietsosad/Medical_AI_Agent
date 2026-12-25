@@ -47,6 +47,7 @@ from src.models.db_models import (
     get_utc_now,
 )
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
+from src.simple_agent.danger_reader import NOTHING_SEEN, DangerReading
 from src.simple_agent.realtime import SIMPLE_STAFF_QUEUE_TOPIC, get_event_bus
 from src.simple_agent.session import Session
 from src.simple_agent.sql_bundle_corpus import load_corpus_from_sql_bundle
@@ -96,6 +97,9 @@ class FakeRuntime:
             raise self.error
         result = self.results.pop(0) if self.results else self.next_result
         return {"message": result["message"], "decision": dict(result["decision"])}
+
+    async def read_danger(self, message: str, *, question: str | None = None) -> DangerReading:
+        return DangerReading(NOTHING_SEEN)
 
     def export_session(self, session_id: str) -> Session:
         return Session()

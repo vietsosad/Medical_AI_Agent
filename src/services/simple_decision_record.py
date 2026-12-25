@@ -14,6 +14,11 @@ Now, in the transaction where a case concludes:
 2. ``stage_decision_record`` stores the proof and the handoff built from it in
    the append-only ``simple_agent_decision_records``.
 
+A finished case can be missing nothing but the resource count, which only
+staff may give. When a nurse enters it, ``conclude_with_staff_count`` has the
+same criteria decide again, under the same verification, and the result is the
+case's next record version; the AI's own conclusion stays as it was stored.
+
 On read, ``render_handoff`` returns the stored handoff with the live alert
 added, and says where it came from (``record``):
 
@@ -36,10 +41,17 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.db_models import SimpleAgentChatSession, SimpleAgentDecisionRecord
+from src.models.db_models import SimpleAgentChatSession, SimpleAgentDecisionRecord, utc_iso
 from src.simple_agent.corpus import Corpus
+from src.simple_agent.decision import decide_with_staff_count
 from src.simple_agent.fingerprint import DECISION_POLICY_VERSION
-from src.simple_agent.outcome import INSUFFICIENT_EVIDENCE, PROOF_NOT_VERIFIED
+from src.simple_agent.outcome import (
+    INSUFFICIENT_EVIDENCE,
+    NO_PROVEN_CRITERION,
+    PROOF_NOT_VERIFIED,
+    PROPOSED,
+    RESOURCE_COUNT_ENTERED,
+)
 from src.simple_agent.proof import DecisionProof, build_decision_proof, verify_decision_proof
 from src.simple_agent.sbar import (
     CaseAlert,
@@ -102,40 +114,80 @@ def conclude(
     decision = result["decision"]
     if decision.get("action") not in _TERMINAL_ACTIONS:
         return None
-    levels = [int(level) for level in decision.get("matched_esi_levels") or []]
-    reasons = [str(reason) for reason in decision.get("status_reasons") or []]
-    proof = build_decision_proof(
-        corpus=corpus,
-        session=engine_session,
-        session_id=session_id,
-        matched_esi_levels=levels,
+    conclusion = _verified(
+        levels=[int(level) for level in decision.get("matched_esi_levels") or []],
         status_v2=decision.get("status_v2"),
-        status_reasons=reasons,
-        policy_version=DECISION_POLICY_VERSION,
+        reasons=[str(reason) for reason in decision.get("status_reasons") or []],
+        engine_session=engine_session,
+        corpus=corpus,
+        session_id=session_id,
     )
+    if conclusion.withheld_esi is not None:
+        decision.update(
+            matched_esi_levels=[],
+            matched_atoms=[],
+            status_v2=conclusion.proof.status_v2,
+            status_reasons=list(conclusion.proof.reason_codes),
+        )
+    return conclusion
+
+
+def conclude_with_staff_count(
+    *, engine_session: Session, corpus: Corpus, session_id: str, resource_count: int
+) -> Conclusion:
+    """Decide a finished case again with the resource count staff entered, and verify the result.
+
+    No model is called and nothing the patient said changes. ``engine_session``
+    keeps the count and the criteria that decided, for the caller to store.
+    """
+    level = decide_with_staff_count(corpus, engine_session, resource_count)
+    return _verified(
+        levels=[level] if level is not None else [],
+        status_v2=PROPOSED if level is not None else INSUFFICIENT_EVIDENCE,
+        reasons=[RESOURCE_COUNT_ENTERED] if level is not None else [NO_PROVEN_CRITERION, RESOURCE_COUNT_ENTERED],
+        engine_session=engine_session,
+        corpus=corpus,
+        session_id=session_id,
+    )
+
+
+def _verified(
+    *,
+    levels: list[int],
+    status_v2: str | None,
+    reasons: list[str],
+    engine_session: Session,
+    corpus: Corpus,
+    session_id: str,
+) -> Conclusion:
+    """The conclusion with its proof checked; a level whose proof fails is withheld."""
+
+    def prove(levels: list[int], status_v2: str | None, reasons: list[str]) -> DecisionProof:
+        return build_decision_proof(
+            corpus=corpus,
+            session=engine_session,
+            session_id=session_id,
+            matched_esi_levels=levels,
+            status_v2=status_v2,
+            status_reasons=reasons,
+            policy_version=DECISION_POLICY_VERSION,
+        )
+
+    proof = prove(levels, status_v2, reasons)
     problems = verify_decision_proof(proof, corpus=corpus, session=engine_session)
     withheld: int | None = None
     if proof.proposed_esi is not None and problems:
         withheld = proof.proposed_esi
-        reasons = [*reasons, PROOF_NOT_VERIFIED]
-        decision.update(
-            matched_esi_levels=[], matched_atoms=[], status_v2=INSUFFICIENT_EVIDENCE, status_reasons=reasons
-        )
-        proof = build_decision_proof(
-            corpus=corpus,
-            session=engine_session,
-            session_id=session_id,
-            matched_esi_levels=[],
-            status_v2=INSUFFICIENT_EVIDENCE,
-            status_reasons=reasons,
-            policy_version=DECISION_POLICY_VERSION,
-        )
-    level_list = [proof.proposed_esi] if proof.proposed_esi is not None else []
+        proof = prove([], INSUFFICIENT_EVIDENCE, [*reasons, PROOF_NOT_VERIFIED])
     return Conclusion(
         proof=proof,
         problems=problems,
         withheld_esi=withheld,
-        sbar=conclusion_sbar(corpus=corpus, session=engine_session, matched_esi_levels=level_list),
+        sbar=conclusion_sbar(
+            corpus=corpus,
+            session=engine_session,
+            matched_esi_levels=[proof.proposed_esi] if proof.proposed_esi is not None else [],
+        ),
     )
 
 
@@ -182,8 +234,10 @@ async def latest_decision_record(db: AsyncSession, session_id: str) -> SimpleAge
 def _record_note(source: str, row: SimpleAgentDecisionRecord | None) -> str:
     """One sentence saying where the handoff came from, the same on every channel."""
     if source == FROM_RECORD and row is not None:
+        entered = RESOURCE_COUNT_ENTERED in ((row.proof or {}).get("reason_codes") or [])
+        moment = "sau khi nhân viên y tế nhập số nguồn lực" if entered else "lúc AI kết luận"
         made = (
-            f"Bản ghi lúc AI kết luận (phiên bản {row.version}, {vietnam_clock(row.recorded_at)}), "
+            f"Bản ghi {moment} (phiên bản {row.version}, {vietnam_clock(row.recorded_at)}), "
             f"theo bộ tiêu chí {row.release_id or 'không rõ'}"
         )
         if row.verification_status == VERIFIED:
@@ -217,7 +271,7 @@ def render_handoff(
         handoff["record"] = {
             "source": FROM_RECORD,
             "version": record.version,
-            "recorded_at": record.recorded_at.isoformat(),
+            "recorded_at": utc_iso(record.recorded_at),
             "release_id": record.release_id,
             "verification": record.verification_status,
             "note": _record_note(FROM_RECORD, record),

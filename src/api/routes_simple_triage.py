@@ -33,12 +33,18 @@ Safety contract of a turn (ADR-0002, plan P0-05; replaces ADR-0001 D1):
 4. an unflagged turn runs the model, bounded by
    ``simple_agent_turn_timeout_seconds``; if it fails nothing is stored, and
    the patient gets 502 and can retry;
-5. a client-minted ``client_message_id`` makes every send idempotent: a retry
+5. next to that turn, one small model call reads the message for danger the
+   screen has no phrase for (ADR-0004). It can only raise: a danger it finds
+   drops the turn and takes the message through 2. and 3. as if the screen had
+   caught it. Anything else changes nothing the patient sees, and the stored
+   turn says whether the reading took place;
+6. a client-minted ``client_message_id`` makes every send idempotent: a retry
    returns the turn already recorded, never a second case or a second turn.
 """
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import uuid
@@ -66,6 +72,7 @@ from src.models.db_models import (
     SimpleAgentSessionRecord,
     User,
     get_utc_now,
+    utc_iso,
 )
 from src.services.sbar_pdf import SbarPdfData, build_sbar_pdf
 from src.services.simple_alert_lifecycle import RecordedSignal, case_alert, record_signal, seen_at
@@ -87,6 +94,7 @@ from src.simple_agent.case_events import (
     announce_case_events,
     record_case_event,
 )
+from src.simple_agent.danger_reader import DangerReading
 from src.simple_agent.emergency_screen import EmergencySignal, emergency_guidance, screen_patient_message
 from src.simple_agent.follow_ups import (
     FOLLOW_UP_WINDOW_DAYS,
@@ -261,6 +269,7 @@ def _record_to_session_dict(record: SimpleAgentSessionRecord) -> dict[str, Any]:
         "resource_count_hypothesis": record.resource_count_hypothesis,
         # NULL on rows saved before the column existed: no estimate was used.
         "resource_count_hypothesis_used": bool(record.resource_count_hypothesis_used),
+        "staff_resource_count": record.staff_resource_count,
         "history": record.history,
         "tool_log_tail": record.tool_log_tail,
     }
@@ -287,6 +296,7 @@ def _apply_session_dict_to_record(record: SimpleAgentSessionRecord, data: dict[s
     record.resource_count_estimated = data["resource_count_estimated"]
     record.resource_count_hypothesis = data.get("resource_count_hypothesis")
     record.resource_count_hypothesis_used = bool(data.get("resource_count_hypothesis_used"))
+    record.staff_resource_count = data.get("staff_resource_count")
     record.history = data["history"]
     record.tool_log_tail = data["tool_log_tail"]
     record.updated_at = get_utc_now()
@@ -818,10 +828,6 @@ def _map_pilot_review_status(review_info: dict[str, Any] | None) -> str:
     return "OVERRIDDEN" if review_info["is_overridden"] else "APPROVED"
 
 
-def _iso_utc(moment: Any) -> str | None:
-    return f"{moment.isoformat()}Z" if moment else None
-
-
 def _escalation_due(chat_session: SimpleAgentChatSession, review_info: dict[str, Any] | None) -> bool:
     """A flagged case no human has acknowledged within the configured window.
 
@@ -847,9 +853,9 @@ def _follow_up_block(review_info: dict[str, Any] | None, follow_up_info: dict[st
             count=count,
             now=get_utc_now(),
         ),
-        "follow_up_closes_at": _iso_utc(follow_up_closes_at(reviewed_at)),
+        "follow_up_closes_at": utc_iso(follow_up_closes_at(reviewed_at)),
         "follow_up_count": count,
-        "last_follow_up_at": _iso_utc(follow_up_info["last_at"]) if follow_up_info else None,
+        "last_follow_up_at": utc_iso(follow_up_info["last_at"]) if follow_up_info else None,
         "last_follow_up_status": follow_up_info["last_status"] if follow_up_info else None,
     }
 
@@ -866,9 +872,9 @@ def _chat_session_summary(
         "profile_id": chat_session.profile_id,
         "initial_message": chat_session.initial_message,
         "turn_count": chat_session.turn_count,
-        "started_at": chat_session.started_at.isoformat(),
-        "last_activity_at": chat_session.last_activity_at.isoformat(),
-        "completed_at": chat_session.completed_at.isoformat() if chat_session.completed_at else None,
+        "started_at": utc_iso(chat_session.started_at),
+        "last_activity_at": utc_iso(chat_session.last_activity_at),
+        "completed_at": utc_iso(chat_session.completed_at),
         "final_route": chat_session.final_route,
         "final_action": chat_session.final_action,
         "matched_esi_levels": chat_session.matched_esi_levels,
@@ -884,7 +890,7 @@ def _chat_session_summary(
         "decision_reason_code": review_info["decision_reason_code"] if review_info else None,
         "decision_note": review_info["decision_note"] if review_info else None,
         "reviewer_name": review_info["reviewer_name"] if review_info else None,
-        "reviewed_at": _iso_utc(review_info["reviewed_at"]) if review_info else None,
+        "reviewed_at": utc_iso(review_info["reviewed_at"]) if review_info else None,
         "review_display_status": _map_pilot_review_status(review_info),
         # Unread NURSE care-team replies -- lets the patient's session list/
         # sidebar show "có tin mới" without needing that exact session open.
@@ -893,8 +899,8 @@ def _chat_session_summary(
         # seen it yet -- and what to do when nobody has.
         "attention_required": bool(chat_session.attention_required),
         "attention_reason": chat_session.attention_reason,
-        "attention_raised_at": _iso_utc(chat_session.attention_raised_at),
-        "attention_acknowledged_at": _iso_utc(review_info.get("acknowledged_at")) if review_info else None,
+        "attention_raised_at": utc_iso(chat_session.attention_raised_at),
+        "attention_acknowledged_at": utc_iso(review_info.get("acknowledged_at")) if review_info else None,
         "escalation_due": _escalation_due(chat_session, review_info),
         "corpus_release_id": chat_session.corpus_release_id,
         # "Theo dõi sau kết quả": open for FOLLOW_UP_WINDOW_DAYS after the
@@ -904,6 +910,48 @@ def _chat_session_summary(
 
 
 # -- turns -----------------------------------------------------------------------
+
+
+class _DangerFoundError(Exception):
+    """The second reading found danger: the message starts over on the alert path."""
+
+    def __init__(self, signal: EmergencySignal) -> None:
+        super().__init__(signal.rule_id)
+        self.signal = signal
+
+
+async def _model_turn(
+    runtime: SimpleAgentRuntime, session_id: str, message: str, *, restore: Session | None, question: str | None = None
+) -> dict[str, Any]:
+    """The agent's answer to a message the screen left quiet, unless ``_DangerFoundError`` (ADR-0004).
+
+    The turn and the second reading start together, so the reading adds no
+    wait to an ordinary turn, and a danger is answered without waiting for the
+    agent. A turn that fails still waits for its reading: the alert must not be
+    lost with it.
+    """
+    turn = asyncio.create_task(runtime.process_turn(session_id, message, restore=restore))
+    try:
+        reading: DangerReading = await runtime.read_danger(message, question=question)
+        if reading.signal is not None:
+            raise _DangerFoundError(reading.signal)
+        try:
+            result = await turn
+        except Exception:
+            logger.exception("simple_agent: the model turn failed | session=%s", session_id)
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
+    finally:
+        # Dropped or already over; a dropped turn leaves no hot session behind.
+        turn.cancel()
+        await asyncio.gather(turn, return_exceptions=True)
+    result["decision"]["danger_reading"] = reading.as_dict()
+    return result
+
+
+def _last_agent_message(record: SimpleAgentSessionRecord) -> str | None:
+    """What the patient is answering, as the second reading is told."""
+    speaker, text = record.history[-1] if record.history else ("", "")
+    return text if speaker == "agent" else None
 
 
 async def _start_once(
@@ -968,11 +1016,7 @@ async def _start_once(
 
     # Nothing is persisted before the model answers, so a failed opening is
     # safe to retry with the same client_message_id.
-    try:
-        result = await runtime.process_turn(session_id, payload.message, restore=initial_session)
-    except Exception:
-        logger.exception("simple_agent /start turn failed | session=%s", session_id)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
+    result = await _model_turn(runtime, session_id, payload.message, restore=initial_session)
     _stamp_result(result, stamp)
     conclusion = await _finish_model_turn(session, result, record, runtime, card, choice)
     _apply_turn_outcome_to_chat_session(chat_session, result)
@@ -998,6 +1042,16 @@ async def start_simple_triage(
     # Screened before anything can fail: a database outage must not stand
     # between a flagged message and its guidance (plan P0-05).
     signal = screen_patient_message(payload.message)
+    try:
+        return await _start_reply(payload, current_user, session, signal)
+    except _DangerFoundError as found:
+        return await _start_reply(payload, current_user, session, found.signal)
+
+
+async def _start_reply(
+    payload: StartSimpleTriageRequest, current_user: User, session: SessionDep, signal: EmergencySignal | None
+) -> dict[str, Any]:
+    """The reply to an opening; one that is flagged always gets its guidance."""
     # Every reply leaves through patient_reply: the stored snapshot keeps the
     # trace, the patient's client gets the allowlist (plan §7.1).
     try:
@@ -1042,6 +1096,8 @@ async def _continue_once(
     session: SessionDep,
     signal: EmergencySignal | None,
 ) -> dict[str, Any]:
+    # Each row is read as it is now, also when a second reading starts the
+    # message over: the case may have changed while the model answered.
     chat_session = await _get_owned_chat_session(session_id, current_user.id, session)
     if payload.client_message_id:
         prior = await _find_patient_turn(session, session_id, payload.client_message_id)
@@ -1054,7 +1110,11 @@ async def _continue_once(
             detail="Phiên này đã kết thúc. Vui lòng bắt đầu phiên mới nếu cần hỏi thêm.",
         )
     review = (
-        await session.execute(select(SimpleAgentNurseReview).where(SimpleAgentNurseReview.session_id == session_id))
+        await session.execute(
+            select(SimpleAgentNurseReview)
+            .where(SimpleAgentNurseReview.session_id == session_id)
+            .execution_options(populate_existing=True)
+        )
     ).scalars().first()
     closed = review is not None and review.review_status == _REVIEW_HANDED_OFF
     if completed and closed and signal is not None:
@@ -1063,7 +1123,11 @@ async def _continue_once(
         return {"session_id": session_id, **_closed_case_alert(signal, Session(), turn_recorded=False)}
 
     record = (
-        await session.execute(select(SimpleAgentSessionRecord).where(SimpleAgentSessionRecord.session_id == session_id))
+        await session.execute(
+            select(SimpleAgentSessionRecord)
+            .where(SimpleAgentSessionRecord.session_id == session_id)
+            .execution_options(populate_existing=True)
+        )
     ).scalars().first()
     if record is None:
         raise HTTPException(
@@ -1148,11 +1212,9 @@ async def _continue_once(
     elif not runtime.has_hot_session(session_id):
         restore = deserialize_session(_record_to_session_dict(record))
     stamp = _release_stamp(runtime)
-    try:
-        result = await runtime.process_turn(session_id, payload.message, restore=restore)
-    except Exception:
-        logger.exception("simple_agent /chat turn failed | session=%s", session_id)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_TURN_FAILED_DETAIL) from None
+    result = await _model_turn(
+        runtime, session_id, payload.message, restore=restore, question=_last_agent_message(record)
+    )
 
     changed = await _reply_if_case_changed(session, chat_session, record)
     if changed is not None:
@@ -1200,6 +1262,20 @@ async def continue_simple_triage(
     _require_enabled()
     signal = screen_patient_message(payload.message)
     try:
+        return await _continue_reply(session_id, payload, current_user, session, signal)
+    except _DangerFoundError as found:
+        return await _continue_reply(session_id, payload, current_user, session, found.signal)
+
+
+async def _continue_reply(
+    session_id: str,
+    payload: SimpleTriageMessageRequest,
+    current_user: User,
+    session: SessionDep,
+    signal: EmergencySignal | None,
+) -> dict[str, Any]:
+    """The reply to a later message; one that is flagged always gets its guidance."""
+    try:
         # One turn at a time per case in this process: turn_index stays unique
         # and a retried client_message_id waits, then replays.
         async with _turn_locks.hold(("chat", session_id)):
@@ -1239,7 +1315,7 @@ async def get_simple_triage_session_events(
     return {
         "session_id": session_id,
         "events": [
-            {"id": row.id, "event_type": row.event_type, "created_at": _iso_utc(row.created_at)}
+            {"id": row.id, "event_type": row.event_type, "created_at": utc_iso(row.created_at)}
             for row in rows
         ],
     }
@@ -1348,7 +1424,7 @@ async def get_simple_triage_session(
                 # query or reason notes the stored snapshot keeps for audit.
                 # `{}` for PATIENT rows (nothing snapshotted there).
                 "decision_snapshot": patient_decision(m.decision_snapshot),
-                "created_at": m.created_at.isoformat(),
+                "created_at": utc_iso(m.created_at),
             }
             for m in messages
         ],
@@ -1509,10 +1585,12 @@ async def _get_owned_chat_session(
 ) -> SimpleAgentChatSession:
     chat_session = (
         await session.execute(
-            select(SimpleAgentChatSession).where(
+            select(SimpleAgentChatSession)
+            .where(
                 SimpleAgentChatSession.session_id == session_id,
                 SimpleAgentChatSession.patient_id == current_user_id,
             )
+            .execution_options(populate_existing=True)
         )
     ).scalars().first()
     if chat_session is None:
@@ -1732,8 +1810,8 @@ async def get_care_team_thread(
                 "id": row.id,
                 "sender": "patient" if row.sender == "PATIENT" else "staff",
                 "content": row.content,
-                "created_at": row.created_at.isoformat(),
-                "read_at": row.read_at.isoformat() if row.read_at else None,
+                "created_at": utc_iso(row.created_at),
+                "read_at": utc_iso(row.read_at),
             }
             for row in rows
         ],
@@ -1837,7 +1915,9 @@ async def submit_follow_up(
         return _follow_up_outcome(existing, replayed=True)
 
     review_info = (await _review_info_by_session(session, [session_id])).get(session_id)
-    if chat_session.status != "COMPLETED" or not review_info or review_info["review_status"] != _REVIEW_HANDED_OFF:
+    # The nurse closes the case. An alert stops the AI interview before
+    # COMPLETED, but its signed handoff opens the same window as GET reports.
+    if not review_info or review_info["review_status"] != _REVIEW_HANDED_OFF:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_FOLLOW_UP_NOT_CLOSED_DETAIL)
     count = len(await _follow_ups_of(session_id, session))
     if count >= MAX_FOLLOW_UPS_PER_CASE:

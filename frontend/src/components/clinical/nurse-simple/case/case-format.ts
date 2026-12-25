@@ -37,10 +37,18 @@ function requirementValue(value: SimpleSatisfiedRequirementDTO["actual_value"]):
   return String(value);
 }
 
-/** "Nhiệt độ ≥ 39: 39" -- điều kiện của phác đồ, rồi giá trị người bệnh đã khai. */
+/** Giá trị không phải do người bệnh khai thì nói rõ là của ai (`fact_origins` ở backend). */
+const REQUIREMENT_SOURCE: Record<string, string> = {
+  STAFF_ENTRY: "nhân viên y tế nhập",
+  MODEL_ESTIMATE: "AI ước lượng",
+};
+
+/** "Nhiệt độ ≥ 39: 39" -- điều kiện của phác đồ, rồi giá trị đã chứng minh nó. */
 export function describeRequirement(requirement: SimpleSatisfiedRequirementDTO): string {
   const symbol = OPERATOR_SYMBOLS[requirement.operator] ?? requirement.operator;
-  return `${requirement.name} ${symbol} ${requirementValue(requirement.expected_value)}: ${requirementValue(requirement.actual_value)}`;
+  const text = `${requirement.name} ${symbol} ${requirementValue(requirement.expected_value)}: ${requirementValue(requirement.actual_value)}`;
+  const source = REQUIREMENT_SOURCE[requirement.origin ?? ""];
+  return source ? `${text} (${source})` : text;
 }
 
 type PatientProfile = NonNullable<SimpleNursePatientContactDTO["profile"]>;

@@ -40,6 +40,7 @@ from src.models.db_models import (
     get_utc_now,
 )
 from src.services.db import POSTGRES_ONLY_TABLES, get_async_session
+from src.simple_agent.danger_reader import NOTHING_SEEN, DangerReading
 from src.simple_agent.realtime import SIMPLE_STAFF_QUEUE_TOPIC, get_event_bus
 from src.simple_agent.session import Session
 
@@ -65,6 +66,9 @@ class FakeRuntime:
                 "matched_atoms": [],
             },
         }
+
+    async def read_danger(self, message: str, *, question: str | None = None) -> DangerReading:
+        return DangerReading(NOTHING_SEEN)
 
     def export_session(self, session_id: str) -> Session:
         return Session()
@@ -149,6 +153,30 @@ async def _closed_case(client: AsyncClient, key: str) -> str:
 
 def _url(session_id: str) -> str:
     return f"/api/v1/simple-triage/sessions/{session_id}/follow-ups"
+
+
+@pytest.mark.asyncio
+async def test_an_alert_closed_by_staff_accepts_a_flagged_check_in_without_an_ai_conclusion(client) -> None:
+    start = await client.post("/api/v1/simple-triage/start", json={"message": "Tôi vừa ngất xỉu."})
+    sid = start.json()["session_id"]
+    assert start.json()["decision"]["status_v2"] == "ALERT"
+    payload = {"status": "BETTER", "note": "Bây giờ tôi khó thở dữ dội.", "client_message_id": "fu-held-001"}
+    assert (await client.post(_url(sid), json=payload)).status_code == 409
+    path = f"/api/v1/nurse-simple/cases/{sid}"
+    claim = await client.post(path + "/claim", json={"version": 0, "action": "CLAIM"})
+    decision = await client.post(path + "/decision", json={
+        "version": claim.json()["case_version"], "decision_type": "ADJUST_ESI", "final_esi": 2,
+        "reason_code": "OTHER", "note": "Ca kiểm thử bàn giao.",
+    })
+    assert decision.status_code == 200
+    assert (await client.get(_url(sid))).json()["open"] is True
+    saved = await client.post(_url(sid), json=payload)
+    assert saved.status_code == 201
+    assert saved.json()["next_step"] == "EMERGENCY"
+    assert "115" in saved.json()["safety_message"]
+    assert (await client.post(_url(sid), json=payload)).json()["replayed"] is True
+    state = (await client.get(f"/api/v1/simple-triage/sessions/{sid}")).json()
+    assert (state["review_status"], state["final_esi"], state["follow_up_count"]) == ("HANDED_OFF", 2, 1)
 
 
 async def _follow_up_rows(maker: async_sessionmaker[AsyncSession], session_id: str) -> list[SimpleAgentFollowUp]:

@@ -10,6 +10,7 @@ Tuân thủ nghiêm ngặt hiến pháp clinical-rag-guardrails:
 """
 
 import json
+import logging
 import os
 import re
 import time
@@ -17,6 +18,8 @@ from functools import lru_cache
 from typing import Any
 
 from src.agents.nodes.intent_classifier import normalize_vietnamese_text
+
+logger = logging.getLogger(__name__)
 
 # Tổ hợp bộ từ khóa khẩn cấp sinh tử theo tiếng Việt & tiếng Anh (Báo Động Đỏ <50ms)
 CORE_RED_FLAG_KEYWORDS = [
@@ -83,6 +86,9 @@ def load_ontology_red_flags() -> list[tuple[str, str, int]]:
                             additional_flags.append((term.lower(), rule_id, esi))
         except Exception as e:
             print(f"⚠️ [Guardrails] Lỗi đọc ontology_vi_en.json: {e}")
+    else:
+        # The deployed image once left this file out and nothing said so.
+        logger.warning("Red-flag vocabulary %s is missing; only the built-in phrases are screened.", ontology_path)
     return additional_flags
 
 
@@ -259,6 +265,14 @@ def fold_for_screening(text: str) -> str:
     return re.sub(r"[^a-z0-9\s]", " ", folded).strip()
 
 
+def _candidate_body(keyword: str) -> str:
+    return r"[a-z]?\s+".join(re.escape(token) for token in fold_for_screening(keyword).split())
+
+
+def _whole_words(body: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![a-z0-9])(?:{body})[a-z]?(?![a-z0-9])")
+
+
 @lru_cache(maxsize=2048)
 def _candidate_pattern(keyword: str) -> re.Pattern[str] | None:
     """Build a recall-oriented matcher tolerating one stray letter per token.
@@ -268,11 +282,18 @@ def _candidate_pattern(keyword: str) -> re.Pattern[str] | None:
     into a monotonic safety lock. Recall is therefore worth more here than
     precision, and a missed match is the expensive error.
     """
-    tokens = [token for token in fold_for_screening(keyword).split() if token]
-    if not tokens:
-        return None
-    body = r"[a-z]?\s+".join(re.escape(token) for token in tokens)
-    return re.compile(rf"(?<![a-z0-9]){body}[a-z]?(?![a-z0-9])")
+    body = _candidate_body(keyword)
+    return _whole_words(body) if body else None
+
+
+# Every configured phrase, and every ESI 1 pattern, as one pattern each. Most
+# messages match neither, so one scan replaces one per phrase; a match only
+# says that the ordered lists are worth reading.
+_ANY_RED_FLAG_PHRASE = _whole_words(
+    "|".join(filter(None, (_candidate_body(keyword) for keyword, _rule_id, _esi in EXTENDED_RED_FLAGS)))
+)
+_ANY_ESI1_PATTERN = re.compile("|".join(pattern.pattern for pattern, _trigger, _rule_id in ESI1_PATTERN_RED_FLAGS))
+_DIGIT = re.compile(r"\d")
 
 
 def _mentions_candidate(folded_text: str, keyword: str) -> bool:
@@ -305,6 +326,8 @@ def _is_negated_mention(folded_text: str, keyword: str) -> bool:
 
 
 def _pattern_redflag(folded_text: str) -> tuple[str, int, str] | None:
+    if not _ANY_ESI1_PATTERN.search(folded_text):
+        return None
     for pattern, trigger, safety_rule_id in ESI1_PATTERN_RED_FLAGS:
         if pattern.search(folded_text):
             return trigger, 1, safety_rule_id
@@ -338,8 +361,10 @@ def _trauma_hemorrhage_redflag(folded_text: str) -> tuple[str, int, str] | None:
 
 def extract_patient_reported_vitals(user_input: str) -> dict[str, int | float | str]:
     """Extract only explicitly labelled vital signs with conservative ranges."""
-    text = user_input.strip().lower().replace(",", ".")
     vitals: dict[str, int | float | str] = {}
+    if not _DIGIT.search(user_input):
+        return vitals
+    text = user_input.strip().lower().replace(",", ".")
 
     blood_pressure = re.search(
         r"(?:huyết\s*áp|blood\s*pressure|\bbp\b)\s*(?:là|:|=)?\s*(\d{2,3})\s*/\s*(\d{2,3})",
@@ -457,7 +482,7 @@ def screen_red_flag_candidate(user_input: str) -> dict[str, Any] | None:
             "candidate_source": "DETERMINISTIC_REFLEX",
         }
 
-    for keyword, safety_rule_id, esi_level in EXTENDED_RED_FLAGS:
+    for keyword, safety_rule_id, esi_level in EXTENDED_RED_FLAGS if _ANY_RED_FLAG_PHRASE.search(folded) else ():
         if _mentions_candidate(folded, keyword) and not _is_negated_mention(folded, keyword):
             elapsed_ms = (time.perf_counter() - start_time) * 1000.0
             return {

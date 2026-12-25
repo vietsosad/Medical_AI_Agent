@@ -14,6 +14,9 @@ Write authority (plan P0-03, 17/12/2026). A model write is refused, with a
   question, a gate field, the self-safety field under a safety screen, a field
   already described for this subject, a field of an asserted concept, or one a
   search returned. A guessed ID is not grounds to write.
+- ``NOT_STATED``: the value says "no" or "not known" and no word of the
+  patient's message can say so. Silence stays open. The same code refuses a
+  finding that only shares a word with what was said (misreadings.py).
 
 The agent's own deterministic writes -- recovering a dropped measurement or
 concept, the pre-ask check -- go through ``system_record_*``: they run after
@@ -26,13 +29,16 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import unicodedata
 from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 
-from .corpus import Corpus, cosine_scores, tokenize, validate_fact
+from .corpus import Corpus, cosine_scores, reciprocal_rank_fusion, tokenize, validate_fact
 from .decision import atom_status, decision_facts, gate_satisfied, retrieve_atoms, retrieve_fact_targets_scored
+from .misreadings import misreading
 from .session import Session
 
 logger = logging.getLogger(__name__)
@@ -44,18 +50,20 @@ logger = logging.getLogger(__name__)
 # trời đẹp quá" scores ~0.40 against its best-matching concept -- 0.20 let
 # essentially everything through.
 MIN_RELEVANT_SCORE = 0.40
-# How many candidates survive rerank and get returned to the model.
+# How many candidates besides the exact aliases are returned to the model.
 EMBEDDING_CANDIDATES = 5
-# How many raw-cosine hits are pulled before reranking -- wider than the
-# final candidate count so a correct concept whose alias wording doesn't
-# closely match the query's phrasing (pure semantic score) still has a
-# chance to be pulled back up by the lexical-overlap bonus below.
+# How many hits of the meaning ranking and of the keyword ranking take part in
+# the fusion -- wider than the final count, so that a concept both rankings
+# place in the middle can still rise above one that only a single ranking likes.
 EMBEDDING_POOL_SIZE = 30
-# Rerank score = semantic cosine + this weight * token-overlap ratio against
-# a concept's aliases/canonical_name. A cheap, deterministic hybrid signal:
-# semantic alone missed concept:chest_pain entirely (ranked #15) for "tôi
-# thấy nhói ở bên trái ngực" even though "nhói ngực"/"ngực" literally appear
-# in its aliases, just not as a contiguous substring lexical_concepts can catch.
+# A concept found by its words alone must still be this near in meaning. Lower
+# than MIN_RELEVANT_SCORE because the shared words are evidence of their own;
+# without it, "trời đẹp quá" pulls in whatever label happens to share a word.
+MIN_KEYWORD_SCORE = 0.35
+# Closeness for the ambiguity flag = semantic cosine + this weight * the share
+# of the query's words the concept's labels use. The order of the candidates
+# comes from rank fusion instead (see _rank_concepts); ranks cannot say how
+# near two candidates are to each other.
 LEXICAL_OVERLAP_WEIGHT = 0.20
 # Ambiguity is judged against the #1 candidate only (not chained adjacent
 # pairs, which let a middling match drag in everything near it transitively),
@@ -97,7 +105,31 @@ REFUSED_TURN_FINISHED = "TURN_FINISHED"
 REFUSED_CLINICIAN_ONLY = "CLINICIAN_ONLY"
 REFUSED_NOT_GRANTED = "NOT_GRANTED"
 AUTHORITY_REFUSALS = frozenset({REFUSED_TURN_FINISHED, REFUSED_CLINICIAN_ONLY, REFUSED_NOT_GRANTED})
+#: Refusal code of a "no" the patient did not say, or of a finding their words do not state.
+REFUSED_NOT_STATED = "NOT_STATED"
+_SAYS_NO_OR_NOT_KNOWN = frozenset({"NO", "NONE", "ABSENT", "UNKNOWN"})
+_CAN_SAY_NO = re.compile(
+    r"(?<!\w)(?:không|khong|khg|kg|ko|k|hông|hong|hổng|hỏng|hok|hem|chưa|chua|chẳng|chả|đâu|no"
+    r"|hết|het|khỏi|dứt|ngừng|ngưng|cầm|bình thường|binh thuong|bt|vẫn|tỉnh|ổn|khoẻ|khỏe|khoe|tốt|đều)(?!\w)",
+    re.IGNORECASE,
+)
+#: "Not well": a "không" that complains instead of denying.
+_NOT_WELL = re.compile(
+    r"(?<!\w)(?:không|khong|ko|k|hông|hong|chẳng|chả|chưa)\s+(?:được\s+|đc\s+)?"
+    r"(?:khoẻ|khỏe|khoe|ổn|thoải mái|bình thường|binh thuong)(?!\w)",
+    re.IGNORECASE,
+)
 SELF_SAFETY_FACT_ID = "fact_target:self_safety_status"
+
+#: Why ``finish_turn`` was sent back (complaint_reminder).
+NO_COMPLAINT_RECORDED = "NO_COMPLAINT_RECORDED"
+_CLAUSE_END = re.compile(r"[.,;!?\n]+")
+#: A shorter message that names no problem is simply asked about. Sent back too,
+#: "tôi không biết nữa" became the complaint "confusion" (24/12/2026).
+REMINDER_MIN_WORDS = 12
+#: At most this many clauses of a message are looked up, each showing this many concepts.
+REMINDER_CLAUSES = 8
+REMINDER_CONCEPTS_PER_CLAUSE = 3
 
 _TOOL_METHODS = {
     "get_session_state",
@@ -151,6 +183,8 @@ class AgentToolbox:
         # fact_target ids a search returned to the model this turn: part of
         # what it may write (see granted_fact_ids).
         self.surfaced_fact_ids: set[str] = set()
+        # finish_turn is sent back at most once a turn (see complaint_reminder).
+        self.complaint_reminded = False
 
     def dispatch(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if name not in _TOOL_METHODS:
@@ -158,10 +192,12 @@ class AgentToolbox:
             logger.debug("TOOL %s(%s) -> %s", name, arguments, result)
             return result
         method = getattr(self, name)
-        try:
-            result = method(**arguments)
-        except TypeError as exc:
-            result = {"ok": False, "error": f"Bad arguments for {name}: {exc}"}
+        result = self.complaint_reminder(arguments) if name == "finish_turn" else None
+        if result is None:
+            try:
+                result = method(**arguments)
+            except TypeError as exc:
+                result = {"ok": False, "error": f"Bad arguments for {name}: {exc}"}
         self._log(name, arguments, result, actor="model")
         return result
 
@@ -368,68 +404,58 @@ class AgentToolbox:
         """Core of search_clinical_concepts, minus the seen_concept_ids side
         effect and the final [:12] cap -- shared with prime_proactive_candidates
         so both use identical ranking/ambiguity logic instead of two
-        implementations drifting apart."""
-        lexical_ids = self.corpus.lexical_concepts(query)
+        implementations drifting apart.
+
+        Hybrid search: three rankings of the concepts -- by meaning (cosine),
+        by the words a label shares with the query, and by labels said word for
+        word -- fused by reciprocal rank. Every exact alias is kept, plus the
+        best EMBEDDING_CANDIDATES of the rest."""
+        exact = self.corpus.lexical_concepts(query)
         scores = cosine_scores(self.embed(query), self.corpus.concept_embeddings)
-        pool_order = np.argsort(scores)[::-1][:EMBEDDING_POOL_SIZE]
+        cosine = {
+            meta["concept_id"]: float(score) for meta, score in zip(self.corpus.concept_metadata, scores, strict=True)
+        }
+        by_meaning = [cid for cid in sorted(cosine, key=lambda cid: -cosine[cid]) if cosine[cid] >= MIN_RELEVANT_SCORE]
+        by_words = [cid for cid in self.corpus.keyword_concepts(query) if cosine.get(cid, 0.0) >= MIN_KEYWORD_SCORE]
+        fused = reciprocal_rank_fusion([by_meaning[:EMBEDDING_POOL_SIZE], by_words[:EMBEDDING_POOL_SIZE], exact])
+        others = [cid for cid in fused if cid not in exact][:EMBEDDING_CANDIDATES]
 
+        # Normalised by the QUERY's token count (recall), not the concept's: a
+        # concept with many aliases has a large token vocabulary, and
+        # normalising by that would dilute the bonus for exactly the
+        # richly-described concepts we want it to reward.
         query_tokens = tokenize(query)
-        reranked: list[tuple[str, float, float]] = []  # (concept_id, semantic_score, combined_score)
-        for i in pool_order:
-            semantic_score = float(scores[i])
-            if semantic_score < MIN_RELEVANT_SCORE:
-                continue
-            concept_id = self.corpus.concept_metadata[i]["concept_id"]
-            concept_tokens = self.corpus.concept_tokens.get(concept_id) or set()
-            # Normalised by the QUERY's token count (recall), not the
-            # concept's: a concept with many aliases has a large token
-            # vocabulary, and normalising by that would dilute the bonus for
-            # exactly the richly-described concepts we want it to reward.
-            overlap_ratio = len(query_tokens & concept_tokens) / len(query_tokens) if query_tokens else 0.0
-            combined_score = semantic_score + LEXICAL_OVERLAP_WEIGHT * overlap_ratio
-            reranked.append((concept_id, semantic_score, combined_score))
-        reranked.sort(key=lambda item: item[2], reverse=True)
-        embedding_hits = [(cid, semantic_score) for cid, semantic_score, _ in reranked[:EMBEDDING_CANDIDATES]]
-        combined_by_id = {cid: combined for cid, _, combined in reranked[:EMBEDDING_CANDIDATES]}
+        closeness = {
+            cid: cosine[cid]
+            + LEXICAL_OVERLAP_WEIGHT
+            * len(query_tokens & self.corpus.concept_tokens.get(cid, set()))
+            / max(len(query_tokens), 1)
+            for cid in others
+        }
+        # Ambiguity: measured against the closest candidate only (not chained
+        # adjacent pairs, which let a middling match transitively drag in
+        # everything near it), as a *relative* fraction of its closeness. A
+        # curated corpus.distinguishes_from pair overrides this and is always
+        # ambiguous, since that's an explicit authoring signal that two concepts
+        # are commonly confused.
+        ambiguous: set[str] = set()
+        if others:
+            closest = max(others, key=lambda cid: closeness[cid])
+            for cid in others:
+                if cid != closest and closeness[closest] - closeness[cid] <= AMBIGUITY_RELATIVE_MARGIN * closeness[closest]:
+                    ambiguous |= {closest, cid}
+                if any(other in self.corpus.distinguishes_from.get(cid, ()) for other in others if other != cid):
+                    ambiguous.add(cid)
 
-        candidates: dict[str, dict[str, Any]] = {}
-        for concept_id in lexical_ids:
-            candidates[concept_id] = {
-                "concept_id": concept_id,
-                "canonical_name": self.corpus.concept_by_id[concept_id]["canonical_name"],
-                "confidence": "EXACT_ALIAS",
-            }
-
-        semantic_order = [cid for cid, _ in embedding_hits if cid not in candidates]
-        score_by_id = dict(embedding_hits)
-
-        # Ambiguity: measured against the #1 combined-ranked candidate only
-        # (not chained adjacent pairs, which let a middling match transitively
-        # drag in everything near it), as a *relative* fraction of the top
-        # score. A curated corpus.distinguishes_from pair overrides this and
-        # is always ambiguous regardless of score, since that's an explicit
-        # authoring signal that two concepts are commonly confused.
-        ambiguous_ids: set[str] = set()
-        if semantic_order:
-            top_id = semantic_order[0]
-            top_score = combined_by_id[top_id]
-            for concept_id in semantic_order[1:]:
-                if top_score and (top_score - combined_by_id[concept_id]) / top_score <= AMBIGUITY_RELATIVE_MARGIN:
-                    ambiguous_ids.add(top_id)
-                    ambiguous_ids.add(concept_id)
-            for a in semantic_order:
-                if any(b in self.corpus.distinguishes_from.get(a, ()) for b in semantic_order if b != a):
-                    ambiguous_ids.add(a)
-
-        for concept_id in semantic_order:
-            candidates[concept_id] = {
-                "concept_id": concept_id,
-                "canonical_name": self.corpus.concept_by_id[concept_id]["canonical_name"],
-                "confidence": "AMBIGUOUS" if concept_id in ambiguous_ids else "CONFIDENT",
-                "score": round(score_by_id[concept_id], 3),
-            }
-
-        return [candidates[cid] for cid in lexical_ids] + [candidates[cid] for cid in semantic_order]
+        ranked: list[dict[str, Any]] = []
+        for cid in fused:
+            candidate = {"concept_id": cid, "canonical_name": self.corpus.concept_by_id[cid]["canonical_name"]}
+            if cid in exact:
+                ranked.append(candidate | {"confidence": "EXACT_ALIAS"})
+            elif cid in closeness:
+                confidence = "AMBIGUOUS" if cid in ambiguous else "CONFIDENT"
+                ranked.append(candidate | {"confidence": confidence, "score": round(cosine[cid], 3)})
+        return ranked
 
     def search_clinical_concepts(self, query: str) -> dict[str, Any]:
         ordered = self._rank_concepts(query)
@@ -592,6 +618,10 @@ class AgentToolbox:
             # the call outright, which would burn tool-call budget.
             label = self.session.subject_label if self.session.subject_type == "OTHER_PERSON" else "người đó"
 
+        refusal = self._misread_refusal(concept_id) if status == "ASSERTED" else None
+        if refusal is not None:
+            return refusal
+
         switched = self.session.switch_subject(subject, label)
         if switched:
             # Union, not replace: keep every concept_id search_clinical_concepts
@@ -624,10 +654,46 @@ class AgentToolbox:
         }
 
     def record_fact(self, fact_target_id: str, value: Any) -> dict[str, Any]:
-        refusal = self._model_write_refusal(fact_target_id)
+        refusal = self._model_write_refusal(fact_target_id) or self._silence_refusal(fact_target_id, value)
         if refusal is not None:
             return refusal
         return self._record_fact(fact_target_id, value)
+
+    def _silence_refusal(self, fact_target_id: str, value: Any) -> dict[str, Any] | None:
+        """Why this "no" (or "not known") may not be written, or None.
+
+        "tôi thấy khó chịu trong người" was recorded as no pain, no fever, no
+        dizziness and no trouble breathing (24/12/2026), and a fact that is
+        recorded is never asked. The words are only checked for being able to
+        say "no" at all; the pending question may be answered in any words.
+        """
+        if str(value).strip().upper() not in _SAYS_NO_OR_NOT_KNOWN or fact_target_id == self.session.last_question:
+            return None
+        said = self._last_patient_message()
+        if not said or _CAN_SAY_NO.search(_NOT_WELL.sub(" ", said)):
+            return None
+        return {
+            "ok": False,
+            "code": REFUSED_NOT_STATED,
+            "error": (
+                "Nothing in the patient's message says no to this, or that they do not know. Silence is not an "
+                "answer: leave it open, it is asked if it matters."
+            ),
+        }
+
+    def _misread_refusal(self, item_id: str, value: Any = None) -> dict[str, Any] | None:
+        """Why this finding is not what the patient's words say, or None. An answer to the pending question stands."""
+        if item_id == self.session.last_question:
+            return None
+        reason = misreading(item_id, value, "\n".join(self._patient_messages()))
+        return {"ok": False, "code": REFUSED_NOT_STATED, "error": reason} if reason else None
+
+    def _patient_messages(self) -> list[str]:
+        # Some keyboards send "ô" as two characters; the words looked for here are written as one.
+        return [unicodedata.normalize("NFC", text) for speaker, text in self.session.history if speaker == "patient"]
+
+    def _last_patient_message(self) -> str:
+        return next(reversed(self._patient_messages()), "")
 
     def system_record_fact(self, fact_target_id: str, value: Any, *, source: str) -> dict[str, Any]:
         """The agent's own deterministic write: a recovery or a pre-ask check.
@@ -652,6 +718,9 @@ class AgentToolbox:
                     "themselves stated; do not record a question you were about to ask them."
                 ),
             }
+        refusal = self._misread_refusal(fact_target_id, value)
+        if refusal is not None:
+            return refusal
         converted = validate_fact(target, value)
         if converted is None:
             schema = target.get("value_schema") or {}
@@ -780,6 +849,50 @@ class AgentToolbox:
         self.session.unknown_facts.add(fact_target_id)
         self.session.needs_precision.discard(fact_target_id)
         return {"ok": True, "marked_unknown": fact_target_id}
+
+    def complaint_reminder(self, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """The answer to a model that ends a triage turn without any complaint, or None. Given once a turn.
+
+        In 7 of 60 opening messages (24/12/2026) the model wrote down the
+        numbers, or nothing, and finished: "thai 38 tuần, gò 8 phút một lần"
+        was answered with a request to describe the symptoms. It now sees which
+        concepts each clause resembles and decides again; if the message names
+        no problem, its second finish_turn stands.
+        """
+        said = self._last_patient_message()
+        if (
+            self.complaint_reminded
+            or self.finished
+            or self.session.concepts
+            or arguments.get("intent") == "NON_CLINICAL"
+            or arguments.get("clarification")
+            or arguments.get("patient_wants_to_stop")
+            or len(said.split()) < REMINDER_MIN_WORDS
+        ):
+            return None
+        clauses = [clause.strip() for clause in _CLAUSE_END.split(said) if len(clause.split()) >= 2]
+        candidates = []
+        for clause in clauses[:REMINDER_CLAUSES]:
+            found = self._rank_concepts(clause)[:REMINDER_CONCEPTS_PER_CLAUSE]
+            if found:
+                candidates.append({"patient_said": clause, "concepts": found})
+                self.seen_concept_ids.update(item["concept_id"] for item in found)
+        if not candidates:
+            return None
+        self.complaint_reminded = True
+        return {
+            "ok": False,
+            "code": NO_COMPLAINT_RECORDED,
+            "error": (
+                "No complaint is recorded yet, so the patient would be asked to describe everything again. If the "
+                "message states a current problem of the patient or of the person they ask for, call record_concept "
+                "for the one that names it best (no search needed, these ids are valid), then call finish_turn again. "
+                "An age, a measurement, a general question, a hypothetical and someone else's story are not a "
+                "complaint. If two candidates fit equally well, finish with a clarification; if the message states "
+                "no current problem, call finish_turn again as you did."
+            ),
+            "candidates": candidates,
+        }
 
     def finish_turn(
         self,
