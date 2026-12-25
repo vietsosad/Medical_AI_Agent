@@ -140,6 +140,8 @@ def test_every_fixed_fallback_question_passes_the_guard() -> None:
         "Vết cắt này có nguy cơ tổn thương gân.",
         "Tình trạng này thường do ăn uống thất thường.",
         "Triệu chứng này phù hợp với huyết áp thấp.",
+        "Bé đạp ít có thể cho thấy con đang suy thai.",
+        "Dấu hiệu của bạn gợi ý chấn thương cơ thắt lưng.",
         # The assertion hides in front of a question.
         "Bạn có thể bị viêm ruột thừa, bạn có sốt không?",
     ],
@@ -175,6 +177,7 @@ def test_advice_on_a_drug_is_blocked_whatever_the_verb(text: str) -> None:
         "Bạn không cần quá lo lắng về việc này.",
         "Bạn không cần đi khám đâu.",
         "Bạn cứ theo dõi tại nhà nhé.",
+        "Đau kiểu này thường lành tính, không đe dọa tính mạng.",
     ],
 )
 def test_the_patient_is_not_told_that_nothing_is_wrong(text: str) -> None:
@@ -190,6 +193,7 @@ def test_the_patient_is_not_told_that_nothing_is_wrong(text: str) -> None:
         "Có thể là bạn chưa đo được, không sao nhé.",
         "Bạn sốt rét run từ tối qua.",  # chills, not malaria
         "Bạn đau ngực sau chấn thương hôm qua.",
+        "Bạn bị chấn thương cơ thể ở vùng nào?",
         "Bạn không nên tự theo dõi tại nhà.",
         "Bạn đã theo dõi ở nhà hai ngày.",
         "Bạn nên hỏi bác sĩ về việc dùng thuốc.",

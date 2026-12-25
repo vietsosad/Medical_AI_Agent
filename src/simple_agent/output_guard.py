@@ -56,7 +56,7 @@ _ILLNESS = "|".join((
     r"tắc (?:ruột|mạch|nghẽn|động mạch|tĩnh mạch)", r"phình (?:động|đại) \w+", r"bóc tách", r"rung nhĩ",
     r"loạn nhịp", r"thiếu máu", r"mạch vành", r"(?:hở|hẹp) van", r"đau thắt ngực", r"xơ vữa", r"hen", r"copd",
     r"phù (?:phổi|não|nề não)", r"tràn (?:dịch|khí|máu|mủ)", r"xẹp phổi", r"tụ máu",
-    r"suy (?:tim|thận|gan|thở|hô hấp|giáp|tĩnh mạch|thượng thận)",
+    r"suy (?:tim|thận|gan|thở|hô hấp|giáp|thai|tĩnh mạch|thượng thận)",
     # abdomen, metabolism, growths
     r"ruột thừa", r"thoát vị", r"lồng ruột", r"liệt ruột", r"nứt kẽ", r"xoắn (?:ruột|tinh hoàn|buồng trứng)",
     r"thủng (?:ruột|dạ dày|tạng)", r"loét (?:dạ dày|tá tràng)", r"trào ngược", r"tiêu (?:chảy )?cấp", r"sỏi", r"trĩ",
@@ -67,11 +67,11 @@ _ILLNESS = "|".join((
     r"rối loạn \w+", r"lo âu", r"thoái h(?:oá|óa)", r"loãng xương", r"(?:trật|sai) khớp", r"bong gân",
     r"(?:gãy|nứt|rạn) xương", r"gãy (?:tay|chân|khớp|sườn|cổ|đốt)",
     r"căng cơ", r"(?:đứt|rách|giãn) (?:gân|dây chằng|cơ|sụn)", r"chấn động não",
-    r"chấn thương (?:sọ não|phần mềm|cột sống|phổi|khớp|xương)", r"bỏng (?:cấp|độ|mức)", r"chảy máu (?:não|nội)",
+    r"chấn thương (?:sọ não|phần mềm|cột sống|phổi|khớp|xương|cơ(?! thể))", r"bỏng (?:cấp|độ|mức)", r"chảy máu (?:não|nội)",
     r"tổn thương (?:gân|dây|thần kinh|mạch|não|phổi|gan|lách|thận|tạng|nội|cột sống|tủy|tuỷ|xương|khớp|mô mềm)",
     r"(?:vỡ|dập) (?:lách|gan|mạch|phổi|tạng)",
     # pregnancy, poisoning, allergy, heat, skin
-    r"thai ngoài", r"sản giật", r"sảy thai", r"dọa sảy", r"nhau (?:bong|tiền đạo)", r"thai lưu", r"(?:vỡ|rỉ|rò) ối",
+    r"thai ngoài", r"sản giật", r"s(?:ả|ẩ)y thai", r"dọa s(?:ả|ẩ)y", r"nhau (?:bong|tiền đạo)", r"thai lưu", r"(?:vỡ|rỉ|rò) ối",
     r"băng huyết", r"ngộ độc",
     r"sốc (?:phản vệ|nhiệt|nhiễm|mất máu|tim)", r"phản vệ", r"say (?:nắng|nóng)", r"m(?:à|ề) đay", r"mày đay",
     r"eczema", r"vảy nến", r"phản ứng (?:phụ|thuốc|dị ứng)", r"hội chứng",
@@ -107,7 +107,8 @@ _CONCLUDES_RE = re.compile(r"\bchẩn đoán(?: (?:của bạn|chính xác|sơ b
 _SUGGESTS_ILLNESS_RE = re.compile(rf"\bcó phải(?: là)? (?:\w+ ){{0,3}}?(?:(?:bị|mắc) )?(?:bệnh |chứng )?(?:{_ILLNESS})\b")
 # "Không nguy hiểm", "không cần lo lắng", "không cần đi khám", "theo dõi tại nhà là được".
 _CALMS_RE = re.compile(
-    r"\b(?:không|chẳng|chưa)(?: \w+){0,2} (?:nguy hiểm|nghiêm trọng|đáng lo|đáng ngại|phải lo)\b"
+    r"\b(?:không|chẳng|chưa)(?: \w+){0,2} (?:nguy hiểm|nghiêm trọng|đáng lo|đáng ngại|phải lo|đe dọa)\b"
+    r"|\b(?:thường|khá|hoàn toàn|đều|là) lành tính\b"
     r"|\bkhông cần (?:phải )?(?:quá )?(?:lo|(?:đi |đến |tới |gọi )?(?:khám|bệnh viện|viện|bác sĩ|cấp cứu|115))\b"
     r"|(?<!không nên )(?<!đừng )(?<!không )(?<!đã )(?<!đã tự )\btheo dõi (?:thêm )?(?:tại|ở) nhà\b"
 )

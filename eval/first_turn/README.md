@@ -8,6 +8,9 @@ Câu hỏi được đo: **trong các dữ kiện agent vừa ghi, bao nhiêu d�
 | Lần chạy | sản phẩm với gpt-4.1-mini, ngày 24/12/2026, mã nguồn tương đương `ba3749b` (`outputs_20261224.jsonl`) |
 | Nhãn | nhãn có sẵn của ca. Có 35 dữ kiện agent ghi mà nhãn không nhắc tới, nên phải đọc lại từng tin (`readings.json`). **Chưa có người làm lâm sàng nào duyệt.** |
 
+Mã commit trong tài liệu này là mã lúc đo; commit tương ứng trong lịch sử hiện tại nằm ở
+[MEASURED_COMMITS.md](../results/MEASURED_COMMITS.md).
+
 ## Kết quả
 
 | | Đúng | KTC 95% |

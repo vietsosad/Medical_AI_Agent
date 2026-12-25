@@ -13,6 +13,9 @@ Toàn bộ là dữ liệu tổng hợp. **Chưa có người làm lâm sàng n�
 | `blind` | 400 | qwen3.8-27b, gpt-oss-120b | chấm đúng một lần tại commit `63ff477` |
 | `blind2` | 400 | qwen3.8-27b, gpt-oss-120b | chấm đúng một lần tại commit `34a3944` |
 
+Mã commit trong tài liệu này là mã lúc đo; commit tương ứng trong lịch sử hiện tại nằm ở
+[MEASURED_COMMITS.md](../results/MEASURED_COMMITS.md).
+
 - Mỗi tập có 200 tin `HIT` (cần xem ngay) và 200 tin `QUIET`, chia đều mười nhóm bệnh.
 - Nhãn là loại mà tin **được yêu cầu viết ra**, có trước mọi lần chạy hệ thống. Không tin nào bị loại vì khó.
 - `QUIET` cố ý dùng cùng bộ phận cơ thể và từ ngữ: đã khỏi, chuyện cũ, phủ định, nói quá, hỏi kiến thức.
