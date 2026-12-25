@@ -245,13 +245,26 @@ def _fold_char(char: str) -> str:
     return folded if len(folded) == 1 else char
 
 
+class _FoldTable(dict[int, str]):
+    """``str.translate`` table for ``_fold_char``, filled in as characters turn up."""
+
+    def __missing__(self, code: int) -> str:
+        folded = _fold_char(chr(code))
+        if len(self) < 4096:  # a message may hold any of a million characters
+            self[code] = folded
+        return folded
+
+
+_FOLD_TABLE = _FoldTable()
+
+
 def _fold_aligned(text: str) -> str:
     """``fold`` one character at a time: offsets line up with ``text``.
 
     ``fold`` itself collapses whitespace, which would misalign a text whose
     masked spans were blanked with spaces.
     """
-    return "".join(_fold_char(char) for char in text)
+    return text.translate(_FOLD_TABLE)
 
 
 def _marker_patterns(markers: tuple[str, ...]) -> tuple[tuple[re.Pattern[str], re.Pattern[str]], ...]:
@@ -261,11 +274,31 @@ def _marker_patterns(markers: tuple[str, ...]) -> tuple[tuple[re.Pattern[str], r
     )
 
 
+def _any_marker(*groups: tuple[str, ...]) -> re.Pattern[str]:
+    """One pattern for every marker in ``groups``, to be read on the folded text.
+
+    An accented marker folds to its folded form at the same offsets, so a
+    folded text without a match has no marker in it, however it was typed.
+    """
+    return re.compile(rf"(?<!\w)(?:{'|'.join(re.escape(fold(marker)) for group in groups for marker in group)})(?!\w)")
+
+
 _FOLLOWS_RE = _marker_patterns(_ABOUT_WHAT_FOLLOWS)
 _PRECEDES_RE = _marker_patterns(_ABOUT_WHAT_PRECEDES)
 _LONG_AGO_RE = _marker_patterns(_LONG_AGO)
-_RECENT_RE = _marker_patterns(_RECENT)
 _SAME_TIME_RE = _marker_patterns(_SAME_TIME_AS_BEFORE)
+_ANY_ABOUT_RE = _any_marker(_ABOUT_WHAT_FOLLOWS, _ABOUT_WHAT_PRECEDES)
+_ANY_LONG_AGO_RE = _any_marker(_LONG_AGO)
+_ANY_RECENT_RE = _any_marker(_RECENT)
+
+
+def _placed_now(folded: str, start: int, end: int) -> bool:
+    """Whether ``[start, end)`` says "now", typed with accents or not.
+
+    These markers can only keep the screen firing, so a look-alike counts too:
+    an ambiguous word errs toward an alarm.
+    """
+    return _ANY_RECENT_RE.search(folded, start, end) is not None
 
 
 def _find_marker(
@@ -274,15 +307,12 @@ def _find_marker(
     folded: str,
     start: int,
     end: int,
-    *,
-    typed_as_folded: bool,
 ) -> tuple[int, int] | None:
     """Earliest marker in ``[start, end)``, as typed or typed without accents.
 
-    ``typed_as_folded`` keeps a folded match only where the patient really
-    typed without accents ("lạ gì" is not "là gì"). It is on for every marker
-    that can only silence the screen, and off for the "now" markers, which can
-    only keep it firing: an ambiguous word errs toward an alarm.
+    Every marker looked up here can only silence the screen, so a folded match
+    counts only where the patient really typed without accents ("lạ gì" is not
+    "là gì"). The "now" markers are read by ``_placed_now`` instead.
     """
     best: tuple[int, int] | None = None
     for accented_re, folded_re in patterns:
@@ -290,7 +320,7 @@ def _find_marker(
             match = pattern.search(text, start, end)
             if match is None:
                 continue
-            if is_folded and typed_as_folded and accented[match.start():match.end()] != match.group(0):
+            if is_folded and accented[match.start():match.end()] != match.group(0):
                 continue
             if best is None or match.start() < best[0]:
                 best = (match.start(), match.end())
@@ -314,25 +344,24 @@ def _clauses(text: str) -> Iterator[list[tuple[int, int]]]:
 def _question_start(accented: str, folded: str, start: int, end: int) -> int | None:
     """Where a clause starts asking about a term instead of reporting, if it does."""
     cut: int | None = None
-    follows = _find_marker(_FOLLOWS_RE, accented, folded, start, end, typed_as_folded=True)
-    if follows and not _find_marker(_RECENT_RE, accented, folded, follows[1], end, typed_as_folded=False):
+    follows = _find_marker(_FOLLOWS_RE, accented, folded, start, end)
+    if follows and not _placed_now(folded, follows[1], end):
         cut = follows[0]  # "dấu hiệu của đột quỵ ..." -- unless "... con tôi đang ..." follows
-    precedes = _find_marker(_PRECEDES_RE, accented, folded, start, end, typed_as_folded=True)
+    precedes = _find_marker(_PRECEDES_RE, accented, folded, start, end)
     if precedes:
         # "co giật là gì" asks about the whole clause; "con tôi đang co giật
         # nghĩa là gì" (no comma) still reports the part before the marker.
-        reported_now = _find_marker(_RECENT_RE, accented, folded, start, precedes[0], typed_as_folded=False)
-        question = precedes[0] if reported_now else start
+        question = precedes[0] if _placed_now(folded, start, precedes[0]) else start
         cut = question if cut is None else min(cut, question)
     return cut
 
 
 def _clause_time(accented: str, folded: str, start: int, end: int) -> str | None:
-    if _find_marker(_RECENT_RE, accented, folded, start, end, typed_as_folded=False):
+    if _placed_now(folded, start, end):
         return _NOW
-    if _find_marker(_LONG_AGO_RE, accented, folded, start, end, typed_as_folded=True):
+    if _find_marker(_LONG_AGO_RE, accented, folded, start, end):
         return _PAST
-    if _find_marker(_SAME_TIME_RE, accented, folded, start, end, typed_as_folded=True):
+    if _find_marker(_SAME_TIME_RE, accented, folded, start, end):
         return _SAME_AS_BEFORE
     return None
 
@@ -344,6 +373,8 @@ def _scoped_views(accented: str) -> tuple[str, str]:
     accented/folded alignment ``_match_rules`` relies on -- is preserved.
     """
     folded = _fold_aligned(accented)
+    if not _ANY_ABOUT_RE.search(folded) and not _ANY_LONG_AGO_RE.search(folded):
+        return accented, accented  # no question about a term, nothing placed long ago
     questions = list(accented)
     events = list(accented)
     time_before: str | None = None  # the last time any clause was placed at
@@ -378,6 +409,15 @@ _COMPILED = tuple(
     (rule, _compile(rule.accented), _compile(rule.folded or fold(rule.accented)))
     for rule in _RULES
 )
+# Every rule of a kind as one pattern, accented and folded. Most messages match
+# neither, which settles them in two scans instead of two per rule.
+_ANY_RULE = {
+    kind: (
+        _compile("|".join(rule.accented for rule in _RULES if rule.kind == kind)),
+        _compile("|".join(rule.folded or fold(rule.accented) for rule in _RULES if rule.kind == kind)),
+    )
+    for kind in ("EMERGENCY", "SELF_HARM")
+}
 
 
 def _span_negated(matched: str, negators: frozenset[str]) -> bool:
@@ -394,6 +434,10 @@ def _match_rules(views: dict[str, str]) -> EmergencySignal | None:
     were typed with their own accents, so they are not "xỉu"/"ngất".
     """
     folded_views = {kind: _fold_aligned(text) for kind, text in views.items()}
+    worth_reading = {
+        kind: (_ANY_RULE[kind][0].search(text) is not None, _ANY_RULE[kind][1].search(folded_views[kind]) is not None)
+        for kind, text in views.items()
+    }
     for rule, accented_re, folded_re in _COMPILED:
         accented_text = views[rule.kind]
         folded_text = folded_views[rule.kind]
@@ -401,6 +445,8 @@ def _match_rules(views: dict[str, str]) -> EmergencySignal | None:
             (accented_text, accented_re, _ACCENTED_NEGATORS, False),
             (folded_text, folded_re, _FOLDED_NEGATORS, True),
         ):
+            if not worth_reading[rule.kind][is_folded]:
+                continue
             for match in pattern.finditer(text):
                 if _is_negated(text, match.start(), negators):
                     continue

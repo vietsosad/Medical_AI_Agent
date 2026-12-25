@@ -9,8 +9,15 @@ one patients learn to ignore.
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
+
 import pytest
 
+from src.agents import guardrails
+from src.simple_agent import emergency_screen
+from src.simple_agent.corpus import fold
 from src.simple_agent.emergency_screen import emergency_guidance, screen_patient_message
 
 
@@ -248,3 +255,38 @@ def test_self_harm_is_neither_history_nor_silenced_by_a_question_elsewhere(messa
     signal = screen_patient_message(message)
 
     assert signal is not None and signal.kind == "SELF_HARM"
+
+
+# -- shortcuts skip work, never a signal ---------------------------------------
+
+_OPENINGS = [
+    json.loads(line)["presentation"]["initial_message"]
+    for path in sorted(Path("eval/generated_mock_v2").glob("*.jsonl"))
+    if path.name != "metadata.jsonl"
+    for line in path.read_text(encoding="utf-8").splitlines()
+    if line.strip()
+]
+
+
+def test_the_shortcuts_never_change_an_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One combined scan decides whether the ordered rules are read at all."""
+    messages = [text for opening in _OPENINGS for text in (opening, fold(opening), f"Năm ngoái bị ngất. {opening}")]
+    with_shortcuts = [screen_patient_message(text) for text in messages]
+
+    always = re.compile("")
+    monkeypatch.setattr(emergency_screen, "_ANY_RULE", dict.fromkeys(("EMERGENCY", "SELF_HARM"), (always, always)))
+    monkeypatch.setattr(emergency_screen, "_ANY_ABOUT_RE", always)
+    monkeypatch.setattr(guardrails, "_ANY_RED_FLAG_PHRASE", always)
+    monkeypatch.setattr(guardrails, "_ANY_ESI1_PATTERN", always)
+    monkeypatch.setattr(guardrails, "_DIGIT", always)
+
+    assert [screen_patient_message(text) for text in messages] == with_shortcuts
+    assert any(with_shortcuts) and not all(with_shortcuts)
+
+
+def test_the_image_ships_the_red_flag_vocabulary() -> None:
+    """``data/`` stays out of the image, but the reflex reads this file at startup."""
+    ignored = Path(".dockerignore").read_text(encoding="utf-8").splitlines()
+
+    assert "!data/guard_rules/**" in ignored[ignored.index("data/"):]
+    assert len(guardrails.EXTENDED_RED_FLAGS) > len(guardrails.CORE_RED_FLAG_KEYWORDS)
