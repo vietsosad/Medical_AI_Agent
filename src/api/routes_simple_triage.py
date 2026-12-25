@@ -1916,7 +1916,9 @@ async def submit_follow_up(
         return _follow_up_outcome(existing, replayed=True)
 
     review_info = (await _review_info_by_session(session, [session_id])).get(session_id)
-    if chat_session.status != "COMPLETED" or not review_info or review_info["review_status"] != _REVIEW_HANDED_OFF:
+    # The nurse closes the case. An alert stops the AI interview before
+    # COMPLETED, but its signed handoff opens the same window as GET reports.
+    if not review_info or review_info["review_status"] != _REVIEW_HANDED_OFF:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_FOLLOW_UP_NOT_CLOSED_DETAIL)
     count = len(await _follow_ups_of(session_id, session))
     if count >= MAX_FOLLOW_UPS_PER_CASE:
