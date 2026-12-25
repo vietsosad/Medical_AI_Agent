@@ -91,7 +91,7 @@ def run_understanding_loop(
         # Ran out of budget without a terminal call -- force one so the turn
         # still produces a usable outcome instead of silently doing nothing.
         logger.debug("PHASE A exhausted %d calls without finish_turn -- forcing one", MAX_TOOL_CALLS)
-        toolbox.dispatch("finish_turn", {"intent": "TRIAGE"})
+        toolbox.finish_turn(intent="TRIAGE")
     outcome = toolbox.outcome or {"intent": "TRIAGE"}
     logger.debug("PHASE A outcome | %s", json.dumps(outcome, ensure_ascii=False))
     return outcome

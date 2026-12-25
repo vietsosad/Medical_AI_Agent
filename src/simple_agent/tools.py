@@ -14,6 +14,8 @@ Write authority (plan P0-03, 17/12/2026). A model write is refused, with a
   question, a gate field, the self-safety field under a safety screen, a field
   already described for this subject, a field of an asserted concept, or one a
   search returned. A guessed ID is not grounds to write.
+- ``NOT_STATED``: the value says "no" or "not known" and no word of the
+  patient's message can say so. Silence stays open.
 
 The agent's own deterministic writes -- recovering a dropped measurement or
 concept, the pre-ask check -- go through ``system_record_*``: they run after
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -99,7 +102,25 @@ REFUSED_TURN_FINISHED = "TURN_FINISHED"
 REFUSED_CLINICIAN_ONLY = "CLINICIAN_ONLY"
 REFUSED_NOT_GRANTED = "NOT_GRANTED"
 AUTHORITY_REFUSALS = frozenset({REFUSED_TURN_FINISHED, REFUSED_CLINICIAN_ONLY, REFUSED_NOT_GRANTED})
+#: Refusal code of a "no" the patient did not say (silence_refusal).
+REFUSED_NOT_STATED = "NOT_STATED"
+_SAYS_NO_OR_NOT_KNOWN = frozenset({"NO", "NONE", "ABSENT", "UNKNOWN"})
+_CAN_SAY_NO = re.compile(
+    r"(?<!\w)(?:không|khong|khg|kg|ko|k|hông|hong|hổng|hỏng|hok|hem|chưa|chua|chẳng|chả|đâu|no"
+    r"|hết|het|khỏi|dứt|ngừng|ngưng|cầm|bình thường|binh thuong|bt|vẫn|tỉnh|ổn|khoẻ|khỏe|khoe|tốt|đều)(?!\w)",
+    re.IGNORECASE,
+)
 SELF_SAFETY_FACT_ID = "fact_target:self_safety_status"
+
+#: Why ``finish_turn`` was sent back (complaint_reminder).
+NO_COMPLAINT_RECORDED = "NO_COMPLAINT_RECORDED"
+_CLAUSE_END = re.compile(r"[.,;!?\n]+")
+#: A shorter message that names no problem is simply asked about. Sent back too,
+#: "tôi không biết nữa" became the complaint "confusion" (24/12/2026).
+REMINDER_MIN_WORDS = 12
+#: At most this many clauses of a message are looked up, each showing this many concepts.
+REMINDER_CLAUSES = 8
+REMINDER_CONCEPTS_PER_CLAUSE = 3
 
 _TOOL_METHODS = {
     "get_session_state",
@@ -153,6 +174,8 @@ class AgentToolbox:
         # fact_target ids a search returned to the model this turn: part of
         # what it may write (see granted_fact_ids).
         self.surfaced_fact_ids: set[str] = set()
+        # finish_turn is sent back at most once a turn (see complaint_reminder).
+        self.complaint_reminded = False
 
     def dispatch(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if name not in _TOOL_METHODS:
@@ -160,10 +183,12 @@ class AgentToolbox:
             logger.debug("TOOL %s(%s) -> %s", name, arguments, result)
             return result
         method = getattr(self, name)
-        try:
-            result = method(**arguments)
-        except TypeError as exc:
-            result = {"ok": False, "error": f"Bad arguments for {name}: {exc}"}
+        result = self.complaint_reminder(arguments) if name == "finish_turn" else None
+        if result is None:
+            try:
+                result = method(**arguments)
+            except TypeError as exc:
+                result = {"ok": False, "error": f"Bad arguments for {name}: {exc}"}
         self._log(name, arguments, result, actor="model")
         return result
 
@@ -616,10 +641,35 @@ class AgentToolbox:
         }
 
     def record_fact(self, fact_target_id: str, value: Any) -> dict[str, Any]:
-        refusal = self._model_write_refusal(fact_target_id)
+        refusal = self._model_write_refusal(fact_target_id) or self._silence_refusal(fact_target_id, value)
         if refusal is not None:
             return refusal
         return self._record_fact(fact_target_id, value)
+
+    def _silence_refusal(self, fact_target_id: str, value: Any) -> dict[str, Any] | None:
+        """Why this "no" (or "not known") may not be written, or None.
+
+        "tôi thấy khó chịu trong người" was recorded as no pain, no fever, no
+        dizziness and no trouble breathing (24/12/2026), and a fact that is
+        recorded is never asked. The words are only checked for being able to
+        say "no" at all; the pending question may be answered in any words.
+        """
+        if str(value).strip().upper() not in _SAYS_NO_OR_NOT_KNOWN or fact_target_id == self.session.last_question:
+            return None
+        said = self._last_patient_message()
+        if not said or _CAN_SAY_NO.search(said):
+            return None
+        return {
+            "ok": False,
+            "code": REFUSED_NOT_STATED,
+            "error": (
+                "Nothing in the patient's message says no to this, or that they do not know. Silence is not an "
+                "answer: leave it open, it is asked if it matters."
+            ),
+        }
+
+    def _last_patient_message(self) -> str:
+        return next((text for speaker, text in reversed(self.session.history) if speaker == "patient"), "")
 
     def system_record_fact(self, fact_target_id: str, value: Any, *, source: str) -> dict[str, Any]:
         """The agent's own deterministic write: a recovery or a pre-ask check.
@@ -772,6 +822,50 @@ class AgentToolbox:
         self.session.unknown_facts.add(fact_target_id)
         self.session.needs_precision.discard(fact_target_id)
         return {"ok": True, "marked_unknown": fact_target_id}
+
+    def complaint_reminder(self, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """The answer to a model that ends a triage turn without any complaint, or None. Given once a turn.
+
+        In 7 of 60 opening messages (24/12/2026) the model wrote down the
+        numbers, or nothing, and finished: "thai 38 tuần, gò 8 phút một lần"
+        was answered with a request to describe the symptoms. It now sees which
+        concepts each clause resembles and decides again; if the message names
+        no problem, its second finish_turn stands.
+        """
+        said = self._last_patient_message()
+        if (
+            self.complaint_reminded
+            or self.finished
+            or self.session.concepts
+            or arguments.get("intent") == "NON_CLINICAL"
+            or arguments.get("clarification")
+            or arguments.get("patient_wants_to_stop")
+            or len(said.split()) < REMINDER_MIN_WORDS
+        ):
+            return None
+        clauses = [clause.strip() for clause in _CLAUSE_END.split(said) if len(clause.split()) >= 2]
+        candidates = []
+        for clause in clauses[:REMINDER_CLAUSES]:
+            found = self._rank_concepts(clause)[:REMINDER_CONCEPTS_PER_CLAUSE]
+            if found:
+                candidates.append({"patient_said": clause, "concepts": found})
+                self.seen_concept_ids.update(item["concept_id"] for item in found)
+        if not candidates:
+            return None
+        self.complaint_reminded = True
+        return {
+            "ok": False,
+            "code": NO_COMPLAINT_RECORDED,
+            "error": (
+                "No complaint is recorded yet, so the patient would be asked to describe everything again. If the "
+                "message states a current problem of the patient or of the person they ask for, call record_concept "
+                "for the one that names it best (no search needed, these ids are valid), then call finish_turn again. "
+                "An age, a measurement, a general question, a hypothetical and someone else's story are not a "
+                "complaint. If two candidates fit equally well, finish with a clarification; if the message states "
+                "no current problem, call finish_turn again as you did."
+            ),
+            "candidates": candidates,
+        }
 
     def finish_turn(
         self,

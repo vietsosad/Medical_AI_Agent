@@ -184,6 +184,10 @@ def _phrasing_fallback(kind: str, context: dict[str, Any]) -> str:
     )
 
 
+#: Asked when a message named no problem and the model did not word a question itself.
+DESCRIBE_THE_PROBLEM = "Bạn có thể mô tả triệu chứng, vị trí và thời điểm bắt đầu không?"
+
+
 def _guarded_free_reply(reply: str | None, fallback: str) -> str:
     """Phase A's own prose (small talk, clarifying questions) through the same guard."""
     safe, blocked = guard_patient_text(reply or "", fallback)
@@ -840,6 +844,20 @@ class SimpleTriageAgent:
         """The second reading of one message (danger_reader.py). Reads no session, changes none."""
         return read_for_danger(self._client_or_raise(), message, question=question, timeout=timeout)
 
+    def _facts_are_enough(self, session: Session) -> bool:
+        """Whether the interview may go on without any complaint, on the facts alone.
+
+        It may when they prove an ESI 1 or 2 criterion ("đo lại chỉ còn 75/50"),
+        and when the patient has already been asked to describe the problem:
+        one opening got that same question seven times in a row (24/12/2026).
+        """
+        if not (session.facts or session.qualitative_observations):
+            return False
+        if ("agent", DESCRIBE_THE_PROBLEM) in session.history:
+            return True
+        proven, _missing, _excluded = evaluate_case(self.corpus, session)
+        return any(atom.get("decision_effect", {}).get("candidate_esi") in (1, 2) for atom in proven)
+
     def process_turn(self, session_id: str, message: str) -> dict[str, Any]:
         logger.debug("=== TURN START | session=%s | message=%r ===", session_id, message)
         session = self.sessions[session_id]
@@ -910,13 +928,10 @@ class SimpleTriageAgent:
             )
 
         clarification = outcome.get("clarification")
-        if clarification or not session.concepts:
+        if clarification or not (session.concepts or self._facts_are_enough(session)):
             # Prefer the model's own conversational_response over the generic
             # fallback when there is one.
-            reply = _guarded_free_reply(
-                clarification or outcome.get("conversational_response"),
-                "Bạn có thể mô tả triệu chứng, vị trí và thời điểm bắt đầu không?",
-            )
+            reply = _guarded_free_reply(clarification or outcome.get("conversational_response"), DESCRIBE_THE_PROBLEM)
             session.remember_turn("agent", reply)
             return self._result(
                 reply, route="CLARIFY", action="ASK_CLARIFICATION",

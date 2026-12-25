@@ -53,6 +53,9 @@ from .understanding import MAX_TOOL_CALLS
 
 logger = logging.getLogger(__name__)
 
+#: Tool calls a turn may still make after finish_turn was sent back for want of a complaint.
+CALLS_AFTER_REMINDER = 3
+
 # Bound to the AgentToolbox for the turn currently in flight. Tool functions
 # read this instead of closing over a toolbox instance, so one compiled agent
 # (cached per model name) is reusable across every session/turn.
@@ -79,7 +82,11 @@ def _make_tool(schema: dict[str, Any]) -> BaseTool:
                     "ok": False,
                     "error": "Tool-call budget exhausted for this turn -- call finish_turn now.",
                 }
-        return toolbox.dispatch(name, kwargs)
+        result = toolbox.dispatch(name, kwargs)
+        if name == "finish_turn" and not result.get("ok"):
+            # Sent back to record the complaint (complaint_reminder): leave room to do it.
+            toolbox.real_dispatch_count = min(toolbox.real_dispatch_count, MAX_TOOL_CALLS - CALLS_AFTER_REMINDER)
+        return result
 
     _run.__name__ = name
     return tool(name, description=function_spec["description"], args_schema=function_spec["parameters"])(_run)
@@ -141,7 +148,7 @@ def run_deepagent_understanding_loop(
     )
 
     agent = _get_agent(model_name)
-    recursion_limit = MAX_TOOL_CALLS * 2 + 4
+    recursion_limit = (MAX_TOOL_CALLS + CALLS_AFTER_REMINDER) * 2 + 4
     toolbox_token = _toolbox_ctx.set(toolbox)
     try:
         try:
@@ -159,7 +166,7 @@ def run_deepagent_understanding_loop(
     if not toolbox.finished:
         # Same fallback as the raw loop: never leave a turn with no outcome.
         logger.debug("PHASE A (deepagents) exhausted without finish_turn -- forcing one")
-        toolbox.dispatch("finish_turn", {"intent": "TRIAGE"})
+        toolbox.finish_turn(intent="TRIAGE")
     outcome = toolbox.outcome or {"intent": "TRIAGE"}
     logger.debug("PHASE A (deepagents) outcome | %s", json.dumps(outcome, ensure_ascii=False))
     return outcome
