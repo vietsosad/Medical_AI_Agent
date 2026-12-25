@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.db_models import SimpleAgentCaseEvent
+from src.models.db_models import SimpleAgentCaseEvent, utc_iso
 from src.simple_agent.realtime import (
     EVENT_CASE_STATUS_CHANGED,
     SIMPLE_STAFF_QUEUE_TOPIC,
@@ -126,7 +126,7 @@ def event_to_dict(event: SimpleAgentCaseEvent) -> dict[str, Any]:
         "actor_type": event.actor_type,
         "actor_id": event.actor_id,
         "payload": event.payload or {},
-        "created_at": event.created_at.isoformat(),
+        "created_at": utc_iso(event.created_at),
     }
 
 

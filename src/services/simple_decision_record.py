@@ -41,7 +41,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.db_models import SimpleAgentChatSession, SimpleAgentDecisionRecord
+from src.models.db_models import SimpleAgentChatSession, SimpleAgentDecisionRecord, utc_iso
 from src.simple_agent.corpus import Corpus
 from src.simple_agent.decision import decide_with_staff_count
 from src.simple_agent.fingerprint import DECISION_POLICY_VERSION
@@ -271,7 +271,7 @@ def render_handoff(
         handoff["record"] = {
             "source": FROM_RECORD,
             "version": record.version,
-            "recorded_at": record.recorded_at.isoformat(),
+            "recorded_at": utc_iso(record.recorded_at),
             "release_id": record.release_id,
             "verification": record.verification_status,
             "note": _record_note(FROM_RECORD, record),

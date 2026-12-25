@@ -37,7 +37,7 @@ from typing import Any
 
 from sqlalchemy import and_, or_
 
-from src.models.db_models import SimpleAgentChatSession, SimpleAgentNurseReview
+from src.models.db_models import SimpleAgentChatSession, SimpleAgentNurseReview, utc_iso
 from src.simple_agent.danger_reader import READER_RULE_PREFIX
 from src.simple_agent.emergency_screen import EmergencySignal
 from src.simple_agent.sbar import CaseAlert
@@ -58,7 +58,7 @@ class RecordedSignal:
         return {
             "alert_id": self.alert_id,
             "supersedes_alert_id": self.supersedes_alert_id,
-            "alert_raised_at": self.alert_raised_at.isoformat(),
+            "alert_raised_at": utc_iso(self.alert_raised_at),
             "opens_new_alert": self.opens_new_alert,
         }
 

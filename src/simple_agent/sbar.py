@@ -396,8 +396,8 @@ def with_alert(handoff: dict[str, Any], alert: CaseAlert | None) -> dict[str, An
     result["situation"] = f"{handoff['situation']} {_alert_sentence(alert)}"
     result["open_alert"] = {
         "label": alert.label,
-        "raised_at": alert.raised_at.isoformat(),
-        "seen_at": alert.seen_at.isoformat() if alert.seen_at is not None else None,
+        "raised_at": f"{alert.raised_at.isoformat()}Z",
+        "seen_at": f"{alert.seen_at.isoformat()}Z" if alert.seen_at is not None else None,
     }
     if handoff["kind"] != PROPOSAL:
         result.update(

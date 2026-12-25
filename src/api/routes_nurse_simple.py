@@ -46,6 +46,7 @@ from src.models.db_models import (
     SimpleAgentSessionRecord,
     User,
     get_utc_now,
+    utc_iso,
 )
 from src.services.simple_alert_lifecycle import acknowledged_at, case_alert, is_overdue, unseen_alert_clauses
 from src.services.simple_decision_record import (
@@ -426,7 +427,7 @@ def _alert_fields(chat: SimpleAgentChatSession, review: SimpleAgentNurseReview) 
     acknowledged = acknowledged_at(chat, review)
     return {
         "alert_id": chat.attention_alert_id,
-        "alert_acknowledged_at": acknowledged.isoformat() if acknowledged else None,
+        "alert_acknowledged_at": utc_iso(acknowledged),
         "alert_acknowledged_by": review.alert_acknowledged_by if acknowledged else None,
         "alert_overdue": _alert_overdue(chat, review),
     }
@@ -452,10 +453,10 @@ def _queue_item(
         "session_status": chat.status,
         "attention_required": bool(chat.attention_required),
         "attention_reason": chat.attention_reason,
-        "attention_raised_at": chat.attention_raised_at.isoformat() if chat.attention_raised_at else None,
+        "attention_raised_at": utc_iso(chat.attention_raised_at),
         **_alert_fields(chat, review),
         "turn_count": chat.turn_count,
-        "waiting_since": waiting_since.isoformat(),
+        "waiting_since": utc_iso(waiting_since),
         "review_status": review.review_status,
         "assigned_nurse_id": review.assigned_nurse_id,
         "case_version": review.version,
@@ -466,9 +467,9 @@ def _queue_item(
         "final_esi": review.final_esi,
         "decision_type": review.decision_type,
         "decision_note": review.decision_note,
-        "decided_at": decided_at.isoformat() if decided_at else None,
+        "decided_at": utc_iso(decided_at),
         # PARKED-tab display.
-        "parked_at": review.parked_at.isoformat() if review.parked_at else None,
+        "parked_at": utc_iso(review.parked_at),
         "parked_by_nurse_id": review.parked_by_nurse_id,
         "parked_reason": review.parked_reason,
         "corpus_release_id": chat.corpus_release_id,
@@ -678,8 +679,7 @@ async def get_simple_nurse_dashboard(
 
 def _follow_up_closes_iso(review: SimpleAgentNurseReview) -> str | None:
     """End of the patient's check-in window, counted from the nurse's decision."""
-    closes_at = follow_up_closes_at(review.decided_at or review.handed_off_at)
-    return f"{closes_at.isoformat()}Z" if closes_at else None
+    return utc_iso(follow_up_closes_at(review.decided_at or review.handed_off_at))
 
 
 @router.get("/cases/{session_id}", status_code=status.HTTP_200_OK)
@@ -742,7 +742,7 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
         "session_status": chat.status,
         "attention_required": bool(chat.attention_required),
         "attention_reason": chat.attention_reason,
-        "attention_raised_at": chat.attention_raised_at.isoformat() if chat.attention_raised_at else None,
+        "attention_raised_at": utc_iso(chat.attention_raised_at),
         **_alert_fields(chat, review),
         "review_status": review.review_status,
         "assigned_nurse_id": review.assigned_nurse_id,
@@ -765,7 +765,7 @@ async def get_simple_nurse_case(session_id: str, nurse: NurseUserDep, session: S
                 "turn_index": m.turn_index,
                 "sender": m.sender,
                 "content": m.content,
-                "created_at": m.created_at.isoformat(),
+                "created_at": utc_iso(m.created_at),
             }
             for m in messages
         ],
@@ -1064,7 +1064,7 @@ async def acknowledge_simple_alert(
     return {
         "session_id": session_id,
         "alert_id": chat.attention_alert_id,
-        "alert_acknowledged_at": acknowledged.isoformat() if acknowledged else None,
+        "alert_acknowledged_at": utc_iso(acknowledged),
         "alert_acknowledged_by": review.alert_acknowledged_by if acknowledged else None,
         "case_version": review.version,
     }
@@ -1208,8 +1208,8 @@ async def _case_care_team_thread(session: AsyncSession, session_id: str) -> dict
                 "id": row.id,
                 "sender": "patient" if row.sender == "PATIENT" else "staff",
                 "content": row.content,
-                "created_at": row.created_at.isoformat(),
-                "read_at": row.read_at.isoformat() if row.read_at else None,
+                "created_at": utc_iso(row.created_at),
+                "read_at": utc_iso(row.read_at),
             }
             for row in rows
         ],

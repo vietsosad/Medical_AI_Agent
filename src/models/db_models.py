@@ -19,6 +19,15 @@ def get_utc_now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def utc_iso(moment: datetime | None) -> str | None:
+    """A stored moment as a client must receive it, with its zone.
+
+    Without the "Z" a browser reads the string as its own local time: in
+    Vietnam every message, claim and decision showed seven hours early.
+    """
+    return f"{moment.isoformat()}Z" if moment else None
+
+
 # =====================================================================
 # 1. NHÓM DANH TÍNH, XÁC THỰC & BẢO MẬT (UI GROUP 1: IDENTITY & AUTH)
 # =====================================================================

@@ -72,6 +72,7 @@ from src.models.db_models import (
     SimpleAgentSessionRecord,
     User,
     get_utc_now,
+    utc_iso,
 )
 from src.services.sbar_pdf import SbarPdfData, build_sbar_pdf
 from src.services.simple_alert_lifecycle import RecordedSignal, case_alert, record_signal, seen_at
@@ -827,10 +828,6 @@ def _map_pilot_review_status(review_info: dict[str, Any] | None) -> str:
     return "OVERRIDDEN" if review_info["is_overridden"] else "APPROVED"
 
 
-def _iso_utc(moment: Any) -> str | None:
-    return f"{moment.isoformat()}Z" if moment else None
-
-
 def _escalation_due(chat_session: SimpleAgentChatSession, review_info: dict[str, Any] | None) -> bool:
     """A flagged case no human has acknowledged within the configured window.
 
@@ -856,9 +853,9 @@ def _follow_up_block(review_info: dict[str, Any] | None, follow_up_info: dict[st
             count=count,
             now=get_utc_now(),
         ),
-        "follow_up_closes_at": _iso_utc(follow_up_closes_at(reviewed_at)),
+        "follow_up_closes_at": utc_iso(follow_up_closes_at(reviewed_at)),
         "follow_up_count": count,
-        "last_follow_up_at": _iso_utc(follow_up_info["last_at"]) if follow_up_info else None,
+        "last_follow_up_at": utc_iso(follow_up_info["last_at"]) if follow_up_info else None,
         "last_follow_up_status": follow_up_info["last_status"] if follow_up_info else None,
     }
 
@@ -875,9 +872,9 @@ def _chat_session_summary(
         "profile_id": chat_session.profile_id,
         "initial_message": chat_session.initial_message,
         "turn_count": chat_session.turn_count,
-        "started_at": chat_session.started_at.isoformat(),
-        "last_activity_at": chat_session.last_activity_at.isoformat(),
-        "completed_at": chat_session.completed_at.isoformat() if chat_session.completed_at else None,
+        "started_at": utc_iso(chat_session.started_at),
+        "last_activity_at": utc_iso(chat_session.last_activity_at),
+        "completed_at": utc_iso(chat_session.completed_at),
         "final_route": chat_session.final_route,
         "final_action": chat_session.final_action,
         "matched_esi_levels": chat_session.matched_esi_levels,
@@ -893,7 +890,7 @@ def _chat_session_summary(
         "decision_reason_code": review_info["decision_reason_code"] if review_info else None,
         "decision_note": review_info["decision_note"] if review_info else None,
         "reviewer_name": review_info["reviewer_name"] if review_info else None,
-        "reviewed_at": _iso_utc(review_info["reviewed_at"]) if review_info else None,
+        "reviewed_at": utc_iso(review_info["reviewed_at"]) if review_info else None,
         "review_display_status": _map_pilot_review_status(review_info),
         # Unread NURSE care-team replies -- lets the patient's session list/
         # sidebar show "có tin mới" without needing that exact session open.
@@ -902,8 +899,8 @@ def _chat_session_summary(
         # seen it yet -- and what to do when nobody has.
         "attention_required": bool(chat_session.attention_required),
         "attention_reason": chat_session.attention_reason,
-        "attention_raised_at": _iso_utc(chat_session.attention_raised_at),
-        "attention_acknowledged_at": _iso_utc(review_info.get("acknowledged_at")) if review_info else None,
+        "attention_raised_at": utc_iso(chat_session.attention_raised_at),
+        "attention_acknowledged_at": utc_iso(review_info.get("acknowledged_at")) if review_info else None,
         "escalation_due": _escalation_due(chat_session, review_info),
         "corpus_release_id": chat_session.corpus_release_id,
         # "Theo dõi sau kết quả": open for FOLLOW_UP_WINDOW_DAYS after the
@@ -1318,7 +1315,7 @@ async def get_simple_triage_session_events(
     return {
         "session_id": session_id,
         "events": [
-            {"id": row.id, "event_type": row.event_type, "created_at": _iso_utc(row.created_at)}
+            {"id": row.id, "event_type": row.event_type, "created_at": utc_iso(row.created_at)}
             for row in rows
         ],
     }
@@ -1427,7 +1424,7 @@ async def get_simple_triage_session(
                 # query or reason notes the stored snapshot keeps for audit.
                 # `{}` for PATIENT rows (nothing snapshotted there).
                 "decision_snapshot": patient_decision(m.decision_snapshot),
-                "created_at": m.created_at.isoformat(),
+                "created_at": utc_iso(m.created_at),
             }
             for m in messages
         ],
@@ -1813,8 +1810,8 @@ async def get_care_team_thread(
                 "id": row.id,
                 "sender": "patient" if row.sender == "PATIENT" else "staff",
                 "content": row.content,
-                "created_at": row.created_at.isoformat(),
-                "read_at": row.read_at.isoformat() if row.read_at else None,
+                "created_at": utc_iso(row.created_at),
+                "read_at": utc_iso(row.read_at),
             }
             for row in rows
         ],

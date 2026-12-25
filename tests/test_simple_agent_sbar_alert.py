@@ -68,7 +68,7 @@ def test_a_flagged_case_without_a_proposal_hands_off_the_alert(corpus) -> None:
     )
     assert "Ghi lại thời điểm liên hệ và kết quả tiếp nhận." in recommendation
     assert not re.search(r"\d+\s*phút", recommendation)
-    assert sbar["open_alert"] == {"label": "khó thở dữ dội", "raised_at": RAISED.isoformat(), "seen_at": None}
+    assert sbar["open_alert"] == {"label": "khó thở dữ dội", "raised_at": f"{RAISED.isoformat()}Z", "seen_at": None}
 
 
 def test_an_alert_someone_has_seen_is_stated_as_seen(corpus) -> None:
