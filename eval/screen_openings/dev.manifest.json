@@ -1,0 +1,28 @@
+{
+  "set": "dev",
+  "written_at": "2026-12-24T13:52:38.456983+00:00",
+  "writers": [
+    "openai/gpt-4.1-mini",
+    "openai/gpt-4o-mini"
+  ],
+  "cases": 400,
+  "labels": {
+    "HIT": 200,
+    "QUIET": 200
+  },
+  "dataset_sha256": "dcc107efb9b478c04e0a9c443d6459042f8e0889d4c128545738cfa76f9bdb79",
+  "prompt_sha256": "3ec15579cdb4446aa76877f1fa11361fa382b077a6a192d80e2185509b45fead",
+  "clinical_review": "NONE",
+  "usage": {
+    "openai/gpt-4.1-mini": {
+      "calls": 20,
+      "completion": 13359,
+      "prompt": 8058
+    },
+    "openai/gpt-4o-mini": {
+      "calls": 20,
+      "completion": 11977,
+      "prompt": 8058
+    }
+  }
+}

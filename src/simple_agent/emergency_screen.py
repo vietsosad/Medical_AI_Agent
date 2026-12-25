@@ -51,6 +51,7 @@ from functools import lru_cache
 from src.agents.guardrails import screen_red_flag_candidate
 
 from .corpus import fold
+from .everyday_signs import EVERYDAY_SIGNS, told_as_harmless
 
 
 @dataclass(frozen=True)
@@ -217,10 +218,12 @@ _NEGATION_WINDOW = 3
 _ABOUT_WHAT_FOLLOWS = (
     "giải thích", "tìm hiểu", "dấu hiệu của", "triệu chứng của", "làm sao biết", "phòng tránh", "phòng ngừa",
 )
-_ABOUT_WHAT_PRECEDES = ("nghĩa là gì", "có nghĩa gì", "là gì")
+_ABOUT_WHAT_PRECEDES = (
+    "nghĩa là gì", "có nghĩa gì", "là gì", "biểu hiện như thế nào", "biểu hiện thế nào", "biểu hiện ra sao",
+)
 _LONG_AGO = (
     "năm ngoái", "năm trước", "mấy năm", "hồi nhỏ", "từ nhỏ", "ngày xưa", "tiền sử",
-    "hồi trước", "trước đây", "đã từng", "từng bị",
+    "hồi trước", "trước đây", "đã từng", "từng bị", "hồi bé", "hồi xưa", "hồi trẻ", "có lần", "cách đây mấy tháng",
 )
 _RECENT = (
     "vừa", "lúc nãy", "hồi nãy", "ban nãy", "hôm nay", "đang", "bây giờ", "mới", "sáng nay",
@@ -229,7 +232,9 @@ _RECENT = (
 # Points back at a time already named ("năm ngoái tôi ngất. Lúc đó ...").
 _SAME_TIME_AS_BEFORE = ("lúc đó", "khi đó", "hồi đó", "lần đó", "lúc ấy", "khi ấy", "hồi ấy", "lần ấy")
 _SENTENCE_BREAK = re.compile(r"[.!?\n](?!\d)")  # decimal points are not breaks: "37.8"
-_CLAUSE_BREAK = re.compile(r"[;:]|,(?!\d)")  # nor decimal commas: "38,6"
+# Nor decimal commas: "38,6". "Nhưng" opens a clause of its own: "từng bị co
+# giật hồi nhỏ nhưng giờ khỏe" places nothing now but the second half.
+_CLAUSE_BREAK = re.compile(r"[;:]|,(?!\d)|(?<!\w)(?:nhưng|nhung)(?!\w)")
 _NOW, _PAST, _SAME_AS_BEFORE = "NOW", "PAST", "SAME_AS_BEFORE"
 
 
@@ -420,8 +425,42 @@ _ANY_RULE = {
 }
 
 
+_EVERYDAY = tuple(
+    (sign, _compile(sign.pattern(folded=False)), _compile(sign.pattern(folded=True))) for sign in EVERYDAY_SIGNS
+)
+_ANY_EVERYDAY = tuple(
+    _compile("|".join(sign.pattern(folded=folded) for sign in EVERYDAY_SIGNS)) for folded in (False, True)
+)
+
+
 def _span_negated(matched: str, negators: frozenset[str]) -> bool:
     return any(word in negators for word in re.findall(r"\w+", matched))
+
+
+def _match_everyday(views: dict[str, str], folded_views: dict[str, str]) -> EmergencySignal | None:
+    """First danger sign told in everyday words (V3), read after the listed phrases."""
+    worth_reading = [
+        any(_ANY_EVERYDAY[folded].search(text) for text in set(texts.values()))
+        for folded, texts in enumerate((views, folded_views))
+    ]
+    for sign, accented_re, folded_re in _EVERYDAY:
+        accented_text = views[sign.kind]
+        for text, pattern, negators, is_folded in (
+            (accented_text, accented_re, _ACCENTED_NEGATORS, False),
+            (folded_views[sign.kind], folded_re, _FOLDED_NEGATORS, True),
+        ):
+            match = pattern.search(text) if worth_reading[is_folded] else None
+            while match is not None:
+                start, end = match.span()
+                if not (
+                    _is_negated(text, start, negators)
+                    or (is_folded and accented_text[start:end] != match.group(0))
+                    or told_as_harmless(text, start, end, folded=is_folded)
+                ):
+                    return EmergencySignal(sign.rule_id, sign.kind, sign.label, match.group(0))
+                # A rejected match may hide a real one that starts inside it.
+                match = pattern.search(text, start + 1)
+    return None
 
 
 def _match_rules(views: dict[str, str]) -> EmergencySignal | None:
@@ -455,7 +494,7 @@ def _match_rules(views: dict[str, str]) -> EmergencySignal | None:
                 if is_folded and accented_text[match.start():match.end()] != match.group(0):
                     continue
                 return EmergencySignal(rule.rule_id, rule.kind, rule.label, match.group(0))
-    return None
+    return _match_everyday(views, folded_views)
 
 
 # A negator denies what follows it in the clause ("không khó thở", "không hít

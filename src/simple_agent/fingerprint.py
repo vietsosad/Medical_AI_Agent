@@ -23,7 +23,7 @@ from importlib import metadata as importlib_metadata
 from types import ModuleType
 from typing import Any
 
-from . import decision, emergency_screen, output_guard, profile_context, prompts, proof, skills
+from . import decision, emergency_screen, everyday_signs, output_guard, profile_context, prompts, proof, skills
 
 #: Bump with any intended change to the deterministic decision rules. The
 #: source hash next to it still changes when an edit forgets the bump.
@@ -43,7 +43,14 @@ FINGERPRINT_KEYS = (
     "index",
     "environment_sha256",
 )
-_POLICY_MODULES: tuple[ModuleType, ...] = (decision, emergency_screen, output_guard, proof, profile_context)
+_POLICY_MODULES: tuple[ModuleType, ...] = (
+    decision,
+    emergency_screen,
+    everyday_signs,
+    output_guard,
+    proof,
+    profile_context,
+)
 _ENVIRONMENT_PACKAGES = ("deepagents", "langgraph", "langchain-openai", "openai", "numpy", "fastapi", "sqlmodel")
 
 
