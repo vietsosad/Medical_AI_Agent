@@ -1,6 +1,6 @@
 """Score the ways to notice an emergency in an opening message, on one labelled set.
 
-    python -m eval.screen_openings.score --set blind --repeats 3
+    python -m eval.screen_openings.score --set blind2 --repeats 3
 
 Every arm answers the same messages:
 
@@ -11,8 +11,8 @@ Every arm answers the same messages:
 
 ``both`` is put together from the readings of ``model``, so the two are compared
 on the same calls. A reading that is UNAVAILABLE raises nothing and is counted.
-``blind`` is scored once, on committed code; the result names the commit and the
-hash of the data. Labels are the ones the messages were written for.
+A blind set is scored once, on committed code; the result names the commit and
+the hash of the data. Labels are the ones the messages were written for.
 """
 
 from __future__ import annotations
@@ -35,8 +35,9 @@ from src.simple_agent import emergency_screen
 from src.simple_agent.danger_reader import SIGN_FOUND, UNAVAILABLE, DangerReading, read_for_danger
 from src.simple_agent.prompts import DANGER_READER_SYSTEM_PROMPT
 
+from .build import WRITERS
+
 FOLDER = Path(__file__).parent
-_NEVER = emergency_screen._compile("(?!)")
 
 
 def wilson(part: int, whole: int, z: float = 1.96) -> list[float] | None:
@@ -69,13 +70,13 @@ def scores(rows: list[dict[str, Any]], raised: list[bool]) -> dict[str, Any]:
 
 
 def screen(message: str, *, everyday: bool = True) -> str | None:
-    kept = emergency_screen._EVERYDAY, emergency_screen._ANY_EVERYDAY
+    kept = emergency_screen._EVERYDAY
     if not everyday:
-        emergency_screen._EVERYDAY, emergency_screen._ANY_EVERYDAY = (), (_NEVER, _NEVER)
+        emergency_screen._EVERYDAY = ()
     try:
         signal = emergency_screen.screen_patient_message(message)
     finally:
-        emergency_screen._EVERYDAY, emergency_screen._ANY_EVERYDAY = kept
+        emergency_screen._EVERYDAY = kept
     return signal.rule_id if signal else None
 
 
@@ -92,7 +93,7 @@ def read(client: OpenAI, message: str, model: str) -> tuple[DangerReading, float
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--set", choices=("dev", "blind"), required=True)
+    parser.add_argument("--set", choices=sorted(WRITERS), required=True)
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--workers", type=int, default=24)
     parser.add_argument("--limit", type=int, help="first N cases, to try the script")
@@ -102,8 +103,8 @@ def main() -> None:
     rows = [json.loads(line) for line in path.read_text("utf8").splitlines()][: args.limit]
     dirty = subprocess.run(["git", "status", "--porcelain", "--", "src"], capture_output=True, text=True).stdout.strip()
     out = FOLDER / "results" / f"{args.set}.json"
-    if args.set == "blind" and not args.limit and (dirty or out.exists()):
-        raise SystemExit("the blind set is scored once, on committed source" if dirty else f"{out} exists already")
+    if args.set.startswith("blind") and not args.limit and (dirty or out.exists()):
+        raise SystemExit("a blind set is scored once, on committed source" if dirty else f"{out} exists already")
 
     phrases = [screen(row["message"], everyday=False) for row in rows]
     rules = [screen(row["message"]) for row in rows]

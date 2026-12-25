@@ -51,9 +51,9 @@ _PARTS: dict[str, tuple[str, str]] = {
         r"(?:me man|hon me|lim|lo mo|me sang|met la|li bi|lo do|ngu ga)",
     ),
     "pale": (
-        r"(?:(?:mặt|người|da|môi)(?: \S+){0,2} (?:tái|xanh (?:mét|lè|lét|tái|ngắt|lại|như tàu lá)|trắng bệ(?:ch|t)|nhợt)"
+        r"(?:(?:mặt|người|da|môi)(?: \S+){0,2} (?:tái|xanh (?:mét|lè|lét|tái|ngắt|lại|nhợt|xám|như tàu lá)|xám(?: ngoét| xịt)?|trắng bệ(?:ch|t)|nhợt)"
         r"|(?:mặt|môi)(?: \S+){0,2} tím(?! bầm))",
-        r"(?:mat|nguoi|da|moi)(?: \S+){0,2} (?:tai (?:met|xanh|ngat|nhot|nhat)|xanh (?:met|le|let|ngat)|trang be(?:ch|t)|nhot|tim tai|tim ngat)",
+        r"(?:mat|nguoi|da|moi)(?: \S+){0,2} (?:tai (?:met|xanh|ngat|nhot|nhat)|xanh (?:met|le|let|ngat|nhot|xam)|trang be(?:ch|t)|nhot|tim tai|tim ngat)",
     ),
     "cold_limbs": _auto(r"(?:tay chân|chân tay|người|toàn thân)(?: \S+){0,3} lạnh (?:toát|ngắt|hết|run|tanh)"),
     "sweats": _auto(r"(?:vã (?:cả |hết )?mồ hôi|mồ hôi (?:\S+ ){0,2}(?:lạnh|hột)|toát (?:hết )?mồ hôi)"),
@@ -62,6 +62,9 @@ _PARTS: dict[str, tuple[str, str]] = {
         r"|(?:không|ko|hông|chẳng) thở (?:\S+ )?(?:được|nổi))",
         r"(?:kho tho|(?<!hoi )tho (?:\S+ ){0,3}(?:doc|gap|kho khe|khe khe|rit|hon hen|kho(?! chiu)|yeu|ngap|thoi thop)|hut hoi|ngat tho|nghet tho"
         r"|(?:khong|ko|hong|chang) tho (?:\S+ )?(?:duoc|dc|noi))",
+    ),
+    "breath_fails": _auto(
+        r"(?:thở (?:\S+ ){0,2}ngắt quãng|(?:hơi )?thở (?:rất |quá )?(?:thoi thóp|ngáp)|(?:thở|hít) (?:không|ko|chẳng) (?:ra(?: hơi)?|vô|vào|nổi)|nghẹt hơi)"
     ),
     "cannot_rise": _auto(
         r"(?:không|ko|hông|chẳng) (?:\S+ ){0,2}(?:đứng|ngồi|dậy|nhấc)(?: \S+){0,2} (?:được|đc|dc|nổi|vững)"
@@ -76,7 +79,7 @@ _PARTS: dict[str, tuple[str, str]] = {
     ),
     "keeps_on": _auto(
         r"(?:(?:không|ko|k|hông|chẳng|chưa) (?:\S+ ){0,2}(?:cầm|ngừng|dừng|ngớt|dứt|hết|bớt|ngưng)|liên tục|hoài|ròng ròng|xối xả|ào ào|ồ ạt"
-        r"|lênh láng|đầm đìa|thành (?:tia|dòng|vòi)|quá trời|nhiều (?:quá|lắm|dữ)|rất nhiều|ướt (?:đẫm|sũng))"
+        r"|lênh láng|đầm đìa|thành (?:tia|dòng|vòi)|quá trời|nhiều (?:quá|lắm|dữ)|rất nhiều|ướt (?:đẫm|sũng|hết|cả))"
     ),
     "face_swells": (
         r"(?:(?:mặt|môi|lưỡi|họng|mí mắt|mồm)(?: \S+){0,4} (?:sưng|phù|phồng)|(?:sưng|phù|phồng)(?: \S+){0,3} (?:mặt|môi|lưỡi|họng))",
@@ -109,7 +112,7 @@ EVERYDAY_SIGNS = (
     EverydaySign(
         "SA_SCREEN_SYNCOPE_V3", "EMERGENCY", "ngã quỵ, gọi không đáp hoặc lơ mơ",
         r"(?:<sudden>|đang (?:ngồi|đứng|ăn|nói|xem|nấu))<near><falls>|(?:ngã|té) (?:quỵ|gục|vật ra|lăn ra|sập|khuỵu)"
-        r"|(?:gọi|lay|hỏi|kêu)(?: \S+){0,5} <no>(?: \S+){0,4} (?:trả lời|thưa|đáp|phản ứng|phản hồi|nhúc nhích|tỉnh|mở mắt)"
+        r"|(?:gọi|lay|lắc|hỏi|kêu)(?: \S+){0,5} <no>(?: \S+){0,4} (?:trả lời|thưa|đáp|phản ứng|phản hồi|nhúc nhích|tỉnh|mở mắt|dậy(?! đi))"
         r"|(?:gọi|lay)(?: cũng| mãi| hoài)? <no> biết(?: gì)?(?! (?:phải|làm|có|sao|ai))"
         r"|<no> (?:thấy |còn |hề |chịu ){0,2}(?:nhúc nhích|động đậy|phản ứng|phản hồi|tỉnh(?! ngủ)|mở (?:được )?mắt)"
         r"|nằm (?:\S+ ){0,2}bất động|(?:nằm|giờ|đang|cứ|người|rồi)(?: \S+){0,3} (?:mê man|hôn mê|lịm|lơ mơ|mê sảng)"
@@ -119,7 +122,7 @@ EVERYDAY_SIGNS = (
         "SA_SCREEN_WEAKNESS_V3", "EMERGENCY", "nói khó, méo mặt, hoặc yếu, tê, không cử động được tay chân",
         r"nói(?: \S+){0,4} (?:líu|ngọng|lè nhè|ú ớ|bập bẹ|lí nhí|lộn xộn|lung tung|lảm nhảm)|(?:nói )?(?:líu|đớ|thụt) lưỡi"
         r"|<no> (?:\S+ )?nói (?:chuyện )?(?:được|đc|dc|nổi|ra (?:lời|tiếng|chữ|câu)|thành (?:lời|tiếng|câu)|lời nào)"
-        r"|nói (?:\S+ ){0,2}<no> (?:ra|nổi|rõ|thành)(?: \S+)?"
+        r"|(?:nói|miệng) (?:\S+ ){0,2}<no> (?:ra|nổi|rõ|thành)(?: \S+)?|<no> (?:\S+ )?(?:nổi|ra) (?:chữ|lời|câu)"
         r"|(?:mặt|miệng|mồm|mép)(?: \S+){0,3} (?:méo|lệch|xếch)"
         r"|(?:tay|chân|người)(?: \S+){0,4} (?:trái|phải|một bên|1 bên|nửa người|nửa bên)(?: \S+){0,6} <weak>"
         r"|(?:tê|yếu|liệt)(?: \S+){0,4} (?:một bên|1 bên|nửa (?:người|mặt|bên))"
@@ -133,7 +136,7 @@ EVERYDAY_SIGNS = (
     EverydaySign(
         "SA_SCREEN_HEAD_INJURY_V3", "EMERGENCY", "chấn thương đầu kèm nôn, lơ mơ, choáng hoặc quên",
         r"(?:đập|va|té|ngã|rơi|đánh|trúng|phang|tông|đụng)<near>(?:đầu|gáy|thái dương)<anywhere>"
-        r"(?:<vomits>|lơ mơ|ngủ gà|choáng(?: váng)?|hoa mắt|<no> nhớ|hỏi đi hỏi lại|co giật|chảy máu (?:tai|mũi)|máu (?:tai|mũi))"
+        r"(?:<vomits>|lơ mơ|ngủ gà|lúc mê|choáng(?: váng)?|hoa mắt|(?:nhìn|thấy) (?:\S+ ){0,5}đôi|<no> (?:nhớ|nhìn thấy)|hỏi đi hỏi lại|co giật|máu(?: \S+){0,4} (?:tai|mũi))"
         r"|(?:ngã|té|đập|đánh)<near>(?:chảy máu (?:\S+ ){0,2}đầu|đầu (?:\S+ ){0,3}(?:chảy|ra) máu)",
     ),
     EverydaySign(
@@ -145,20 +148,23 @@ EVERYDAY_SIGNS = (
     EverydaySign(
         "SA_SCREEN_RESPIRATORY_V3", "EMERGENCY", "khó thở nặng, ngạt hoặc oxy máu thấp",
         r"<breathless> (?:\S+ ){0,2}(?:quá|lắm|dữ|luôn|dữ dội|liên tục)|<sudden><near><breathless>|(?:giờ|đang) (?:\S+ ){0,3}<breathless>"
-        r"|<breathless><near>(?:phải ngồi|ngồi thẳng|<no> (?:nằm|ngủ)(?: \S+)?)"
-        r"|(?:nghẹn|hóc|sặc|nuốt|mắc (?:cổ|họng|xương))<far>(?:<pale>|<no> (?:thở|nói|khóc|ho|kêu)(?: \S+)?|trợn(?: mắt)?|ngạt)"
+        r"|<breathless><near>(?:phải ngồi|ngồi thẳng|<no> (?:nằm|ngủ)(?: \S+)?|<pale>)|<pale><near><breathless>|<breath_fails>"
+        r"|(?:ho|khạc)(?: \S+){0,3} bọt hồng"
+        r"|(?:nghẹn|hóc|sặc|nuốt|mắc (?:cổ|họng|xương))<far>(?:<pale>|<no> (?:thở|nói|khóc|kêu)(?: \S+)?|<no> ho (?:được|nổi)|trợn(?: mắt)?|ngạt)"
         r"|(?:spo2|oxy|oxi)(?: \S+){0,4} (?:[1-8]\d|9[01])(?![\d,./]*\d)",
+    ),
+    EverydaySign(
+        "SA_SCREEN_PREGNANCY_V3", "EMERGENCY", "đang mang thai hoặc sau sinh mà ra máu, đau dữ, mờ mắt hoặc choáng",
+        r"<with_child><far>(?:(?:ra|chảy) (?:\S+ ){0,2}máu|máu(?: \S+){0,2} (?:ra|chảy)|<pale>|<cold_limbs>|<breathless>|(?:hoa|mờ) mắt|mắt (?:\S+ ){0,2}(?:hoa|mờ)"
+        r"|đau (?:bụng|đầu) (?:\S+ ){0,2}(?:quá|<worst>|lắm|dữ)|sốt cao|vỡ ối|co giật)"
+        r"|máu<near><with_child>",
     ),
     EverydaySign(
         "SA_SCREEN_BLEEDING_V3", "EMERGENCY", "chảy máu nhiều hoặc không cầm được",
         r"<bleeds><near><keeps_on>|(?:ồ ạt|xối xả|rất nhiều|quá trời) (?:\S+ )?máu|(?:ép|đè|bóp|bịt|băng|nhét)<near>vẫn (?:\S+ ){0,2}(?:chảy|rỉ|thấm)"
-        r"|(?:nôn|ói|mửa|ho|khạc)(?: \S+){0,3} máu|(?:đi (?:ngoài|cầu|tiêu)|ỉa)(?: \S+){0,3} máu(?: \S+)?",
-    ),
-    EverydaySign(
-        "SA_SCREEN_PREGNANCY_V3", "EMERGENCY", "đang mang thai hoặc sau sinh mà ra máu, đau dữ, mờ mắt hoặc choáng",
-        r"<with_child><far>(?:(?:ra|chảy) (?:\S+ ){0,2}máu|<pale>|<cold_limbs>|<breathless>|(?:hoa|mờ) mắt|mắt (?:\S+ ){0,2}(?:hoa|mờ)"
-        r"|đau (?:bụng|đầu) (?:\S+ ){0,2}(?:quá|<worst>|lắm|dữ)|sốt cao|vỡ ối|co giật)"
-        r"|máu<near><with_child>",
+        r"|(?:nôn|ói|mửa|ho|khạc)(?: \S+){0,3} máu|(?:đi (?:ngoài|cầu|tiêu)|ỉa)(?: \S+){0,3} máu(?: \S+)?"
+        r"|<bleeds><far>(?:choáng(?: váng)?|<pale>|<cold_limbs>|<sweats>|mệt lả|lả (?:người|đi))|(?:tiểu|đái)(?: \S+){0,3} máu<far>(?:<worst>|sốt)"
+        r"|phân (?:\S+ )?đen(?: \S+){0,3} (?:sệt|khắm|hắc ín|nhựa đường|bã cà phê)",
     ),
     EverydaySign(
         "SA_SCREEN_ANAPHYLAXIS_V3", "EMERGENCY", "sưng mặt, môi, họng hoặc khó thở sau khi ăn, uống thuốc hay bị đốt, bị rắn cắn",
@@ -170,17 +176,20 @@ EVERYDAY_SIGNS = (
         r"(?:uống|nuốt|ăn)(?: \S+){0,4} (?:thuốc (?:diệt|trừ|chuột|tẩy|cỏ|sâu)|nước (?:lau|tẩy|rửa|thông|giặt|javel)|xăng|dầu hỏa|axit|hóa chất|pin|nam châm)"
         r"|(?:uống|nuốt)(?: \S+){0,4} (?:cả|nguyên|hết) (?:\S+ )?(?:vỉ|lọ|chai|hộp|nắm|vốc)|quá liều"
         r"|uống(?: \S+){0,2} thuốc(?: \S+){0,3} nhiều|uống nhiều thuốc"
+        r"|(?:uống|nuốt)(?: \S+){0,3} (?:hết|cả|liền|luôn) (?:\S+ )?[1-9]\d viên|[1-9]\d viên(?: \S+){0,4} (?:cùng|một|1) (?:lúc|lần)"
+        r"|(?:nước (?:lau|tẩy|rửa|thông|giặt)|tẩy|hóa chất|axit|thuốc trừ sâu)(?: \S+){0,4} vào (?:miệng|họng|mắt)"
         r"|(?:uống|nhậu|say)(?: \S+){0,3} (?:rượu|quá|bia)<far><no> (?:\S+ )?(?:tỉnh|dậy|nhúc nhích|biết gì|mở mắt)"
         r"|(?:tụt|hạ) đường(?: huyết)?<near>(?:lịm|run|lả|vã|<no> (?:tỉnh|mở))",
     ),
     EverydaySign(
         "SA_SCREEN_SHOCK_V3", "EMERGENCY", "tái nhợt, vã mồ hôi lạnh, tay chân lạnh hoặc lả người",
         r"(?:đau|<vomits>|tiêu chảy|đi ngoài|ngã|té|chóng mặt|bụng)<far>(?:<pale>|<cold_limbs>|<sweats>)|(?:<pale>|<cold_limbs>|<sweats>)<near>(?:đau|<vomits>)"
-        r"|sốt<far>(?:<cold_limbs>|<pale>)|đau (?:\S+ )?bụng<near><cannot_rise>|(?:<vomits>|tiêu chảy|đi ngoài)<anywhere>(?:<cannot_rise>|mắt (?:\S+ ){0,2}(?:trũng|lõm)|<no> còn sức|kiệt sức)|đau bìu|bìu(?: \S+){0,4} (?:đau|sưng)|đau (?:\S+ )?biu",
+        r"|sốt<far>(?:<cold_limbs>|<pale>)|đau (?:\S+ )?bụng<near><cannot_rise>|(?:<vomits>|tiêu chảy|đi ngoài)<anywhere>(?:<cannot_rise>|mắt (?:\S+ ){0,2}(?:trũng|lõm)|<no> còn sức|kiệt sức)"
+        r"|đau bìu|bìu(?: \S+){0,4} (?:đau|sưng|căng|to lên)|đau (?:\S+ )?biu|đau<far>bụng(?: \S+){0,4} cứng (?:đơ|như)|bụng(?: \S+){0,4} cứng (?:đơ|như)<far>đau",
     ),
     EverydaySign(
         "SA_SCREEN_CHILD_V3", "EMERGENCY", "trẻ lả, li bì, bỏ bú, tím hoặc sốt khi còn quá nhỏ",
-        r"<child><far>(?:mềm (?:nhũn|oặt|xèo)|bỏ bú|<no> (?:chịu )?(?:bú|phản ứng)|mắt (?:\S+ ){0,2}(?:trũng|lõm)|thóp (?:phồng|lõm)|trợn mắt)"
+        r"<child><far>(?:mềm (?:nhũn|oặt|xèo)|(?:bỏ|ngừng) bú|<no> (?:chịu )?(?:bú|phản ứng)|mắt (?:\S+ ){0,2}(?:trũng|lõm)|thóp (?:phồng|lõm)|trợn mắt)"
         r"|(?:<child><far>sốt|sốt<far><child>)<far><drowsy>|<newborn><far>(?:sốt|bỏ bú|<no> bú)|sốt<far><newborn>"
         r"|<child>(?: \S+){0,6} (?:thở yếu|lờ đờ|lịm|lả)",
     ),
@@ -188,6 +197,7 @@ EVERYDAY_SIGNS = (
         "SA_SCREEN_TRAUMA_V3", "EMERGENCY", "tai nạn nặng, điện giật, đuối nước, bỏng nặng hoặc vết đâm sâu",
         r"điện (?:giật|đánh)|bị giật (?:điện|ngã|văng)|đuối nước|(?:rơi|ngã|té) (?:\S+ )?xuống (?:ao|hồ|sông|biển|giếng|bể)|bị chìm"
         r"|(?:bỏng|phỏng|nước sôi|cháy)<near>(?:mặt|cả người|khắp người|nửa người|nặng|tuột da|lột da|bốc mùi)"
+        r"|(?:axit|acid|hóa chất)<far>(?:bong tróc|ăn mòn|tuột da|lột da|cháy da)"
         r"|(?:ngã|té|rơi)(?: \S+){0,4} (?:tầng|mái|giàn giáo|lầu|trên cao)|xương(?: \S+){0,2} (?:lòi|đâm|thò|chọc)"
         r"|(?:đứt|cụt|đứt lìa|dập nát) (?:\S+ ){0,2}(?:ngón|bàn tay)|(?:đâm|bắn) (?:\S+ ){0,4}(?:bụng|ngực|cổ|mắt|đầu|lưng)",
     ),
@@ -216,7 +226,7 @@ _MINOR = _both(
 _LONG_BEFORE = _both(
     r"(?:(?:\d+|mấy|vài|nhiều|cả|gần|hơn|chục) (?:tháng|năm|tuần)|tháng|năm|tuần|hôm|bữa|hồi|lần|đợt|dạo) (?:trước|nọ|ngoái|xưa|kia)"
     r"|ngày xưa|hồi (?:nhỏ|xưa|trẻ|bé|còn|tháng)|(?:\d+|mấy|vài|cả|gần|nhiều) (?:tháng|năm) (?:rồi|nay)|cách đây (?:\S+ ){0,2}(?:tháng|năm|tuần)"
-    r"|có (?:một |1 )?lần|từ (?:nhỏ|lâu)|đã từng|từng bị|sợ|may là chưa",
+    r"|có (?:một |1 )?lần|từ (?:nhỏ|lâu)|đã từng|từng bị|sợ|may là chưa|năm (?:19|20)\d\d|năm xưa|hồi (?:\S+ ){0,3}\d+ tuổi",
 )
 _NOW = _both(r"giờ|đang|vừa|hôm nay|sáng nay|chiều nay|trưa nay|tối nay|đêm nay|nãy|chừ|mới (?:bị|nãy|đây)")
 _DENIAL = _both(r"không|ko|hông|hổng|chưa|chẳng|chả", r"khong|ko|chua|chang")

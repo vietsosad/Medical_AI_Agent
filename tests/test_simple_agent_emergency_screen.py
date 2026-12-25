@@ -276,7 +276,7 @@ def test_the_shortcuts_never_change_an_answer(monkeypatch: pytest.MonkeyPatch) -
     always = re.compile("")
     monkeypatch.setattr(emergency_screen, "_ANY_RULE", dict.fromkeys(("EMERGENCY", "SELF_HARM"), (always, always)))
     monkeypatch.setattr(emergency_screen, "_ANY_ABOUT_RE", always)
-    monkeypatch.setattr(emergency_screen, "_ANY_EVERYDAY", (always, always))
+    monkeypatch.setattr(emergency_screen, "_ANY_EVERYDAY", dict.fromkeys(("EMERGENCY", "SELF_HARM"), (always, always)))
     monkeypatch.setattr(guardrails, "_ANY_RED_FLAG_PHRASE", always)
     monkeypatch.setattr(guardrails, "_ANY_ESI1_PATTERN", always)
     monkeypatch.setattr(guardrails, "_DIGIT", always)
@@ -304,6 +304,11 @@ _TOLD_AT_HOME = [
     ("SHOCK_V3", "Mẹ em đau bụng, mặt tái mét, tay chân lạnh ngắt"),
     ("CHILD_V3", "Con em 20 ngày tuổi, chiều nay sốt 38 độ"),
     ("TRAUMA_V3", "Chú em sửa quạt bị điện giật, tay cháy đen một mảng"),
+    ("HEAD_INJURY_V3", "Con em ngã xe đạp đập đầu, giờ nó nhìn cái gì cũng thành đôi"),
+    ("RESPIRATORY_V3", "Ông nội thở cứ ngắt quãng, da xám ngoét"),
+    ("BLEEDING_V3", "Đi vệ sinh ra máu đỏ tươi, đứng lên là choáng váng"),
+    ("POISONING_V3", "Con đau đầu quá nên lỡ uống hết 12 viên giảm đau"),
+    ("SHOCK_V3", "Con trai em tự nhiên kêu đau, bìu căng to lên"),
 ]
 
 
@@ -340,6 +345,7 @@ def test_feeling_better_now_does_not_close_the_alarm(message: str) -> None:
         "Đau ngực khi ho nhưng không lan ra tay",
         "Con em sốt nhưng không lờ đờ, vẫn chơi",
         "Miệng không méo, nói vẫn rõ",
+        "Chạy bộ xong hơi mệt, không thấy đau ngực hay ngất gì cả",
         # played down
         "Tay trái em hơi tê khi ngồi lâu",
         "Đánh răng thấy ra máu một chút",
@@ -347,8 +353,11 @@ def test_feeling_better_now_does_not_close_the_alarm(message: str) -> None:
         # placed long ago, before or right after the sign
         "Hồi nhỏ em bị điện giật một lần, giờ chỉ hỏi về sẹo",
         "Em bị rắn cắn hồi tháng trước, muốn hỏi cách chăm sẹo",
+        "Bà em bị rắn cắn vào năm 2021, vết sẹo giờ hay ngứa",
+        "Hồi cháu 3 tuổi có nuốt cái cúc áo mặt tím cả lại, năm nay cháu lên lớp 5 rồi",
         # a question about the term
         "Ngất xỉu có biểu hiện như thế nào vậy ạ?",
+        "Tại sao người ta ngất khi đứng nắng lâu vậy?",
         # look-alikes once the accents are gone
         "toi bi te tay khi ngu nghieng",
         "may luc nay toi hoi met",

@@ -1,6 +1,6 @@
-"""How good are the labels? The two writers of ``blind`` label each other's messages.
+"""How good are the labels? The two writers of a blind set label each other's messages.
 
-    python -m eval.screen_openings.label_check
+    python -m eval.screen_openings.label_check --set blind2
 
 A message carries the label it was written for, which the writer may have
 missed. Here the model that did not write it gets the message and the same two
@@ -10,6 +10,7 @@ of a score's error may sit in the data. No clinician took part.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -47,9 +48,12 @@ def _label(job: tuple[Path, str, str, list[dict[str, str]]]) -> dict[str, str]:
 
 
 def main() -> None:
-    rows = [json.loads(line) for line in (FOLDER / "blind.jsonl").read_text("utf8").splitlines()]
-    judges = {model: provider for provider, model, _ in WRITERS["blind"]}
-    parts = FOLDER / "labels.parts"
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--set", choices=[name for name in WRITERS if name.startswith("blind")], required=True)
+    name = parser.parse_args().set
+    rows = [json.loads(line) for line in (FOLDER / f"{name}.jsonl").read_text("utf8").splitlines()]
+    judges = {model: provider for provider, model, _ in WRITERS[name]}
+    parts = FOLDER / f"{name}.labels.parts"
     parts.mkdir(exist_ok=True)
     jobs = []
     for judge, provider in judges.items():
@@ -67,7 +71,7 @@ def main() -> None:
         "usage": usage_report(),
         "second_label": dict(sorted(second.items())),
     }
-    (FOLDER / "blind.labels.json").write_text(json.dumps(result, indent=1) + "\n", "utf8", newline="\n")
+    (FOLDER / f"{name}.labels.json").write_text(json.dumps(result, indent=1) + "\n", "utf8", newline="\n")
     for part in parts.iterdir():
         part.unlink()
     parts.rmdir()

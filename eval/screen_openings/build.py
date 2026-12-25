@@ -1,10 +1,12 @@
 """Write synthetic opening messages for the emergency screen, labelled as they are written.
 
-``dev`` is for developing the screen: read it, tune on it. ``blind`` comes from
-two other models that also invent their own situations; it is scored after the
-code is frozen, and whoever writes the rules does not read it first. The label is
-the one the message was written for, never the screen's answer, and no message
-is dropped for being hard. Synthetic text, no clinician has reviewed it.
+``dev`` is for developing the screen: read it, tune on it. ``blind`` and
+``blind2`` come from two other models that also invent their own situations.
+Each is scored once, after the code is frozen, and whoever writes the rules does
+not read it before that; ``blind`` has been scored and read since, ``blind2``
+was written for the round after it. The label is the one the message was
+written for, never the screen's answer, and no message is dropped for being
+hard. Synthetic text, no clinician has reviewed it.
 
     python -m eval.screen_openings.build --set dev
 """
@@ -45,6 +47,7 @@ KINDS = {
 WRITERS = {
     "dev": (("openai", "gpt-4.1-mini", (0,)), ("openai", "gpt-4o-mini", (0,))),
     "blind": (("groq", "qwen/qwen3.8-27b", (0,)), ("groq", "openai/gpt-oss-120b", (1,))),
+    "blind2": (("groq", "qwen/qwen3.8-27b", (1,)), ("groq", "openai/gpt-oss-120b", (0,))),
 }
 OPTIONS = {"qwen/qwen3.8-27b": {"reasoning_effort": "none"}, "openai/gpt-oss-120b": {"reasoning_effort": "low"}}
 PROMPT = """Bạn viết dữ liệu tổng hợp để kiểm thử một phần mềm phân luồng bệnh nhân ở Việt Nam. Không dùng người thật.

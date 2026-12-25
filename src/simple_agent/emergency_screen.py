@@ -213,10 +213,13 @@ _ACCENTED_NEGATORS = frozenset({"không", "chưa", "chẳng", "chả", "ko", "h�
 # Folded "cha"/"chang" are also "cha" (father) and "chàng": left out on purpose.
 _FOLDED_NEGATORS = frozenset({"khong", "chua", "ko", "hong"})
 _NEGATION_WINDOW = 3
+# "Không thấy đau ngực hay ngất": a denial runs on through a list.
+_LIST_JOINERS = frozenset({"hay", "hoặc", "lẫn", "hoac", "lan"})
 
 # A question about a term, by where the term sits: after "dấu hiệu của", before "là gì".
 _ABOUT_WHAT_FOLLOWS = (
     "giải thích", "tìm hiểu", "dấu hiệu của", "triệu chứng của", "làm sao biết", "phòng tránh", "phòng ngừa",
+    "tại sao người ta", "sao người ta", "người ta hay nói", "người ta hay bảo", "hỏi kiến thức", "chút kiến thức",
 )
 _ABOUT_WHAT_PRECEDES = (
     "nghĩa là gì", "có nghĩa gì", "là gì", "biểu hiện như thế nào", "biểu hiện thế nào", "biểu hiện ra sao",
@@ -224,6 +227,7 @@ _ABOUT_WHAT_PRECEDES = (
 _LONG_AGO = (
     "năm ngoái", "năm trước", "mấy năm", "hồi nhỏ", "từ nhỏ", "ngày xưa", "tiền sử",
     "hồi trước", "trước đây", "đã từng", "từng bị", "hồi bé", "hồi xưa", "hồi trẻ", "có lần", "cách đây mấy tháng",
+    "năm xưa",
 )
 _RECENT = (
     "vừa", "lúc nãy", "hồi nãy", "ban nãy", "hôm nay", "đang", "bây giờ", "mới", "sáng nay",
@@ -400,8 +404,9 @@ def _scoped_views(accented: str) -> tuple[str, str]:
 
 def _is_negated(text: str, start: int, negators: frozenset[str]) -> bool:
     # Only the words right before the match, and never across a clause break.
-    clause = re.split(r"[,;.!?]", text[:start])[-1]
-    return any(word in negators for word in clause.split()[-_NEGATION_WINDOW:])
+    words = re.split(r"[,;.!?]", text[:start])[-1].split()
+    in_a_list = bool(words) and words[-1] in _LIST_JOINERS
+    return any(word in negators for word in (words if in_a_list else words[-_NEGATION_WINDOW:]))
 
 
 def _compile(pattern: str) -> re.Pattern[str]:
@@ -428,38 +433,53 @@ _ANY_RULE = {
 _EVERYDAY = tuple(
     (sign, _compile(sign.pattern(folded=False)), _compile(sign.pattern(folded=True))) for sign in EVERYDAY_SIGNS
 )
-_ANY_EVERYDAY = tuple(
-    _compile("|".join(sign.pattern(folded=folded) for sign in EVERYDAY_SIGNS)) for folded in (False, True)
-)
+_ANY_EVERYDAY = {
+    kind: tuple(
+        _compile("|".join(sign.pattern(folded=folded) for sign in EVERYDAY_SIGNS if sign.kind == kind))
+        for folded in (False, True)
+    )
+    for kind in ("EMERGENCY", "SELF_HARM")
+}
 
 
 def _span_negated(matched: str, negators: frozenset[str]) -> bool:
     return any(word in negators for word in re.findall(r"\w+", matched))
 
 
+# A folded pattern may only match words typed without accents, so it reads
+# those stretches and nothing else: in an accented message that is little.
+_PLAIN_STRETCH = re.compile(r"[\x00-\x7f]{6,}")
+
+
+def _stretches(accented: str, *, folded: bool) -> list[tuple[int, int]]:
+    """Where a pattern may match, one character over the end so that it still sees what follows."""
+    if not folded:
+        return [(0, len(accented))]
+    return [(run.start(), min(run.end() + 1, len(accented))) for run in _PLAIN_STRETCH.finditer(accented)]
+
+
 def _match_everyday(views: dict[str, str], folded_views: dict[str, str]) -> EmergencySignal | None:
     """First danger sign told in everyday words (V3), read after the listed phrases."""
-    worth_reading = [
-        any(_ANY_EVERYDAY[folded].search(text) for text in set(texts.values()))
-        for folded, texts in enumerate((views, folded_views))
-    ]
-    for sign, accented_re, folded_re in _EVERYDAY:
-        accented_text = views[sign.kind]
-        for text, pattern, negators, is_folded in (
-            (accented_text, accented_re, _ACCENTED_NEGATORS, False),
-            (folded_views[sign.kind], folded_re, _FOLDED_NEGATORS, True),
-        ):
-            match = pattern.search(text) if worth_reading[is_folded] else None
+    # (text, folded?, accented text, where from, where to), from the first place any sign matches.
+    candidates: dict[str, list[tuple[str, bool, str, int, int]]] = {}
+    for kind, accented_text in views.items():
+        for is_folded, text in enumerate((accented_text, folded_views[kind])):
+            for start, end in _stretches(accented_text, folded=bool(is_folded)):
+                first = _ANY_EVERYDAY[kind][is_folded].search(text, start, end)
+                if first is not None:
+                    candidates.setdefault(kind, []).append((text, bool(is_folded), accented_text, first.start(), end))
+    for sign, *patterns in _EVERYDAY:
+        for text, is_folded, accented_text, start, end in candidates.get(sign.kind, ()):
+            match = patterns[is_folded].search(text, start, end)
             while match is not None:
-                start, end = match.span()
                 if not (
-                    _is_negated(text, start, negators)
-                    or (is_folded and accented_text[start:end] != match.group(0))
-                    or told_as_harmless(text, start, end, folded=is_folded)
+                    _is_negated(text, match.start(), _FOLDED_NEGATORS if is_folded else _ACCENTED_NEGATORS)
+                    or (is_folded and accented_text[match.start():match.end()] != match.group(0))
+                    or told_as_harmless(text, match.start(), match.end(), folded=is_folded)
                 ):
                     return EmergencySignal(sign.rule_id, sign.kind, sign.label, match.group(0))
                 # A rejected match may hide a real one that starts inside it.
-                match = pattern.search(text, start + 1)
+                match = patterns[is_folded].search(text, match.start() + 1, end)
     return None
 
 
