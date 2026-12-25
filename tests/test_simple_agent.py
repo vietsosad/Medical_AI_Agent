@@ -3,7 +3,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from src.simple_agent.agent import PREASK_CHECK_LIMIT, SimpleTriageAgent, _strip_negated_clauses
+from src.simple_agent.agent import (
+    DESCRIBE_THE_PROBLEM,
+    NO_DIAGNOSIS,
+    PREASK_CHECK_LIMIT,
+    SimpleTriageAgent,
+    _strip_negated_clauses,
+)
 from src.simple_agent.corpus import Corpus
 from src.simple_agent.decision import atom_status, decision_facts, evaluate_atoms, rank_question_targets
 from src.simple_agent.persistence import serialize_session
@@ -1313,9 +1319,9 @@ def test_a_free_reply_that_diagnoses_is_replaced() -> None:
 
     agent = _agent(embedder=_embed, understanding_fn=understanding, phraser=lambda kind, ctx: kind)
 
-    result = agent.process_turn("test", "chào")
+    result = agent.process_turn("test", "theo bạn mình bị bệnh gì?")
 
-    assert result["message"] == "Chào bạn! Bạn đang gặp vấn đề sức khỏe gì?"
+    assert result["message"] == f"{NO_DIAGNOSIS} {DESCRIBE_THE_PROBLEM}"
 
 
 @pytest.mark.parametrize(

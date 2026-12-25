@@ -75,7 +75,7 @@ from .outcome import (
     RESOURCE_COUNT_NEEDS_CLINICIAN,
     status_for,
 )
-from .output_guard import guard_patient_text
+from .output_guard import NOTHING_SAID, PatientWords, guard_patient_text
 from .phrasing import emergency_outcome_message, phrase_confirmation, phrase_outcome, phrase_question
 from .preask_check import check_already_answered, content_words
 from .resource_estimate import estimate_resource_count
@@ -187,13 +187,16 @@ def _phrasing_fallback(kind: str, context: dict[str, Any]) -> str:
 
 #: Asked when a message named no problem and the model did not word a question itself.
 DESCRIBE_THE_PROBLEM = "Bạn có thể mô tả triệu chứng, vị trí và thời điểm bắt đầu không?"
+#: Said instead of a free reply that named an illness or a drug.
+NO_DIAGNOSIS = "Mình không chẩn đoán bệnh và không tư vấn thuốc, việc đó cần bác sĩ."
 
 
-def _guarded_free_reply(reply: str | None, fallback: str) -> str:
+def _guarded_free_reply(reply: str | None, fallback: str, patient: PatientWords) -> str:
     """Phase A's own prose (small talk, clarifying questions) through the same guard."""
-    safe, blocked = guard_patient_text(reply or "", fallback)
-    if blocked and reply:
+    safe, blocked = guard_patient_text(reply or "", fallback, patient)
+    if blocked and reply and reply.strip():
         logger.warning("Output guard replaced a phase A reply (%s)", blocked)
+        return f"{NO_DIAGNOSIS} {DESCRIBE_THE_PROBLEM}"
     return safe
 
 
@@ -702,7 +705,19 @@ class SimpleTriageAgent:
             )
             return answered
 
-    def _phrase(self, kind: str, context: dict[str, Any]) -> str:
+    def _patient_words(self, session: Session) -> PatientWords:
+        """What a reply may repeat: all the model was given of the patient's own words and records."""
+        card = session.active_profile
+        return PatientWords.of(
+            [text for speaker, text in session.history if speaker == "patient"],
+            recorded=[
+                *session.qualitative_observations.values(),
+                *(self.corpus.fact_by_id[fid]["name"] for fid in session.facts),
+                *((*card.chronic_conditions, *card.daily_medications, *card.allergies) if card else ()),
+            ],
+        )
+
+    def _phrase(self, kind: str, context: dict[str, Any], patient: PatientWords = NOTHING_SAID) -> str:
         with trace_span(
             f"simple_agent.phase_c_{kind}",
             inputs={"kind": kind, "context_field_count": len(context)},
@@ -717,7 +732,7 @@ class SimpleTriageAgent:
                     message = phrase_confirmation(client, **context)
                 else:
                     message = phrase_outcome(client, **context)
-            message, blocked = guard_patient_text(message, _phrasing_fallback(kind, context))
+            message, blocked = guard_patient_text(message, _phrasing_fallback(kind, context), patient)
             if blocked:
                 logger.warning("Output guard replaced a phase C %s message (%s)", kind, blocked)
             finish_trace_span(
@@ -854,7 +869,7 @@ class SimpleTriageAgent:
         """
         if not (session.facts or session.qualitative_observations):
             return False
-        if ("agent", DESCRIBE_THE_PROBLEM) in session.history:
+        if any(speaker == "agent" and text.endswith(DESCRIBE_THE_PROBLEM) for speaker, text in session.history):
             return True
         proven, _missing, _excluded = evaluate_case(self.corpus, session)
         return any(atom.get("decision_effect", {}).get("candidate_esi") in (1, 2) for atom in proven)
@@ -919,7 +934,9 @@ class SimpleTriageAgent:
         intent = outcome.get("intent")
         if intent != "TRIAGE" and not session.concepts:
             reply = _guarded_free_reply(
-                outcome.get("conversational_response"), "Chào bạn! Bạn đang gặp vấn đề sức khỏe gì?"
+                outcome.get("conversational_response"),
+                "Chào bạn! Bạn đang gặp vấn đề sức khỏe gì?",
+                self._patient_words(session),
             )
             session.remember_turn("agent", reply)
             return self._result(
@@ -932,7 +949,11 @@ class SimpleTriageAgent:
         if clarification or not (session.concepts or self._facts_are_enough(session)):
             # Prefer the model's own conversational_response over the generic
             # fallback when there is one.
-            reply = _guarded_free_reply(clarification or outcome.get("conversational_response"), DESCRIBE_THE_PROBLEM)
+            reply = _guarded_free_reply(
+                clarification or outcome.get("conversational_response"),
+                DESCRIBE_THE_PROBLEM,
+                self._patient_words(session),
+            )
             session.remember_turn("agent", reply)
             return self._result(
                 reply, route="CLARIFY", action="ASK_CLARIFICATION",
@@ -1300,6 +1321,7 @@ class SimpleTriageAgent:
                     "topic_shift": topic_shift,
                     "profile_hints": session.active_profile.question_hints() if session.active_profile else None,
                 },
+                self._patient_words(session),
             )
             session.remember_turn("agent", question)
             return self._result(
@@ -1331,7 +1353,9 @@ class SimpleTriageAgent:
         if not decisive_match and (not session.confirmation_offered or not confirmed_ready):
             first_offer = not session.confirmation_offered
             session.confirmation_offered = True
-            summary = self._phrase("confirmation", self._confirmation_context(session))
+            summary = self._phrase(
+                "confirmation", self._confirmation_context(session), self._patient_words(session)
+            )
             session.remember_turn("agent", summary)
             return self._result(
                 summary, route="TRIAGE", action="ASK_CONFIRMATION",
