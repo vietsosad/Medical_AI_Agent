@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -243,6 +243,24 @@ describe("trang sàng lọc Triage Agent", () => {
     const card = await screen.findByText("Hệ thống chưa ghi nhận được tin nhắn này");
     expect(card.closest("[role='alert']")).toHaveTextContent("gọi cấp cứu 115");
     expect(screen.queryByText("Chưa gửi được tin nhắn")).not.toBeInTheDocument();
+  });
+
+  it("mất mạng: dải 115 hiện ngay trên ô nhập, có mạng lại thì rút đi", async () => {
+    queries.useSimpleTriageSessionDetail.mockReturnValue(activeSession(undefined));
+    const onLine = vi.spyOn(navigator, "onLine", "get");
+    render(<TriagePilotPage />);
+    expect(callLinks()).toHaveLength(0);
+
+    onLine.mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event("offline")));
+
+    const strip = screen.getByText(/Mất kết nối mạng/).closest("[role='alert']") as HTMLElement;
+    expect(within(strip).getByRole("link", { name: /115/ })).toHaveAttribute("href", "tel:115");
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+
+    onLine.mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(screen.queryByText(/Mất kết nối mạng/)).not.toBeInTheDocument());
   });
 
   it("phiên đang chạy không có cờ: không đẩy nút 115 lên", () => {
