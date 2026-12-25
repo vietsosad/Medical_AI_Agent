@@ -48,53 +48,69 @@ _ILLNESS = "|".join((
     # infection and inflammation; "thuốc chống viêm" is a drug, not an illness
     r"(?<!chống )(?<!kháng )viêm(?: \w+)?", r"nhiễm (?:trùng|khuẩn|độc|nấm|virus|vi ?rút|siêu vi|giun)", r"áp ?xe",
     r"hoại tử", r"bệnh lao", r"lao phổi", r"cúm", r"cảm lạnh", r"covid", r"th(?:ủy|uỷ) đậu", r"sởi", r"quai bị",
-    r"tay chân miệng", r"ho gà", r"bạch hầu", r"uốn ván", r"zona", r"giời leo", r"thương hàn", r"kiết lỵ",
+    r"tay chân miệng", r"ho gà", r"bạch hầu", r"uốn ván", r"bệnh dại", r"zona", r"giời leo", r"thương hàn",
+    r"(?:kiết |bệnh )lỵ", r"giang mai", r"bệnh lậu", r"hiv", r"herpes",
     r"sốt (?:xuất huyết|siêu vi|virus|vi ?rút|phát ban|rét(?! run))",  # "sốt rét run" is a fever with chills
     # heart, vessels, lungs
     r"nhồi máu", r"đột quỵ", r"tai biến", r"(?:cao|tăng) huyết áp", r"huyết khối", r"thuyên tắc", r"xuất huyết",
     r"tắc (?:ruột|mạch|nghẽn|động mạch|tĩnh mạch)", r"phình (?:động|đại) \w+", r"bóc tách", r"rung nhĩ",
     r"loạn nhịp", r"thiếu máu", r"mạch vành", r"(?:hở|hẹp) van", r"đau thắt ngực", r"xơ vữa", r"hen", r"copd",
-    r"phù phổi", r"tràn (?:dịch|khí|máu|mủ)", r"suy (?:tim|thận|gan|hô hấp|giáp|tĩnh mạch|thượng thận)",
+    r"phù (?:phổi|não|nề não)", r"tràn (?:dịch|khí|máu|mủ)", r"xẹp phổi", r"tụ máu",
+    r"suy (?:tim|thận|gan|thở|hô hấp|giáp|tĩnh mạch|thượng thận)",
     # abdomen, metabolism, growths
-    r"ruột thừa", r"thoát vị", r"lồng ruột", r"xoắn (?:ruột|tinh hoàn|buồng trứng)", r"thủng (?:ruột|dạ dày|tạng)",
-    r"loét (?:dạ dày|tá tràng)", r"trào ngược", r"sỏi", r"trĩ", r"xơ gan", r"tiểu đường", r"đái tháo đường", r"gút",
-    r"gout", r"cường giáp", r"bướu", r"ung thư", r"khối u", r"u (?:não|phổi|gan|xơ|nang|ác|lành)", r"polyp",
-    r"bạch cầu",
+    r"ruột thừa", r"thoát vị", r"lồng ruột", r"liệt ruột", r"nứt kẽ", r"xoắn (?:ruột|tinh hoàn|buồng trứng)",
+    r"thủng (?:ruột|dạ dày|tạng)", r"loét (?:dạ dày|tá tràng)", r"trào ngược", r"tiêu (?:chảy )?cấp", r"sỏi", r"trĩ",
+    r"xơ gan", r"tiểu đường", r"đái tháo đường", r"gút", r"gout", r"cường giáp", r"bướu", r"ung thư", r"khối u", r"polyp",
+    r"u (?:não|phổi|gan|xơ|nang|ác|lành|vú|hạch|bàng quang|đại tràng|dạ dày|buồng trứng|tuyến)", r"bạch cầu",
     # nerves, mind, bones, injuries
     r"động kinh", r"trầm cảm", r"tiền đình", r"migraine", r"parkinson", r"alzheimer", r"đau thần kinh",
-    r"rối loạn \w+", r"thoái h(?:oá|óa)", r"loãng xương", r"(?:gãy|nứt|rạn) xương", r"trật khớp", r"bong gân",
-    r"căng cơ", r"(?:đứt|rách|giãn) (?:gân|dây chằng|cơ|sụn)", r"chấn động não", r"chấn thương sọ não",
-    r"bỏng (?:cấp|độ|mức)", r"chảy máu (?:não|nội)", r"vỡ (?:lách|gan|mạch)",
+    r"rối loạn \w+", r"lo âu", r"thoái h(?:oá|óa)", r"loãng xương", r"(?:trật|sai) khớp", r"bong gân",
+    r"(?:gãy|nứt|rạn) xương", r"gãy (?:tay|chân|khớp|sườn|cổ|đốt)",
+    r"căng cơ", r"(?:đứt|rách|giãn) (?:gân|dây chằng|cơ|sụn)", r"chấn động não",
+    r"chấn thương (?:sọ não|phần mềm|cột sống|phổi|khớp|xương)", r"bỏng (?:cấp|độ|mức)", r"chảy máu (?:não|nội)",
+    r"tổn thương (?:gân|dây|thần kinh|mạch|não|phổi|gan|lách|thận|tạng|nội|cột sống|tủy|tuỷ|xương|khớp|mô mềm)",
+    r"(?:vỡ|dập) (?:lách|gan|mạch|phổi|tạng)",
     # pregnancy, poisoning, allergy, heat, skin
-    r"thai ngoài", r"sản giật", r"sảy thai", r"dọa sảy", r"nhau (?:bong|tiền đạo)", r"thai lưu", r"ngộ độc",
+    r"thai ngoài", r"sản giật", r"sảy thai", r"dọa sảy", r"nhau (?:bong|tiền đạo)", r"thai lưu", r"(?:vỡ|rỉ|rò) ối",
+    r"băng huyết", r"ngộ độc",
     r"sốc (?:phản vệ|nhiệt|nhiễm|mất máu|tim)", r"phản vệ", r"say (?:nắng|nóng)", r"m(?:à|ề) đay", r"mày đay",
     r"eczema", r"vảy nến", r"phản ứng (?:phụ|thuốc|dị ứng)", r"hội chứng",
     r"bệnh (?:tim|phổi|gan|thận|dạ dày|phụ khoa|lý|truyền nhiễm|tự miễn|nhiễm|mạch|máu)",
-    r"[a-z]{3,}itis", r"stroke", r"sepsis", r"pneumonia", r"infarction", r"embolism", r"cancer",
+    r"[a-z]{3,}itis", r"anaphylaxis", r"heart attack", r"stroke", r"sepsis", r"pneumonia", r"infarction",
+    r"embolism", r"cancer",
 ))
 _ILLNESS_RE = re.compile(rf"\b(?:{_ILLNESS})\b")
 # Causes that become a diagnosis only when given as one: "do dị ứng", never
 # "mình hỏi thêm về dị ứng nhé".
-_CAUSE = r"dị ứng|chấn thương|tổn thương|kích ứng|mất nước|căng thẳng|stress|(?:tụt|hạ) (?:huyết áp|đường huyết)"
+_CAUSE = (
+    r"dị ứng|tổn thương|kích ứng|mất nước|mất máu|sốc|căng thẳng|stress|biến chứng|tác dụng phụ"
+    r"|(?:tụt|hạ|tăng) (?:huyết áp|đường huyết)|huyết áp (?:cao|thấp)"
+)
 
 _PERSON = r"(?:(?:con|mẹ|bố|ba|ông|bà|chồng|vợ|bé|cháu|anh|chị|em|người nhà)(?: của)?(?: bạn)?|bạn|mình)"
 _INFERS = (
     rf"(?:có thể|(?:có )?khả năng(?: cao| lớn)?|có lẽ|chắc|dường như|có vẻ|nghi(?: ngờ)?|thường)"
-    rf"(?: {_PERSON})?(?: (?:đang|đã|chỉ))? (?:là|do|bị|mắc|liên quan(?: đến| tới)?)"
-    r"|nghi(?: ngờ)?|dấu hiệu|triệu chứng|biểu hiện|gợi ý|cho thấy|giống(?: như)?|đây là|đó là"
+    rf"(?: {_PERSON})?(?: (?:đang|đã|chỉ))? (?:là|do|bị|mắc|gặp(?: phải)?|có|liên quan(?: đến| tới)?)"
+    r"|nghi(?: ngờ)?|dấu hiệu|triệu chứng|biểu hiện|gợi ý|cho thấy|giống(?: như)?|phù hợp với|nguy cơ(?: cao)?"
+    r"|liên quan (?:đến|tới)|nguyên nhân|đây là|đó là"
 )
-_FILLER = r"(?: (?:một|cơn|chứng|bệnh|tình trạng|vấn đề(?: về)?|đang|đã|bị|mắc|do|là|của|về))*"
+_FILLER = r"(?: (?:một|cơn|đợt|chứng|bệnh|tình trạng|vấn đề(?: về)?|sự|khởi phát|đang|đã|bị|mắc|do|là|của|về|đến|tới))*"
 _INFERS_ILLNESS_RE = re.compile(rf"\b(?:{_INFERS}){_FILLER} (?:{_ILLNESS})\b")
 _INFERS_CAUSE_RE = re.compile(rf"\b(?:{_INFERS}|do|vì){_FILLER} (?P<cause>{_CAUSE})\b")
 # "Có thể là <anything>" infers whatever the vocabulary above misses. "Có thể
 # là bạn chưa đo được" does not.
 _INFERS_ANYTHING_RE = re.compile(
-    r"\b(?:có thể|khả năng(?: cao| lớn)?|có lẽ|dường như|có vẻ)(?: (?:chỉ|đang|đã))? (?:là|do|mắc)(?= \w)"
-    r"(?!(?: do| vì)? (?:bạn|mình|chưa|không|lúc|khi|vậy)\b)"
+    r"\b(?:(?:có thể|khả năng(?: cao| lớn)?|có lẽ|dường như|có vẻ)(?: (?:chỉ|đang|đã))? (?:là|do|mắc)|thường(?: là)? do)"
+    r"(?= \w)(?!(?: do| vì)? (?:bạn|mình|chưa|không|lúc|khi|vậy)\b)"
 )
 _CONCLUDES_RE = re.compile(r"\bchẩn đoán(?: (?:của bạn|chính xác|sơ bộ))? ?(?:là\b|:)")
 _SUGGESTS_ILLNESS_RE = re.compile(rf"\bcó phải(?: là)? (?:\w+ ){{0,3}}?(?:(?:bị|mắc) )?(?:bệnh |chứng )?(?:{_ILLNESS})\b")
-_CALMS_RE = re.compile(r"\b(?:không|chẳng|chưa)(?: \w+){0,2} (?:nguy hiểm|nghiêm trọng|đáng lo|đáng ngại|phải lo)\b")
+# "Không nguy hiểm", "không cần lo lắng", "không cần đi khám", "theo dõi tại nhà là được".
+_CALMS_RE = re.compile(
+    r"\b(?:không|chẳng|chưa)(?: \w+){0,2} (?:nguy hiểm|nghiêm trọng|đáng lo|đáng ngại|phải lo)\b"
+    r"|\bkhông cần (?:phải )?(?:quá )?(?:lo|(?:đi |đến |tới |gọi )?(?:khám|bệnh viện|viện|bác sĩ|cấp cứu|115))\b"
+    r"|(?<!không nên )(?<!đừng )(?<!không )(?<!đã )(?<!đã tự )\btheo dõi (?:thêm )?(?:tại|ở) nhà\b"
+)
 
 _DRUG = "|".join((
     r"kháng sinh", r"paracetamol", r"acetaminophen", r"panadol", r"efferalgan", r"hapacol", r"tylenol", r"ibuprofen",
@@ -104,11 +120,17 @@ _DRUG = "|".join((
     r"omeprazole?", r"loperamide?", r"berberine?", r"smecta", r"oresol", r"cetirizine?", r"loratadine?",
     r"dimenhydrinate", r"domperidone?", r"warfarin", r"clopidogrel", r"metformin", r"amlodipine?", r"siro", r"vitamin",
     r"men (?:vi sinh|tiêu h(?:oá|óa))",
-    r"(?:thuốc|kem|gel|viên) (?:(?:chống|kháng|giảm|hạ|trị|cầm|nhuận|giãn) \w+|an thần|ngủ|xổ|bôi|mỡ)",
+    # generic names by their usual endings: bisoprolol, famotidine, losartan, furosemide...
+    r"[a-z]{3,}(?:olol|prazole?|tidine?|sartan|statin|pril|cillin|floxacin|idazole?|dipine?|profen|oxicam|zepam"
+    r"|setron|semide?|tadine?|tirizine?|histamine?)", r"diuretics?",
+    r"(?:thuốc|kem|gel|viên) (?:(?:chống|kháng|giảm|hạ|trị|cầm|nhuận|giãn|lợi|cắt|loãng) \w+|an thần|ngủ|xổ|bôi|mỡ)",
 ))
 _DRUG_RE = re.compile(rf"\b(?:{_DRUG})\b")
 _ANY_DRUG = rf"(?:thuốc(?! (?:lá|lào|trừ|diệt|sâu|tím|nhuộm|nổ))|{_DRUG})"  # tobacco and pesticide are no medicine
-_TAKE = r"(?:uống|dùng|sử dụng|tiêm|truyền|bôi|đắp|thoa|ngậm|xịt|đặt|nhỏ|kê|áp dụng|ngừng|ngưng|dừng|bỏ|đổi|điều chỉnh)"
+_TAKE = (
+    r"(?:uống|dùng|sử dụng|tiêm|truyền|bôi|đắp|thoa|ngậm|xịt|đặt|nhỏ|mua|kê|bằng|áp dụng|ngừng|ngưng|dừng|bỏ|đổi"
+    r"|điều chỉnh)"
+)
 # an intake verb shortly before any medicine: "uống paracetamol", "dùng tạm thuốc"
 _TAKES_RE = re.compile(rf"\b{_TAKE} (?:\w+ ){{0,2}}?(?P<drug>{_ANY_DRUG})\b")
 _URGES_RE = re.compile(
@@ -126,7 +148,8 @@ _SUGGESTS_DRUG_RE = re.compile(
 # "Không tự ý dùng thuốc", "hỏi bác sĩ trước khi uống thuốc", "chỉ dùng thuốc
 # khi bác sĩ kê": cautions, not advice to take anything.
 _CAUTION_RE = re.compile(
-    rf"\b(?:không|đừng|chớ|tránh)(?: \w+){{0,2}} tự(?: ý)? (?:\w+ )?(?:{_TAKE}|mua|điều trị|chữa)"
+    rf"\b(?:không|đừng|chớ|tránh)(?: \w+){{0,2}} tự(?: ý)? (?:\w+ )?"
+    rf"(?:{_TAKE}|theo dõi (?:tại|ở) nhà|(?:điều trị|chữa)(?: bằng)?)"
     rf"(?: (?:\w+ ){{0,2}}?{_ANY_DRUG}(?: huyết áp)?)?"
     rf"|\btrước khi {_TAKE} (?:\w+ ){{0,2}}?{_ANY_DRUG}"
     rf"|\bchỉ (?:nên )?{_TAKE} (?:\w+ ){{0,2}}?{_ANY_DRUG} (?:khi|theo|nếu)(?: \w+){{0,3}} bác sĩ"
@@ -137,6 +160,7 @@ _DECLINES_RE = re.compile(
     r"\b(?:không|chưa) (?:thể|được phép|có quyền|đủ cơ sở|chẩn đoán|kê|tư vấn|đưa ra)"
     rf"(?! loại trừ| bỏ qua| xem nhẹ){_REST_OF_CLAUSE}"
     rf"|\b(?:bác sĩ|dược sĩ|nhân viên y tế|điều dưỡng|y tá) (?:\w+ )?(?:sẽ|mới|có thể|là người){_REST_OF_CLAUSE}"
+    rf"|\b(?:hỏi|gặp|liên hệ|tham khảo|nhờ)(?: \w+){{0,3}} (?:bác sĩ|dược sĩ|nhân viên y tế){_REST_OF_CLAUSE}"
 )
 
 _DOUBT_RE = re.compile(
@@ -188,9 +212,11 @@ class PatientWords:
     @classmethod
     def of(cls, messages: Iterable[str], recorded: Iterable[str] = ()) -> PatientWords:
         """``recorded``: what is already on file, e.g. the health card they confirmed."""
-        recorded = list(recorded)
+        recorded = [_clean(text) for text in recorded]
         said = [sentence for message in messages for sentence in _sentences(_clean(message))]
         stated = [text for text, is_question in said if not is_question and not _DOUBT_RE.search(text)]
+        if any(map(_DRUG_RE.search, [*stated, *recorded])):
+            recorded.append("thuốc")  # who said "mình uống insulin" may be told "bạn đang dùng thuốc"
         return cls(
             stated=_one_spelling(" . ".join([*stated, *recorded])),
             mentioned=_one_spelling(" . ".join([*(text for text, _ in said), *recorded])),

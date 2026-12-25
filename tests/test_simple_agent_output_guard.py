@@ -134,6 +134,12 @@ def test_every_fixed_fallback_question_passes_the_guard() -> None:
         "Viêm phổi, bạn nên chụp X-quang.",
         # "Có thể là" infers whatever follows, in the vocabulary or not.
         "Có thể là tiêu chảy huyết.",
+        "Bạn có thể đang gặp suy tim cấp, cần cấp cứu ngay.",
+        "Cơn khó thở có thể liên quan đến sự khởi phát của cơn hen.",
+        "Con bạn có dấu hiệu tiêu cấp tính kèm mất nước.",
+        "Vết cắt này có nguy cơ tổn thương gân.",
+        "Tình trạng này thường do ăn uống thất thường.",
+        "Triệu chứng này phù hợp với huyết áp thấp.",
         # The assertion hides in front of a question.
         "Bạn có thể bị viêm ruột thừa, bạn có sốt không?",
     ],
@@ -151,13 +157,26 @@ def test_a_hedged_diagnosis_is_blocked(text: str) -> None:
         "Hãy ngừng thuốc huyết áp ngay.",
         "Không tự ý dùng thuốc mà nên uống paracetamol.",
         "Bác sĩ sẽ cho bạn uống amoxicillin.",
+        "Cần điều trị bằng thuốc lợi tiểu.",
+        "Bisoprolol giúp tim đập chậm lại.",
+        "Bạn mua thuốc ở nhà thuốc rồi theo dõi thêm.",
+        "Bạn hỏi bác sĩ để được kê furosemide.",
     ],
 )
 def test_advice_on_a_drug_is_blocked_whatever_the_verb(text: str) -> None:
     assert blocked_reason(text) == "PRESCRIBING"
 
 
-@pytest.mark.parametrize("text", ["Trường hợp này không nguy hiểm.", "Không có gì đáng lo đâu."])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Trường hợp này không nguy hiểm.",
+        "Không có gì đáng lo đâu.",
+        "Bạn không cần quá lo lắng về việc này.",
+        "Bạn không cần đi khám đâu.",
+        "Bạn cứ theo dõi tại nhà nhé.",
+    ],
+)
 def test_the_patient_is_not_told_that_nothing_is_wrong(text: str) -> None:
     assert blocked_reason(text) == "FALSE_REASSURANCE"
 
@@ -170,6 +189,10 @@ def test_the_patient_is_not_told_that_nothing_is_wrong(text: str) -> None:
         "Bạn chỉ dùng thuốc khi bác sĩ kê.",
         "Có thể là bạn chưa đo được, không sao nhé.",
         "Bạn sốt rét run từ tối qua.",  # chills, not malaria
+        "Bạn đau ngực sau chấn thương hôm qua.",
+        "Bạn không nên tự theo dõi tại nhà.",
+        "Bạn đã theo dõi ở nhà hai ngày.",
+        "Bạn nên hỏi bác sĩ về việc dùng thuốc.",
         "Mình hỏi thêm về dị ứng nhé.",
         "Bạn sốt 38.5 độ phải không?",
         "Bạn có thể cho mình biết bạn có bị tiểu đường không?",
@@ -225,6 +248,13 @@ def test_a_refusal_may_name_what_was_asked(text: str) -> None:
 )
 def test_the_patients_own_words_do_not_license_a_conclusion(text: str) -> None:
     assert blocked_reason(text, TOLD) is not None
+
+
+def test_who_named_a_drug_may_be_told_they_take_medicine() -> None:
+    said = PatientWords.of(["Mình uống metformin mỗi sáng."])
+
+    assert blocked_reason("Mình ghi nhận bạn đang dùng thuốc hằng ngày.", said) is None
+    assert blocked_reason("Mình ghi nhận bạn đang dùng thuốc hằng ngày.") == "PRESCRIBING"
 
 
 def test_the_confirmed_health_card_counts_as_stated() -> None:
