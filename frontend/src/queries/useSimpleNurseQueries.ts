@@ -7,6 +7,7 @@ import type {
   SimpleDashboardWindow,
   SimpleDecisionPayload,
   SimpleNurseQueueParams,
+  SimpleResourceCountPayload,
 } from "@/types/simple-nurse";
 import { useClinicalSocket } from "@/lib/realtime/useClinicalSocket";
 
@@ -111,6 +112,20 @@ export function useAcknowledgeSimpleAlert(sessionId: string) {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.case(sessionId) });
       void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.queueAll() });
+    },
+  });
+}
+
+/** Số nguồn lực do điều dưỡng nhập: đề xuất và phiếu SBAR của ca đổi theo, nên đọc lại cả ca lẫn hàng đợi. */
+export function useEnterSimpleResourceCount(sessionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: SimpleResourceCountPayload) => simpleNurseService.enterResourceCount(sessionId, payload),
+    onSuccess: async () => {
+      void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.queueAll() });
+      void queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.dashboard() });
+      // Chờ ca tải xong mới coi là đã nhập: nút hết quay đúng lúc đề xuất mới hiện lên.
+      await queryClient.invalidateQueries({ queryKey: SIMPLE_NURSE_QUERY_KEYS.case(sessionId) });
     },
   });
 }

@@ -7,6 +7,7 @@ import { ArrowLeft, CheckCircle2, CircleDashed, Lock, PauseCircle } from "lucide
 import { riseIn } from "@/components/clinical/nurse-simple/case/case-motion";
 import { reasonLabel, type EsiLevel } from "@/components/clinical/nurse-simple/case/decision-schema";
 import type { Ownership } from "@/components/clinical/nurse-simple/case/ownership";
+import { ResourceCountPanel } from "@/components/clinical/nurse-simple/case/ResourceCountPanel";
 import { esiTheme } from "@/components/clinical/nurse-simple/esi-theme";
 import { SimpleDecisionForm, type DecidedSummary } from "@/components/clinical/nurse-simple/SimpleDecisionForm";
 import { DURATION, EASE_OUT, enterTransition, exitTransition } from "@/lib/motion";
@@ -52,17 +53,35 @@ function EsiBadge({ level, className }: { level: number | null; className?: stri
   );
 }
 
-function AiProposal({ aiEsi }: { aiEsi: EsiLevel | null }) {
+function AiProposal({ data }: { data: SimpleNurseCaseDetailDTO }) {
+  const aiEsi = data.ai_proposed_esi;
   const theme = esiTheme(aiEsi);
+  const count = data.resource_count;
   return (
-    <div className="flex items-center gap-4 rounded-2xl bg-muted p-4">
-      <EsiBadge level={aiEsi} />
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-foreground/75">AI đề xuất · chưa phải kết luận</p>
-        <p className="text-base font-extrabold text-foreground">
-          {aiEsi ? `ESI ${aiEsi} · ${theme.label}` : "Chưa đủ dữ liệu để đề xuất"}
-        </p>
-      </div>
+    <div className="rounded-2xl bg-muted p-4" aria-live="polite">
+      {/* Nhập số nguồn lực thì mức mới bật lên đúng chỗ mức cũ. */}
+      <motion.div
+        key={aiEsi ?? "none"}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0, transition: enterTransition }}
+        className="flex items-center gap-4"
+      >
+        <EsiBadge level={aiEsi} />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-foreground/75">
+            {typeof count?.value === "number"
+              ? "Đề xuất đã tính số nguồn lực · chưa phải kết luận"
+              : "AI đề xuất · chưa phải kết luận"}
+          </p>
+          <p className="text-base font-extrabold text-foreground">
+            {aiEsi
+              ? `ESI ${aiEsi} · ${theme.label}`
+              : count?.needed && count.value === null
+                ? "Còn thiếu số nguồn lực dự kiến"
+                : "Chưa đủ dữ liệu để đề xuất"}
+          </p>
+        </div>
+      </motion.div>
     </div>
   );
 }
@@ -109,7 +128,7 @@ function ClosedSummary({ data }: { data: SimpleNurseCaseDetailDTO }) {
   );
 }
 
-function LockedNotice({ aiEsi, ownership }: { aiEsi: EsiLevel | null; ownership: Ownership }) {
+function LockedNotice({ data, ownership }: { data: SimpleNurseCaseDetailDTO; ownership: Ownership }) {
   const text =
     ownership === "other"
       ? "Ca này thuộc về một y tá khác. Bạn vẫn đọc được toàn bộ hồ sơ để phối hợp."
@@ -118,7 +137,7 @@ function LockedNotice({ aiEsi, ownership }: { aiEsi: EsiLevel | null; ownership:
         : "Nhấn “Nhận ca này” ở đầu trang để mở bàn quyết định.";
   return (
     <div className="flex flex-col gap-4">
-      <AiProposal aiEsi={aiEsi} />
+      <AiProposal data={data} />
       <p className="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
         <span className="flex h-6 shrink-0 items-center" aria-hidden="true">
           <Lock className="size-4" />
@@ -212,6 +231,7 @@ export function DecisionDesk({
   holdSeconds,
   onDecided,
   onDecisionError,
+  onCountError,
   onLeaveNow,
   delay = 0,
   className,
@@ -224,6 +244,7 @@ export function DecisionDesk({
   holdSeconds: number;
   onDecided: (summary: DecidedSummary) => void;
   onDecisionError: (error: Error) => void;
+  onCountError?: (error: Error) => void;
   onLeaveNow: () => void;
   delay?: number;
   className?: string;
@@ -267,7 +288,7 @@ export function DecisionDesk({
               />
             ) : view === "form" ? (
               <div className="flex flex-col gap-6">
-                <AiProposal aiEsi={aiEsi} />
+                <AiProposal data={data} />
                 {ownership === "parked-mine" && (
                   <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-2 text-sm leading-6 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
                     <span className="flex h-6 shrink-0 items-center" aria-hidden="true">
@@ -276,8 +297,17 @@ export function DecisionDesk({
                     Ca đang tạm gác. Bạn vẫn chốt được ESI khi đã đủ thông tin.
                   </p>
                 )}
-                {/* Đề xuất của AI đổi (ca còn đang trò chuyện vừa kết thúc) thì
-                    dựng lại biểu mẫu: lựa chọn cũ được chọn trên một căn cứ khác. */}
+                {data.resource_count?.needed && (
+                  <ResourceCountPanel
+                    sessionId={sessionId}
+                    caseVersion={data.case_version}
+                    value={data.resource_count.value}
+                    onError={onCountError}
+                  />
+                )}
+                {/* Đề xuất đổi (ca còn đang trò chuyện vừa kết thúc, hoặc vừa có
+                    số nguồn lực) thì dựng lại biểu mẫu: lựa chọn cũ được chọn
+                    trên một căn cứ khác. */}
                 <SimpleDecisionForm
                   key={aiEsi ?? "none"}
                   sessionId={sessionId}
@@ -290,7 +320,7 @@ export function DecisionDesk({
             ) : view === "closed" ? (
               <ClosedSummary data={data} />
             ) : (
-              <LockedNotice aiEsi={aiEsi} ownership={ownership} />
+              <LockedNotice data={data} ownership={ownership} />
             )}
           </motion.div>
         </AnimatePresence>

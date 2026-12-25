@@ -248,6 +248,8 @@ export interface SimpleSatisfiedRequirementDTO {
   operator: "EQ" | "NEQ" | "GT" | "GTE" | "LT" | "LTE";
   expected_value: string | number | boolean | null;
   actual_value: string | number | boolean | null;
+  /** "PATIENT_REPORT" | "STAFF_ENTRY" | "MODEL_ESTIMATE"; absent on older handoffs. */
+  origin?: string;
 }
 
 export type SimpleSessionStatus = "ACTIVE" | "COMPLETED" | "ABANDONED";
@@ -412,6 +414,8 @@ export interface SimpleNurseCaseDetailDTO {
   decision_type: SimpleDecisionType | null;
   decision_reason_code: SimpleReasonCode | null;
   decision_note: string | null;
+  /** The count only staff may give, and whether this case waits on it (`_takes_resource_count`). */
+  resource_count?: { needed: boolean; value: number | null };
   sbar: SimpleAgentSbarDTO | null;
   /** Check-ins after the case closed, newest first (follow_ups.py). */
   follow_ups?: SimpleFollowUpDTO[];
@@ -435,6 +439,20 @@ export interface SimpleDecisionPayload {
   final_esi: number;
   reason_code: SimpleReasonCode;
   note: string | null;
+}
+
+/** `POST /nurse-simple/cases/{id}/resource-count` -- the case's criteria decide again with it. */
+export interface SimpleResourceCountPayload {
+  version: number;
+  resource_count: number;
+}
+
+export interface SimpleResourceCountResponseDTO {
+  session_id: string;
+  review_status: SimpleReviewStatus;
+  case_version: number;
+  ai_proposed_esi: 1 | 2 | 3 | 4 | 5 | null;
+  resource_count: number;
 }
 
 export interface SimpleNurseActionResponseDTO {

@@ -20,6 +20,7 @@ const hooks = vi.hoisted(() => ({
   useClaimSimpleCase: vi.fn(),
   useAcknowledgeSimpleAlert: vi.fn(),
   useSubmitSimpleDecision: vi.fn(),
+  useEnterSimpleResourceCount: vi.fn(),
   useSimpleCaseCareTeamThread: vi.fn(),
   useSendSimpleCaseMessage: vi.fn(),
   useMarkSimpleCaseMessagesRead: vi.fn(),
@@ -122,6 +123,7 @@ function setup(
     claimMutate?: ReturnType<typeof vi.fn>;
     acknowledgeMutate?: ReturnType<typeof vi.fn>;
     decisionMutate?: ReturnType<typeof vi.fn>;
+    countMutate?: ReturnType<typeof vi.fn>;
     isError?: boolean;
     error?: Error | null;
   } = {},
@@ -144,6 +146,8 @@ function setup(
     isPending: false,
     error: null,
   });
+  const countMutate = options.countMutate ?? vi.fn();
+  hooks.useEnterSimpleResourceCount.mockReturnValue({ mutate: countMutate, isPending: false, variables: undefined });
   hooks.useSimpleCaseCareTeamThread.mockReturnValue({
     data: { session_id: "session-1", unread_count: 0, messages: [] },
     isLoading: false,
@@ -153,7 +157,7 @@ function setup(
   hooks.useMarkSimpleCaseMessagesRead.mockReturnValue({ mutate: vi.fn() });
 
   render(<SimpleNurseCaseWorkspace sessionId="session-1" />);
-  return { refetch, claimMutate, acknowledgeMutate, user: userEvent.setup() };
+  return { refetch, claimMutate, acknowledgeMutate, countMutate, user: userEvent.setup() };
 }
 
 afterEach(() => {
@@ -471,6 +475,97 @@ describe("hồ sơ ca: chốt quyết định", () => {
     for (const radio of within(desk).getAllByRole("radio", { name: /^ESI \d/ })) {
       expect(radio).not.toBeChecked();
     }
+  });
+});
+
+describe("hồ sơ ca: số nguồn lực dự kiến", () => {
+  const waiting: Partial<SimpleNurseCaseDetailDTO> = {
+    ai_proposed_esi: null,
+    matched_esi_levels: [],
+    final_action: "RETURN_INCOMPLETE",
+  };
+  const desk = () => screen.getByRole("complementary", { name: "Quyết định của điều dưỡng" });
+  const choices = () => within(desk()).getByRole("group", { name: "Số nguồn lực ca này sẽ cần" });
+
+  it("ca chỉ thiếu số nguồn lực: nói rõ đang thiếu gì và gửi đúng số kèm phiên bản ca", async () => {
+    const { countMutate, user } = setup(caseDetail({ ...waiting, resource_count: { needed: true, value: null } }));
+
+    expect(within(desk()).getByText("Còn thiếu số nguồn lực dự kiến")).toBeInTheDocument();
+    for (const button of within(choices()).getAllByRole("button")) {
+      expect(button).toHaveAttribute("aria-pressed", "false"); // không gợi ý sẵn số nào
+    }
+    await user.click(within(choices()).getByRole("button", { name: "Từ 2 loại" }));
+
+    expect(countMutate).toHaveBeenCalledTimes(1);
+    expect(countMutate.mock.calls[0][0]).toEqual({ version: 5, resource_count: 2 });
+  });
+
+  it("đã nhập: đề xuất có mức, ghi rõ đã tính số nguồn lực, và vẫn phải chốt riêng", async () => {
+    const { countMutate, user } = setup(
+      caseDetail({ ai_proposed_esi: 4, matched_esi_levels: [4], resource_count: { needed: true, value: 1 } }),
+    );
+
+    expect(within(desk()).getByText("Đề xuất đã tính số nguồn lực · chưa phải kết luận")).toBeInTheDocument();
+    expect(within(desk()).getByRole("button", { name: "Xác nhận ESI 4" })).toBeInTheDocument();
+    const chosen = within(choices()).getByRole("button", { name: "1 loại" });
+    expect(chosen).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(chosen); // bấm lại số đang chọn thì không ghi thêm lần nữa
+    expect(countMutate).not.toHaveBeenCalled();
+    await user.click(within(choices()).getByRole("button", { name: "Không cần" }));
+    expect(countMutate.mock.calls[0][0]).toEqual({ version: 5, resource_count: 0 });
+  });
+
+  it("ca không chờ số nguồn lực thì không có ô nhập", () => {
+    setup(caseDetail({ resource_count: { needed: false, value: null } }));
+    expect(screen.queryByRole("group", { name: "Số nguồn lực ca này sẽ cần" })).not.toBeInTheDocument();
+  });
+
+  it("chưa nhận ca thì thấy ca đang thiếu gì nhưng chưa nhập được", () => {
+    setup(
+      caseDetail({
+        ...waiting,
+        assigned_nurse_id: null,
+        review_status: "WAITING_REVIEW",
+        resource_count: { needed: true, value: null },
+      }),
+    );
+
+    expect(within(desk()).getByText("Còn thiếu số nguồn lực dự kiến")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Số nguồn lực ca này sẽ cần" })).not.toBeInTheDocument();
+  });
+
+  it("máy chủ từ chối thì báo đúng việc chưa làm được và tải lại ca", async () => {
+    const countMutate = vi.fn((_payload: unknown, options: { onError?: (error: Error) => void }) =>
+      options.onError?.(new Error("Ca này không chờ số nguồn lực. Hãy chốt mức ESI trực tiếp.")),
+    );
+    const { refetch, user } = setup(caseDetail({ ...waiting, resource_count: { needed: true, value: null } }), {
+      countMutate,
+    });
+
+    await user.click(within(choices()).getByRole("button", { name: "1 loại" }));
+
+    expect(toast.error).toHaveBeenCalledWith("Chưa ghi được số nguồn lực", {
+      description: "Ca này không chờ số nguồn lực. Hãy chốt mức ESI trực tiếp.",
+    });
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it("tiêu chí nói rõ con số nào do nhân viên y tế nhập", () => {
+    const data = caseDetail();
+    data.sbar!.citations[0].satisfied_requirements.push({
+      fact_target_id: "fact_target:resource_count",
+      name: "Số lượng nguồn lực dự kiến",
+      operator: "EQ",
+      expected_value: 1,
+      actual_value: 1,
+      origin: "STAFF_ENTRY",
+    });
+    setup(data);
+
+    const criteria = screen.getByRole("region", { name: "Tiêu chí phác đồ đã xét" });
+    expect(within(criteria).getByText("Số lượng nguồn lực dự kiến = 1: 1 (nhân viên y tế nhập)")).toBeInTheDocument();
+    expect(within(criteria).getByText("Nhiệt độ ≥ 39: 39")).toBeInTheDocument();
   });
 });
 
